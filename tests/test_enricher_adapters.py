@@ -160,6 +160,27 @@ class TestEnricherAdapters(unittest.TestCase):
         self.assertEqual(mock_urlopen.call_count, 3)
 
     @mock.patch("urllib.request.urlopen")
+    def test_douban_traditional_title_falls_back_to_simplified(self, mock_urlopen):
+        from enrichers.base import BookQuery
+        from enrichers.douban import DoubanEnricher
+        import json
+
+        simp_suggest = json.dumps(
+            [{"id": "35499999", "title": "来问问哲学家", "author_name": "伊恩·奥拉索夫"}]
+        ).encode("utf-8")
+        subject_html = (
+            '<html><span property="v:itemreviewed">来问问哲学家</span>'
+            '<strong property="v:average">8.2</strong><span property="v:votes">500</span></html>'
+        ).encode("utf-8")
+        mock_urlopen.side_effect = [self._page(b"[]"), self._page(simp_suggest), self._page(subject_html)]
+
+        res = DoubanEnricher(timeout_sec=5.0).fetch(
+            BookQuery(isbn="", title="來問問哲學家", author="伊恩．奧拉索夫", lang="zh-TW")
+        )
+        self.assertIsNotNone(res)
+        self.assertEqual((res.external_id, res.rating), ("35499999", 8.2))
+
+    @mock.patch("urllib.request.urlopen")
     def test_open_library_enricher_by_isbn(self, mock_urlopen):
         from enrichers.open_library import OpenLibraryEnricher
         import json

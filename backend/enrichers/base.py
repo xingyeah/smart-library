@@ -4,6 +4,8 @@ import ssl
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
+from search.hanzi import to_simplified
+
 
 @dataclass
 class EnrichedBookMeta:
@@ -35,7 +37,7 @@ def search_title(title: str) -> str:
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", (text or "").lower())
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", to_simplified(text or "").lower())
 
 
 def titles_match(candidate: str, ours: str) -> bool:

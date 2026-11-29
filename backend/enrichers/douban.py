@@ -7,6 +7,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from enrichers.base import BaseBookEnricher, BookQuery, EnrichedBookMeta, authors_match, titles_match
+from search.hanzi import to_simplified
 
 logger = logging.getLogger("enrichers.douban")
 
@@ -72,7 +73,13 @@ class DoubanEnricher(BaseBookEnricher):
             if sid:
                 return sid, pic
         short_title = re.split(r"[\(（:：—\-]", query.title)[0].strip() or query.title.strip()
-        return self._suggest_match(short_title, query, by_isbn=False)
+        sid, pic = self._suggest_match(short_title, query, by_isbn=False)
+        if sid:
+            return sid, pic
+        simp_title = to_simplified(short_title)
+        if simp_title != short_title:
+            return self._suggest_match(simp_title, query, by_isbn=False)
+        return None, None
 
     def _parse_reviews(self, html: str) -> List[Dict[str, Any]]:
         reviews = []
