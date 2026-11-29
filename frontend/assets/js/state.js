@@ -158,7 +158,7 @@ export const SHELF_FILTER_GROUPS = [
 ];
 export const SORT_SHORT_LABELS = {
   imported: '导入时间（新→旧）', imported_asc: '导入时间（旧→新）', opened: '最近打开', relevance: '相关度', pub_desc: '出版时间（新→旧）', pub_asc: '出版时间（旧→新）',
-  classic: '权威经典度', quality: '元数据完备度', rating: '我的评分', title: '书名音序',
+  classic: '权威经典度', ext_rating: '综合评分', quality: '元数据完备度', rating: '我的评分', title: '书名音序',
 };
 
 export const RATING_SOURCE_NAMES = { douban: '豆瓣', google_books: 'Google Books', open_library: 'OpenLibrary', amazon: 'Amazon' };

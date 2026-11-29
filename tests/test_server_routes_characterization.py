@@ -609,6 +609,31 @@ class TestServerRoutesCharacterization(unittest.TestCase):
         self.assertEqual(json.loads(body.decode("utf-8")), {"items": [neighbour]})
         similar.assert_called_once_with(self.test_book_id, top_k=6)
 
+    def test_sort_by_ext_rating_orders_by_composite_rating(self):
+        c, b_low = self._insert_book(title="Low Rated")
+        _, b_high = self._insert_book(title="High Rated")
+        _, b_none = self._insert_book(title="Unrated")
+        c.execute("UPDATE books SET classic_score = 99 WHERE id = ?", (b_none,))
+        c.commit()
+        database.upsert_external_meta(
+            self.db_path, book_id=b_low, source="douban", external_id="1",
+            rating=7.2, raw_rating=7.2, votes=500, status="success",
+        )
+        database.upsert_external_meta(
+            self.db_path, book_id=b_high, source="douban", external_id="2",
+            rating=9.4, raw_rating=9.4, votes=500, status="success",
+        )
+        with mock.patch("search.shelf.get_conn", lambda: database.get_conn(self.db_path)):
+            status, _, body = self.simulate_request("GET", "/api/books?sort_by=ext_rating")
+        self.assertEqual(status, 200)
+        ids = [item["id"] for item in json.loads(body.decode("utf-8"))["items"]]
+        self.assertEqual(ids, [b_high, b_low, b_none, self.test_book_id])
+
+        from search.shelf import apply_shelf_sort
+        items = [{"id": 1, "composite_rating": 7.5}, {"id": 2, "composite_rating": 9.1}, {"id": 3}]
+        apply_shelf_sort(items, "ext_rating")
+        self.assertEqual([x["id"] for x in items], [2, 1, 3])
+
 
 if __name__ == "__main__":
     unittest.main()

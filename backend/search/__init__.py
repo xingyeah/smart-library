@@ -53,14 +53,21 @@ def search_shelf(query: ShelfQuery) -> Dict[str, Any]:
             raw_query=q_clean, filters=query.filters, max_results=120, enable_cross_encoder=False,
         )
         all_items = hybrid_res["items"]
+        if query.sort_by == "ext_rating":
+            conn = get_conn()
+            try:
+                attach_ratings(all_items, conn)
+            finally:
+                conn.close()
         apply_shelf_sort(all_items, query.sort_by)
         offset = max(0, (query.page - 1) * query.page_size)
         page_items = all_items[offset : offset + query.page_size]
-        conn = get_conn()
-        try:
-            attach_ratings(page_items, conn)
-        finally:
-            conn.close()
+        if query.sort_by != "ext_rating":
+            conn = get_conn()
+            try:
+                attach_ratings(page_items, conn)
+            finally:
+                conn.close()
 
         return {
             "total": len(all_items), "page": query.page, "page_size": query.page_size,

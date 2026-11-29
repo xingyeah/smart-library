@@ -1,9 +1,9 @@
 import json
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from database import get_conn
-from ratings import composite_rating
+from ratings import RATING_PRIOR, RATING_PRIOR_VOTES, composite_rating
 from search.filters import (
     build_book_facet_where,
     build_pub_period_clause as _build_pub_period_clause,
@@ -164,6 +164,46 @@ def apply_shelf_sort(items: List[Dict[str, Any]], sort_by: str) -> None:
             key=lambda x: (float(x.get("user_rating") or 0), float(x.get("classic_score") or 0)),
             reverse=True,
         )
+    elif sort_by == "ext_rating":
+        items.sort(
+            key=lambda x: (float(x.get("composite_rating") or 0), float(x.get("classic_score") or 0)),
+            reverse=True,
+        )
+
+
+def _empty_shelf_order(sort_by: str) -> Tuple[str, str]:
+    """Return (extra_join_sql, order_by_clause) for faceted shelf browsing."""
+    if sort_by == "ext_rating":
+        prior_sum = RATING_PRIOR * RATING_PRIOR_VOTES
+        join_sql = (
+            "LEFT JOIN ("
+            "SELECT book_id, SUM(rating * MAX(1, COALESCE(votes, 0))) AS r_sum, "
+            "SUM(MAX(1, COALESCE(votes, 0))) AS v_sum "
+            "FROM book_external_meta WHERE status = 'success' AND rating > 0 GROUP BY book_id"
+            ") ext_r ON ext_r.book_id = b.id"
+        )
+        raw_expr = (
+            f"CASE WHEN COALESCE(ext_r.v_sum, 0) > 0 "
+            f"THEN (ext_r.r_sum + {prior_sum}) / (ext_r.v_sum + {RATING_PRIOR_VOTES}) "
+            f"WHEN COALESCE(b.douban_rating, 0) > 0 "
+            f"THEN (b.douban_rating * MAX(1, COALESCE(b.douban_votes, 0)) + {prior_sum}) / (MAX(1, COALESCE(b.douban_votes, 0)) + {RATING_PRIOR_VOTES}) "
+            f"ELSE 0 END"
+        )
+        return join_sql, f"ROUND({raw_expr}, 1) DESC, ({raw_expr}) DESC, b.classic_score DESC, b.id DESC"
+
+    order_map = {
+        "relevance": "b.classic_score DESC, b.quality_score DESC, b.id DESC",
+        "classic": "b.classic_score DESC, b.quality_score DESC, b.id DESC",
+        "quality": "b.classic_score DESC, b.quality_score DESC, b.id DESC",
+        "pub_desc": "CASE WHEN b.pub_year GLOB '[12][0-9][0-9][0-9]' THEN CAST(b.pub_year AS INT) ELSE 0 END DESC, b.classic_score DESC",
+        "pub_asc": "CASE WHEN b.pub_year GLOB '[12][0-9][0-9][0-9]' THEN CAST(b.pub_year AS INT) ELSE 9999 END ASC, b.classic_score DESC",
+        "title": "b.norm_title ASC",
+        "imported": "b.created_at DESC, b.id DESC",
+        "imported_asc": "b.created_at ASC, b.id ASC",
+        "opened": "b.last_opened_at IS NULL, b.last_opened_at DESC, b.id DESC",
+        "rating": "b.user_rating DESC, b.classic_score DESC",
+    }
+    return "", order_map.get(sort_by, "b.classic_score DESC, b.quality_score DESC, b.id DESC")
 
 
 def search_empty_shelf(query: ShelfQuery = ShelfQuery(), start_time: float = 0.0) -> Dict[str, Any]:
@@ -174,20 +214,7 @@ def search_empty_shelf(query: ShelfQuery = ShelfQuery(), start_time: float = 0.0
     register_author_sql(conn)
     try:
         where_clauses, params = build_book_facet_where(query.filters, table_alias="b")
-
-        order_map = {
-            "relevance": "b.classic_score DESC, b.quality_score DESC, b.id DESC",
-            "classic": "b.classic_score DESC, b.quality_score DESC, b.id DESC",
-            "quality": "b.classic_score DESC, b.quality_score DESC, b.id DESC",
-            "pub_desc": "CASE WHEN b.pub_year GLOB '[12][0-9][0-9][0-9]' THEN CAST(b.pub_year AS INT) ELSE 0 END DESC, b.classic_score DESC",
-            "pub_asc": "CASE WHEN b.pub_year GLOB '[12][0-9][0-9][0-9]' THEN CAST(b.pub_year AS INT) ELSE 9999 END ASC, b.classic_score DESC",
-            "title": "b.norm_title ASC",
-            "imported": "b.created_at DESC, b.id DESC",
-            "imported_asc": "b.created_at ASC, b.id ASC",
-            "opened": "b.last_opened_at IS NULL, b.last_opened_at DESC, b.id DESC",
-            "rating": "b.user_rating DESC, b.classic_score DESC",
-        }
-        order_clause = order_map.get(sort_by, "b.classic_score DESC, b.quality_score DESC, b.id DESC")
+        join_sql, order_clause = _empty_shelf_order(sort_by)
         offset = max(0, (page - 1) * page_size)
 
         total = int(
@@ -197,7 +224,7 @@ def search_empty_shelf(query: ShelfQuery = ShelfQuery(), start_time: float = 0.0
             ).fetchone()[0]
         )
         rows = conn.execute(
-            f"SELECT b.* FROM books b WHERE {' AND '.join(where_clauses)} ORDER BY {order_clause} LIMIT ? OFFSET ?",
+            f"SELECT b.* FROM books b {join_sql} WHERE {' AND '.join(where_clauses)} ORDER BY {order_clause} LIMIT ? OFFSET ?",
             [*params, page_size, offset],
         ).fetchall()
 
