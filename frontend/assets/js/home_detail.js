@@ -3,7 +3,7 @@
 import { COVER_DETAIL_WIDTH } from './state.js';
 import { escapeHtml } from './utils.js';
 import { favoriteLabelHtml, wantLabelHtml } from './icons.js';
-import { getReaderButtonHtml, splitBilingualTitle } from './shelf_render.js';
+import { getReaderButtonHtml, splitBilingualTitle, userRatingHtml } from './shelf_render.js';
 
 /** The compact detail of book `b` (a /api/books/{id} answer); the similar books fill #detail-similar-slot later. */
 export function homeDetailHtml(b) {
@@ -25,6 +25,7 @@ export function homeDetailHtml(b) {
       <button id="modal-want-btn" class="btn${b.reading_status === 'want' ? ' fav-active' : ''}" onclick="toggleModalWant(${b.id})">${wantLabelHtml(b.reading_status === 'want')}</button>
       <button id="modal-fav-btn" class="btn${b.is_favorite ? ' fav-active' : ''}" onclick="toggleModalFavorite(${b.id})" aria-label="喜欢">${favoriteLabelHtml(b.is_favorite)}</button>
     </div>
+    ${userRatingHtml(b)}
     <div class="home-detail-links">
       <button id="btn-ai-refresh" class="home-detail-more" onclick="triggerAiRefresh(${b.id})" title="AI 读正文，重新写简介，必要时建议新书名">AI 重新提炼简介</button>
       <button class="home-detail-more" onclick="openBookDialog(${b.id})">完整详情 ›</button>

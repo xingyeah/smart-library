@@ -24,8 +24,8 @@ import {
   triggerBatchSplitMismerged, triggerSplitSingleBook,
 } from './organize.js';
 import {
-  acceptProposedTitle, closeBookModal, openBookDialog, openBookModal, saveBookMeta, toggleModalFavorite, toggleModalWant,
-  triggerAiRefresh, triggerDeleteBook, triggerSplitFromModal,
+  acceptProposedTitle, closeBookModal, openBookDialog, openBookModal, saveBookMeta, setModalUserRating,
+  toggleModalFavorite, toggleModalWant, triggerAiRefresh, triggerDeleteBook, triggerSplitFromModal,
 } from './book_modal.js';
 import { initPdfLongPress, openPdfPageTextSheet } from './reader_pdf.js';
 import {
@@ -111,7 +111,7 @@ Object.assign(window, {
   startOrganize, loadConflicts, resolveConflict, rollbackRun,
   loadMismergedBooks, triggerSplitSingleBook, triggerBatchSplitMismerged,
   openBookModal, closeBookModal, saveBookMeta, triggerAiRefresh, acceptProposedTitle,
-  triggerDeleteBook, triggerSplitFromModal, toggleModalWant, toggleModalFavorite,
+  triggerDeleteBook, triggerSplitFromModal, toggleModalWant, toggleModalFavorite, setModalUserRating,
   openPdfPageTextSheet, scrollToPdfPage, adjustPdfZoom, setPdfZoomFitWidth,
   speakEnglishText, hideReaderTransPopover, toggleReaderTransDrawer,
   executeDrawerTranslate, speakDrawerCurrent, copyDrawerCurrent,

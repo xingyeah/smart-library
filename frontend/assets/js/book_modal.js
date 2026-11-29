@@ -1,7 +1,7 @@
 import { appState, shelfFilters, COVER_DETAIL_WIDTH, MOBILE_QUERY, RATING_SOURCE_NAMES } from './state.js';
 import { escapeHtml, bookCoverImgHtml } from './utils.js';
 import { icon, favoriteLabelHtml, wantLabelHtml } from './icons.js';
-import { authorLinksHtml, getReaderButtonHtml, sourceQualityText, syncBookCards } from './shelf_render.js';
+import { authorLinksHtml, getReaderButtonHtml, sourceQualityText, syncBookCards, userRatingHtml } from './shelf_render.js';
 import { loadStats } from './api.js';
 import { loadShelfBooks } from './shelf.js';
 import { loadMismergedBooks } from './organize.js';
@@ -162,6 +162,7 @@ function detailHeadHtml(b) {
           <button id="modal-want-btn" class="btn${b.reading_status === 'want' ? ' fav-active' : ''}" onclick="toggleModalWant(${b.id})">${wantLabelHtml(b.reading_status === 'want')}</button>
           <button id="modal-fav-btn" class="btn${b.is_favorite ? ' fav-active' : ''}" onclick="toggleModalFavorite(${b.id})">${favoriteLabelHtml(b.is_favorite)}</button>
         </div>
+        ${userRatingHtml(b)}
       </div>
     </div>`;
 }
@@ -327,6 +328,32 @@ export async function toggleModalFavorite(bookId) {
     _syncModalStatusButtons(appState.currentActiveBookDetail);
   }
   syncBookCards(bookId, { isFavorite: Boolean(updated.is_favorite ?? nextVal) });
+  loadStats();
+  if (appState.currentTab === 'shelf') loadShelfBooks(shelfFilters.page);
+}
+
+export async function setModalUserRating(bookId, star) {
+  const curr = appState.currentActiveBookDetail;
+  const currentVal = curr && curr.id === bookId ? Number(curr.user_rating || 0) : 0;
+  const nextRating = currentVal === star ? 0 : star;
+  const r = await fetch(`/api/books/${bookId}/meta`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_rating: nextRating }),
+  });
+  if (!r.ok) return;
+  const updated = await r.json();
+  const saved = Number(updated.user_rating ?? nextRating);
+  if (appState.currentActiveBookDetail && appState.currentActiveBookDetail.id === bookId) {
+    appState.currentActiveBookDetail.user_rating = saved;
+  }
+  document.querySelectorAll(`.detail-user-rating[data-book-id="${Number(bookId)}"]`).forEach(el => {
+    el.querySelectorAll('.star-rate-btn').forEach(btn => {
+      btn.classList.toggle('active', saved >= Number(btn.getAttribute('data-star') || 0));
+    });
+    const label = el.querySelector('.detail-user-rating-val');
+    if (label) label.textContent = saved > 0 ? `${saved} 星` : '未评分';
+  });
   loadStats();
   if (appState.currentTab === 'shelf') loadShelfBooks(shelfFilters.page);
 }

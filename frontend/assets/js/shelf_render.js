@@ -102,6 +102,18 @@ export function splitBilingualTitle(title) {
   return { main: match[1], sub: match[2] };
 }
 
+export function userRatingHtml(b) {
+  const val = Number(b.user_rating || 0);
+  const stars = [1, 2, 3, 4, 5]
+    .map(n => `<button type="button" class="star-rate-btn${val >= n ? ' active' : ''}" data-star="${n}" onclick="setModalUserRating(${b.id}, ${n})" aria-label="${n} 星" title="${n} 星（再点取消）">★</button>`)
+    .join('');
+  return `<div class="detail-user-rating" data-book-id="${b.id}">
+    <span class="detail-user-rating-label">我的评分</span>
+    <span class="detail-rating-stars" role="group" aria-label="我的评分">${stars}</span>
+    <span class="detail-user-rating-val">${val > 0 ? `${val} 星` : '未评分'}</span>
+  </div>`;
+}
+
 export function renderBookCard(b, opts = {}) {
   const coverHtml = bookCoverImgHtml(b);
   const rankHtml = opts.showRank && b.rank
