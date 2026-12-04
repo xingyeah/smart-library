@@ -40,6 +40,13 @@
                                 color: #c9cbd2; border-radius: 10px; font-size: 13px; }
   .top-cmd-slot .search-input:focus { border-color: var(--accent); }
   .top-cmd-slot .search-Shortcut { background: #33363c; border: 0; color: #aaa; font-size: 11px; }
+  /* With text in the bar, a clear button takes the place of the ⌘K hint */
+  .top-cmd-slot .search-input:not(:placeholder-shown) ~ .search-Shortcut { display: none; }
+  .top-cmd-slot .m-search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px;
+                                  display: flex; align-items: center; justify-content: center; padding: 0; border: 0;
+                                  border-radius: 50%; background: #3a3d44; color: #c9cbd2; cursor: pointer; }
+  .top-cmd-slot .m-search-clear:hover { background: #4a4d55; color: #fff; }
+  .top-cmd-slot .m-search-clear.hidden { display: none; }
 
   /* The home fills the window between the top bar and the status line */
   body[data-tab="shelf"] { overflow: hidden; }

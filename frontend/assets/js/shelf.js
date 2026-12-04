@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { authorFilterChipHtml, generatePaginationItems, renderBookCard } from './shelf_render.js';
 import { aiRerankOn, applyShelfAiRerank, loadAiUsage, loadStats } from './api.js';
 import { loadInterestView } from './recommend.js';
-import { fillShelfGrid, renderHomeNav } from './home.js';
+import { fillShelfGrid, isDesktopHome, renderHomeNav } from './home.js';
 import { parseCommand, renderCommandSuggest } from './home_command.js';
 import { loadConflicts, loadMismergedBooks } from './organize.js';
 import { initShelfSheetDrag, renderShelfSheet } from './shelf_sheets.js';
@@ -202,8 +202,12 @@ export function updateShelfSearchClear() {
 }
 
 export function clearShelfSearch() {
-  /** @type {HTMLInputElement} */ (document.getElementById('shelf-search-input')).value = '';
+  const input = /** @type {HTMLInputElement} */ (document.getElementById('shelf-search-input'));
+  input.value = '';
   shelfFilters.q = '';
+  updateShelfSearchClear();
+  // On the desktop the bar stays ready for the next search (and offers the recent ones); a phone would raise the keyboard
+  if (isDesktopHome()) input.focus();
   loadShelfBooks(1, { scrollToTop: true });
 }
 

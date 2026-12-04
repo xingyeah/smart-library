@@ -99,7 +99,7 @@
               onkeydown="if (onCommandKey(event)) return; if(event.key==='Enter' && !event.isComposing && !appState.isImeComposing){ clearTimeout(appState.searchTimer); shelfFilters.q = this.value.trim(); loadShelfBooks(1, { ai: true }); }"
             />
             <span class="search-Shortcut" id="search-latency-badge">⌘K</span>
-            <button class="m-only m-search-clear hidden" id="m-search-clear" onclick="clearShelfSearch()" aria-label="清空搜索"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            <button class="m-search-clear hidden" id="m-search-clear" onclick="clearShelfSearch()" aria-label="清空搜索" title="清空搜索（Esc）"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             <div class="cmd-suggest hidden" id="cmd-suggest" role="listbox"></div>
           </div>
           <button class="m-only shelf-sort-btn" onclick="openShelfSheet('sort')" aria-label="排序">↕︎</button>
