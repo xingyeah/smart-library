@@ -95,3 +95,15 @@ class QueryIntentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PinyinDetectionTests(unittest.TestCase):
+    def test_pinyin_queries_stay_pinyin(self):
+        from search.intent import _detect_pinyin_query
+        for query in ("santi", "sikao kuai yu man", "lcx", "hongloumeng", "sanguo yanyi"):
+            self.assertTrue(_detect_pinyin_query(query)[0], query)
+
+    def test_english_titles_are_not_pinyin(self):
+        from search.intent import _detect_pinyin_query
+        for query in ("Tiny Experiments", "Atomic Habits", "Clean Code", "deep learning", "Great Moments"):
+            self.assertFalse(_detect_pinyin_query(query)[0], query)

@@ -42,6 +42,21 @@ from search.lexicon import (
 )
 
 
+_PINYIN_INITIAL = r"(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])"
+_PINYIN_FINAL = (
+    r"(?:iang|iong|uang|ang|eng|ing|ong|uan|ian|iao|uai|ai|ei|ao|ou|an|en|in|un|ia|ie|iu|ua|uo|ui|ue|er|[aeiouv])"
+)
+_PINYIN_SYLLABLES = re.compile(rf"^(?:{_PINYIN_INITIAL}?{_PINYIN_FINAL})+r?$")
+MAX_INITIALS_QUERY_CHARS = 6
+
+
+def _looks_like_pinyin(word: str) -> bool:
+    """A run of pinyin syllables ('sikao', 'kuai'), or initials only ('lcx'); 'tiny' and 'experiments' are neither."""
+    if _PINYIN_SYLLABLES.match(word):
+        return True
+    return len(word) <= MAX_INITIALS_QUERY_CHARS and not re.search(r"[aeiouv]", word)
+
+
 def _detect_pinyin_query(q_clean: str) -> Tuple[bool, str, List[str]]:
     """
     Detect if a query is a Chinese Pinyin search (e.g. 'santi', 'sikao kuai yu man', 'lcx').
@@ -57,6 +72,9 @@ def _detect_pinyin_query(q_clean: str) -> Tuple[bool, str, List[str]]:
         return False, "", []
     joined = "".join(parts)
     if len(joined) < 2:
+        return False, "", []
+    # An English title such as 'Tiny Experiments' is not pinyin: matching it against the pinyin column finds nothing
+    if not all(_looks_like_pinyin(p) for p in parts):
         return False, "", []
     return True, joined, parts
 
