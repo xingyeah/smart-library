@@ -175,30 +175,51 @@ def is_anthology_book(title: str, subtitle: str, ai_kind: str) -> int:
     return 1 if ANTHOLOGY_REGEX.search(f"{title} {subtitle}") else 0
 
 
+def _fetch_target_files_and_books(conn: Any, only_ids: Optional[set]) -> Tuple[Dict[int, List[Any]], List[Any]]:
+    """Fetch book_files and books rows, scoped to only_ids when provided."""
+    files_by_book: Dict[int, List[Any]] = {}
+    if only_ids is None:
+        for fr in conn.execute("SELECT book_id, original_path, source_name, format FROM book_files").fetchall():
+            files_by_book.setdefault(int(fr["book_id"]), []).append(fr)
+        rows = conn.execute(
+            "SELECT b.*, m.kind AS ai_kind FROM books b LEFT JOIN book_ai_meta m ON m.book_id = b.id"
+        ).fetchall()
+        return files_by_book, rows
+
+    id_list = sorted(int(x) for x in only_ids)
+    rows: List[Any] = []
+    for i in range(0, len(id_list), 500):
+        chunk = id_list[i : i + 500]
+        ph = ",".join("?" * len(chunk))
+        for fr in conn.execute(
+            f"SELECT book_id, original_path, source_name, format FROM book_files WHERE book_id IN ({ph})", chunk
+        ).fetchall():
+            files_by_book.setdefault(int(fr["book_id"]), []).append(fr)
+        rows.extend(
+            conn.execute(
+                f"SELECT b.*, m.kind AS ai_kind FROM books b LEFT JOIN book_ai_meta m ON m.book_id = b.id WHERE b.id IN ({ph})",
+                chunk,
+            ).fetchall()
+        )
+    return files_by_book, rows
+
+
 def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dict[str, Any]:
     """
     1. Fix all books where language NOT IN ('zh-CN', 'zh-TW', 'en').
-    2. Compute and persist classic_score and is_anthology for all 7,037 books.
+    2. Compute and persist classic_score and is_anthology for target books.
     """
+    if only_ids is not None and len(only_ids) == 0:
+        return {"total_books": 0, "lang_fixed": 0, "anthologies_marked": 0, "elapsed_sec": 0.0}
+
     t0 = time.time()
     init_db()
     conn = get_conn()
     try:
-        file_rows = conn.execute(
-            "SELECT book_id, original_path, source_name, format FROM book_files"
-        ).fetchall()
-        files_by_book: Dict[int, List[sqlite3.Row]] = {}
-        for fr in file_rows:
-            files_by_book.setdefault(int(fr["book_id"]), []).append(fr)
-
-        all_rows = conn.execute(
-            "SELECT b.*, m.kind AS ai_kind FROM books b LEFT JOIN book_ai_meta m ON m.book_id = b.id"
-        ).fetchall()
-
         # Count norm_title and norm_author frequencies across the whole library
         title_counts: Dict[str, int] = {}
         author_counts: Dict[str, int] = {}
-        for r in all_rows:
+        for r in conn.execute("SELECT norm_title, norm_author FROM books").fetchall():
             nt = (r["norm_title"] or "").strip()
             na = (r["norm_author"] or "").strip()
             if nt:
@@ -206,9 +227,7 @@ def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dic
             if na and na != "未知作者":
                 author_counts[na] = author_counts.get(na, 0) + 1
 
-        rows = all_rows
-        if only_ids is not None:
-            rows = [r for r in all_rows if int(r["id"]) in only_ids]
+        files_by_book, rows = _fetch_target_files_and_books(conn, only_ids)
 
         lang_fixed = 0
         anthology_count = 0
@@ -221,7 +240,8 @@ def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dic
             bnames = [os.path.basename(f["original_path"]) for f in b_files if f["original_path"]]
             sources = {f["source_name"] for f in b_files if f["source_name"]}
 
-            lang = (b.get("language") or "").strip()
+            orig_lang = (b.get("language") or "").strip()
+            lang = orig_lang
             if lang not in ("zh-CN", "zh-TW", "en"):
                 lang = detect_book_language(
                     bnames=bnames,
@@ -245,13 +265,15 @@ def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dic
             )
             if is_anth:
                 anthology_count += 1
-            updates.append((lang, c_score, is_anth, bid))
+            if lang != orig_lang or float(b.get("classic_score") or 0.0) != c_score or int(b.get("is_anthology") or 0) != is_anth:
+                updates.append((lang, c_score, is_anth, bid))
 
-        conn.executemany(
-            "UPDATE books SET language = ?, classic_score = ?, is_anthology = ? WHERE id = ?",
-            updates,
-        )
-        conn.commit()
+        if updates:
+            conn.executemany(
+                "UPDATE books SET language = ?, classic_score = ?, is_anthology = ? WHERE id = ?",
+                updates,
+            )
+            conn.commit()
         elapsed = round(time.time() - t0, 2)
         return {
             "total_books": len(rows),

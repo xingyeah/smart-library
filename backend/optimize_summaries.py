@@ -147,22 +147,56 @@ def load_xlsx_records(xlsx_path: Path = XLSX_PATH) -> Dict[str, Dict[str, str]]:
     return records
 
 
-def run_summary_optimization() -> Dict[str, Any]:
+_OPT_SELECT_COLS = (
+    "id, title, subtitle, norm_title, author, norm_author, category, summary, "
+    "summary_source, pub_year, core_points, toc_text, hyde_queries, pinyin_search"
+)
+
+
+def _fetch_books_and_files(conn: Any, only_ids: Optional[List[int]]) -> Tuple[Dict[int, List[str]], List[Any]]:
+    """Fetch book_files and books rows for summary optimization, scoped when only_ids is given."""
+    files_by_book: Dict[int, List[str]] = {}
+    if only_ids is None:
+        for fr in conn.execute("SELECT book_id, original_path FROM book_files ORDER BY is_primary DESC, id ASC").fetchall():
+            files_by_book.setdefault(int(fr["book_id"]), []).append(fr["original_path"] or "")
+        rows = conn.execute(f"SELECT {_OPT_SELECT_COLS} FROM books").fetchall()
+        return files_by_book, rows
+
+    id_list = list(dict.fromkeys(int(x) for x in only_ids))
+    rows: List[Any] = []
+    for i in range(0, len(id_list), 500):
+        chunk = id_list[i : i + 500]
+        ph = ",".join("?" * len(chunk))
+        for fr in conn.execute(
+            f"SELECT book_id, original_path FROM book_files WHERE book_id IN ({ph}) ORDER BY is_primary DESC, id ASC",
+            chunk,
+        ).fetchall():
+            files_by_book.setdefault(int(fr["book_id"]), []).append(fr["original_path"] or "")
+        rows.extend(conn.execute(f"SELECT {_OPT_SELECT_COLS} FROM books WHERE id IN ({ph})", chunk).fetchall())
+    return files_by_book, rows
+
+
+def run_summary_optimization(
+    only_ids: Optional[List[int]] = None,
+    rebuild_vectors: bool = True,
+) -> Dict[str, Any]:
+    if only_ids is not None and len(only_ids) == 0:
+        return {
+            "total_books": 0,
+            "matched_with_xlsx": 0,
+            "bilingual_repaired": 0,
+            "updated_books": 0,
+            "synced_vectors": 0,
+            "elapsed_sec": 0.0,
+        }
+
     t0 = time.time()
     xlsx_records = load_xlsx_records()
     print(f"Loaded {len(xlsx_records)//2} curated records from {XLSX_PATH.name}")
 
     conn = get_conn()
     try:
-        # Load all file paths per book_id
-        file_rows = conn.execute("SELECT book_id, original_path, is_primary FROM book_files ORDER BY is_primary DESC, id ASC").fetchall()
-        files_by_book: Dict[int, List[str]] = {}
-        for fr in file_rows:
-            files_by_book.setdefault(int(fr["book_id"]), []).append(fr["original_path"] or "")
-
-        rows = conn.execute(
-            "SELECT id, title, subtitle, author, category, summary, summary_source, core_points, toc_text FROM books"
-        ).fetchall()
+        files_by_book, rows = _fetch_books_and_files(conn, only_ids)
 
         matched_count = 0
         bilingual_repaired = 0
@@ -278,14 +312,33 @@ def run_summary_optimization() -> Dict[str, Any]:
             hyde_queries = [q1, q2, q3]
 
             norm_title, norm_author = normalize_for_dedup(title_clean, auth_clean)
+            pub_year = (rec.get("pub_year") or "").strip() if rec else ""
+            effective_pub_year = pub_year if pub_year else (r["pub_year"] or "")
+            hyde_json = json.dumps(hyde_queries, ensure_ascii=False)
+            kept_core_points = (r["core_points"] or "[]") if is_protected else json.dumps(clean_chaps[:6], ensure_ascii=False)
+
+            unchanged = (
+                title_clean == (r["title"] or "")
+                and subtitle_clean == (r["subtitle"] or "")
+                and norm_title == (r["norm_title"] or "")
+                and auth_clean == (r["author"] or "")
+                and norm_author == (r["norm_author"] or "")
+                and clean_category == (r["category"] or "")
+                and pure_summary == (r["summary"] or "")
+                and sum_source == existing_source
+                and effective_pub_year == (r["pub_year"] or "")
+                and clean_toc_text == toc_raw
+                and hyde_json == (r["hyde_queries"] or "")
+                and kept_core_points == (r["core_points"] or "[]")
+                and bool((r["pinyin_search"] or "").strip())
+            )
+            if unchanged:
+                continue
 
             # Re-tokenize CJK + Pinyin + Latin for SQLite FTS5
             fts_seed = f"{title_clean} {subtitle_clean} {auth_for_q} {clean_category} {pure_summary[:450]} {' '.join(clean_chaps[:12])}"
             pinyin_search = build_cjk_search_tokens(fts_seed, include_pinyin=True)
 
-            pub_year = (rec.get("pub_year") or "").strip() if rec else ""
-
-            kept_core_points = (r["core_points"] or "[]") if is_protected else json.dumps(clean_chaps[:6], ensure_ascii=False)
             updates.append((
                 title_clean,
                 subtitle_clean,
@@ -298,41 +351,45 @@ def run_summary_optimization() -> Dict[str, Any]:
                 pub_year,
                 pub_year,
                 clean_toc_text,
-                json.dumps(hyde_queries, ensure_ascii=False),
+                hyde_json,
                 kept_core_points,
                 pinyin_search,
                 bid,
             ))
 
-        print(f"Matched {matched_count} / {len(rows)} books ({bilingual_repaired} bilingual/title-repaired). Updating database & re-indexing...")
-        conn.executemany(
-            """
-            UPDATE books SET
-                title = ?,
-                subtitle = ?,
-                norm_title = ?,
-                author = ?,
-                norm_author = ?,
-                category = ?,
-                summary = ?,
-                summary_source = ?,
-                pub_year = CASE WHEN ? != '' THEN ? ELSE pub_year END,
-                toc_text = ?,
-                hyde_queries = ?,
-                core_points = ?,
-                pinyin_search = ?,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-            """,
-            updates,
-        )
-        conn.commit()
+        print(f"Matched {matched_count} / {len(rows)} books ({bilingual_repaired} bilingual/title-repaired, {len(updates)} changed). Updating database...")
+        if updates:
+            conn.executemany(
+                """
+                UPDATE books SET
+                    title = ?,
+                    subtitle = ?,
+                    norm_title = ?,
+                    author = ?,
+                    norm_author = ?,
+                    category = ?,
+                    summary = ?,
+                    summary_source = ?,
+                    pub_year = CASE WHEN ? != '' THEN ? ELSE pub_year END,
+                    toc_text = ?,
+                    hyde_queries = ?,
+                    core_points = ?,
+                    pinyin_search = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                updates,
+            )
+            conn.commit()
         updated_count = len(updates)
+        updated_ids = [u[-1] for u in updates]
     finally:
         conn.close()
 
-    print("Rebuilding binary SIMD vector index...")
-    vec_res = rebuild_vector_cache()
+    vec_res: Dict[str, Any] = {}
+    if rebuild_vectors and updated_ids:
+        print("Rebuilding binary SIMD vector index...")
+        vec_res = rebuild_vector_cache(reencode_ids=updated_ids)
     elapsed = round(time.time() - t0, 2)
     res = {
         "total_books": len(rows),

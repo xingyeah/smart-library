@@ -31,8 +31,9 @@ def parse_epub(file_path: str, cover_out_path: str = "") -> Dict[str, Any]:
     try:
         with zipfile.ZipFile(file_path, "r") as zf:
             namelist = zf.namelist()
+            namelist_set = set(namelist)
             opf_path = None
-            if "META-INF/container.xml" in namelist:
+            if "META-INF/container.xml" in namelist_set:
                 try:
                     c_xml = safe_xml(safe_zip_read(zf, "META-INF/container.xml"))
                     for elem in c_xml.iter():
@@ -46,7 +47,7 @@ def parse_epub(file_path: str, cover_out_path: str = "") -> Dict[str, Any]:
                 if opf_candidates:
                     opf_path = opf_candidates[0]
 
-            if not opf_path or opf_path not in namelist:
+            if not opf_path or opf_path not in namelist_set:
                 return res
 
             opf_dir = str(Path(opf_path).parent)
@@ -140,7 +141,7 @@ def parse_epub(file_path: str, cover_out_path: str = "") -> Dict[str, Any]:
                             break
                 if cover_href:
                     full_cover = resolve_href(cover_href)
-                    if full_cover in namelist:
+                    if full_cover in namelist_set:
                         img_data = safe_zip_read(zf, full_cover)
                         if len(img_data) > 500:
                             with open(cover_out_path, "wb") as cf:
@@ -154,7 +155,7 @@ def parse_epub(file_path: str, cover_out_path: str = "") -> Dict[str, Any]:
                 if "ncx" in mtype or href.lower().endswith(".ncx") or "nav" in props
             ]
             for nf in ncx_files:
-                if nf in namelist:
+                if nf in namelist_set:
                     try:
                         toc_raw = safe_zip_read(zf, nf).decode("utf-8", errors="ignore")
                         for m_lbl in re.finditer(r"<text[^>]*>(.*?)</text>|<a[^>]*>(.*?)</a>", toc_raw, re.DOTALL | re.IGNORECASE):
@@ -188,32 +189,33 @@ def parse_epub(file_path: str, cover_out_path: str = "") -> Dict[str, Any]:
 
             text_samples: List[str] = []
             total_chars = 0
-            for sid in spine_ids[:14]:
-                if sid not in manifest:
-                    continue
-                href, mtype, _ = manifest[sid]
-                if "html" not in mtype and not href.lower().endswith((".html", ".xhtml", ".htm", ".xml")):
-                    continue
-                if re.search(r"(?:cover|copyright|titlepage|dedication|acknow)", href.lower()):
-                    continue
-                full_doc = resolve_href(href)
-                if full_doc in namelist:
-                    try:
-                        raw_doc = safe_zip_read(zf, full_doc).decode("utf-8", errors="ignore")
-                        txt = strip_html(raw_doc)
-                        if len(txt) <= 80:
-                            continue
-                        if len(txt) < 400 and re.search(
-                            r"(?:作者授权|电子版发行|版权所有|侵权必究|图书在版编目|由衷感谢|献给)",
-                            txt,
-                        ):
-                            continue
-                        text_samples.append(txt[:1600])
-                        total_chars += len(txt)
-                        if total_chars >= 3600:
-                            break
-                    except Exception as err:
-                        logger.debug("Failed reading spine %s: %s", full_doc, err)
+            if len(res["description"]) < 60:
+                for sid in spine_ids[:14]:
+                    if sid not in manifest:
+                        continue
+                    href, mtype, _ = manifest[sid]
+                    if "html" not in mtype and not href.lower().endswith((".html", ".xhtml", ".htm", ".xml")):
+                        continue
+                    if re.search(r"(?:cover|copyright|titlepage|dedication|acknow)", href.lower()):
+                        continue
+                    full_doc = resolve_href(href)
+                    if full_doc in namelist_set:
+                        try:
+                            raw_doc = safe_zip_read(zf, full_doc).decode("utf-8", errors="ignore")
+                            txt = strip_html(raw_doc)
+                            if len(txt) <= 80:
+                                continue
+                            if len(txt) < 400 and re.search(
+                                r"(?:作者授权|电子版发行|版权所有|侵权必究|图书在版编目|由衷感谢|献给)",
+                                txt,
+                            ):
+                                continue
+                            text_samples.append(txt[:1600])
+                            total_chars += len(txt)
+                            if total_chars >= 3600:
+                                break
+                        except Exception as err:
+                            logger.debug("Failed reading spine %s: %s", full_doc, err)
             res["text_sample"] = "\n".join(text_samples)[:3800]
     except Exception as err:
         logger.debug("Failed parsing EPUB %s: %s", file_path, err)

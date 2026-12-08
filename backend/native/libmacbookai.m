@@ -144,9 +144,9 @@ static NSString *ocrPageImage(PDFPage *page) {
     if (!page) return @"";
     NSRect bounds = [page boundsForBox:kPDFDisplayBoxMediaBox];
     if (bounds.size.width <= 10 || bounds.size.height <= 10) return @"";
-    CGFloat scale = 1200.0 / MAX(bounds.size.width, bounds.size.height);
+    CGFloat scale = 960.0 / MAX(bounds.size.width, bounds.size.height);
     if (scale < 1.0) scale = 1.0;
-    if (scale > 2.2) scale = 2.2;
+    if (scale > 2.0) scale = 2.0;
     NSSize imgSize = NSMakeSize(bounds.size.width * scale, bounds.size.height * scale);
 
     NSImage *image = [page thumbnailOfSize:imgSize forBox:kPDFDisplayBoxMediaBox];
@@ -164,7 +164,7 @@ static NSString *ocrPageImage(PDFPage *page) {
             }
         }
     }];
-    req.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
+    req.recognitionLevel = VNRequestTextRecognitionLevelFast;
     req.recognitionLanguages = @[@"zh-Hans", @"zh-Hant", @"en-US"];
     req.usesLanguageCorrection = YES;
 
@@ -217,13 +217,13 @@ int mac_parse_pdf(const char *utf8_pdf_path, const char *utf8_cover_out, int ena
         BOOL usedOCR = NO;
         if (trimmed.length < 60 && enable_ocr && pageCount > 0) {
             usedOCR = YES;
-            NSUInteger ocrPages = MIN(pageCount, (NSUInteger)5);
+            NSUInteger ocrPages = MIN(pageCount, (NSUInteger)3);
             for (NSUInteger i = 0; i < ocrPages; i++) {
                 NSString *ocrTxt = ocrPageImage([doc pageAtIndex:i]);
                 if (ocrTxt.length > 0) {
                     [extractedText appendFormat:@"[Page %lu OCR]\n%@\n", (unsigned long)(i + 1), ocrTxt];
                 }
-                if (extractedText.length > 3000) break;
+                if (extractedText.length > 1000) break;
             }
         }
 

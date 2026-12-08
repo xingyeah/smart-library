@@ -1,6 +1,7 @@
 """Minimal DeepSeek chat-completions client (OpenAI-compatible REST over urllib, no extra dependency)."""
 
 import datetime
+from functools import lru_cache
 import json
 import logging
 import os
@@ -33,6 +34,9 @@ class DailyCapReached(RuntimeError):
 
 _reserved_lock = threading.Lock()
 _reserved_cny: Dict[str, float] = {}
+_ORIG_URLOPEN = urllib.request.urlopen
+_httpx_lock = threading.Lock()
+_httpx_client: Any = None
 
 
 @contextmanager
@@ -109,6 +113,7 @@ def usage_summary() -> Dict[str, Any]:
     }
 
 
+@lru_cache(maxsize=1)
 def _ssl_context() -> Optional[ssl.SSLContext]:
     try:
         import certifi
@@ -118,8 +123,36 @@ def _ssl_context() -> Optional[ssl.SSLContext]:
         return None
 
 
+def _get_httpx_client() -> Any:
+    """Lazy thread-safe httpx.Client with Keep-Alive connection pooling."""
+    global _httpx_client
+    if _httpx_client is not None:
+        return _httpx_client
+    with _httpx_lock:
+        if _httpx_client is None:
+            import httpx
+
+            ctx = _ssl_context()
+            limits = httpx.Limits(max_connections=32, max_keepalive_connections=16)
+            _httpx_client = httpx.Client(limits=limits, verify=ctx if ctx is not None else True)
+    return _httpx_client
+
+
 def _send_deepseek_request(req: urllib.request.Request, timeout: float) -> Dict[str, Any]:
-    """Execute HTTPS request with verified TLS context."""
+    """Execute HTTPS request with connection pooling when urlopen is unpatched."""
+    if urllib.request.urlopen is _ORIG_URLOPEN:
+        try:
+            client = _get_httpx_client()
+            resp = client.post(
+                req.full_url,
+                content=req.data,
+                headers=dict(req.header_items()),
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except ImportError as exc:
+            logger.debug("httpx unavailable, using urllib: %s", exc)
     with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
         return json.loads(resp.read().decode("utf-8"))
 

@@ -110,7 +110,7 @@ def _enrich_new_books(ids: List[int]) -> None:
         if not deepseek_client.api_key():
             return
         for i in range(0, len(ids), 500):  # stay under SQLite's bound-parameter limit
-            enrich_ai.cmd_run(limit=0, ids=ids[i : i + 500], category="", force=False, workers=4)
+            enrich_ai.cmd_run(limit=0, ids=ids[i : i + 500], category="", force=False, workers=16, reindex=False)
     except Exception as e:
         print(f"[organize] AI enrichment of new books skipped: {e}", flush=True)
 
@@ -144,7 +144,6 @@ def discover_source_files(
                 break
     return discovered
 
-
 _BOOK_INSERT_SQL = (
     "INSERT INTO books (dedup_key, title, subtitle, norm_title, author, norm_author, "
     "translator, publisher, pub_year, isbn, douban_id, series, volume_part, edition_tag, "
@@ -165,7 +164,6 @@ def book_insert_values(item: Dict[str, Any], archived_path: str) -> Tuple[Any, .
             json.dumps(item["core_points"], ensure_ascii=False), item["target_audience"],
             json.dumps(item["hyde_queries"], ensure_ascii=False), item["toc_text"], item["quality_score"],
             item["pinyin_search"])
-
 
 _BOOK_UPDATE_SQL = (
     "UPDATE books SET author = CASE WHEN author = '未知作者' AND ? != '未知作者' THEN ? ELSE author END, "
@@ -332,7 +330,6 @@ def _insert_new_book(
 
     return {"action": "inserted", "book_id": book_id, "conflict": conflict_type is not None}
 
-
 def upsert_enriched_book(
     conn,
     item: Dict[str, Any],
@@ -389,6 +386,8 @@ def run_organize_pipeline(
     enable_ocr: bool = False,
     max_workers: int = 6,
     progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+    rebuild_vectors: bool = True,
+    enrich_ai_books: bool = True,
 ) -> Dict[str, Any]:
     """Scan sources, parse & enrich books in parallel, archive via hardlinks, update indices."""
     conn = get_conn()
@@ -408,12 +407,12 @@ def run_organize_pipeline(
     }
 
     if not pending_files:
-        vec_info = rebuild_vector_cache()
+        vec_info = rebuild_vector_cache() if rebuild_vectors else {}
         conn = get_conn()
         _update_run_stats(conn, run_id, stats, "completed", json.dumps({**stats, **vec_info}, ensure_ascii=False))
         conn.commit()
         conn.close()
-        return {**stats, **vec_info}
+        return {**stats, **vec_info, "new_ids": []}
 
     def _worker(task: Tuple[str, str, float]) -> Optional[Dict[str, Any]]:
         try:
@@ -457,7 +456,7 @@ def run_organize_pipeline(
             item = fut.result()
             if item:
                 batch_buffer.append(item)
-                if len(batch_buffer) >= 80:
+                if len(batch_buffer) >= 200:
                     _flush_batch(batch_buffer)
                     batch_buffer.clear()
 
@@ -465,13 +464,14 @@ def run_organize_pipeline(
         _flush_batch(batch_buffer)
         batch_buffer.clear()
 
-    _enrich_new_books(new_ids)
-    vec_info = rebuild_vector_cache()
+    if enrich_ai_books:
+        _enrich_new_books(new_ids)
+    vec_info = rebuild_vector_cache(reencode_ids=new_ids) if rebuild_vectors else {}
     conn = get_conn()
     _update_run_stats(conn, run_id, stats, "completed", json.dumps({**stats, **vec_info}, ensure_ascii=False))
     conn.commit()
     conn.close()
-    return {**stats, **vec_info}
+    return {**stats, **vec_info, "new_ids": new_ids}
 
 
 def rollback_organize_run(run_id: int) -> Dict[str, Any]:

@@ -1,9 +1,10 @@
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
 import hashlib
 import json
 import logging
 import os
+import queue
 import re
 import sys
 import threading
@@ -51,54 +52,78 @@ _worker_tokenizer = None
 _worker_input_names: List[str] = []
 
 
-def _init_worker() -> None:
-    global _worker_session, _worker_tokenizer, _worker_input_names
+def _create_worker_session() -> Tuple[ort.InferenceSession, List[str], Tokenizer]:
     opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 2
+    opts.intra_op_num_threads = 1
     opts.inter_op_num_threads = 1
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    _worker_session = ort.InferenceSession(
-        str(BGE_M3_ONNX),
-        sess_options=opts,
-        providers=["CPUExecutionProvider"],
+    sess = ort.InferenceSession(str(BGE_M3_ONNX), sess_options=opts, providers=["CPUExecutionProvider"])
+    in_names = [inp.name for inp in sess.get_inputs()]
+    tok = Tokenizer.from_file(str(BGE_M3_TOKENIZER))
+    tok.enable_truncation(max_length=EMBED_MAX_LENGTH)
+    tok.enable_padding(pad_id=1, pad_token="<pad>")
+    return sess, in_names, tok
+
+
+def _run_session_batch(
+    sess_bundle: Tuple[ort.InferenceSession, List[str], Tokenizer],
+    batch: List[Tuple[int, str]],
+) -> Tuple[List[int], np.ndarray]:
+    sess, in_names, tok = sess_bundle
+    indices = [p[0] for p in batch]
+    texts = [p[1] if p[1].strip() else " " for p in batch]
+    encoded = tok.encode_batch(texts)
+    input_ids = np.array([e.ids for e in encoded], dtype=np.int64)
+    attention_mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
+    feeds = {"input_ids": input_ids, "attention_mask": attention_mask}
+    if "token_type_ids" in in_names:
+        feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+    outputs = sess.run(None, feeds)
+    vec = next(
+        (o.astype(np.float32) for o in outputs if isinstance(o, np.ndarray) and o.ndim == 2 and o.shape[1] == EMBED_DIM),
+        None,
     )
-    _worker_input_names = [inp.name for inp in _worker_session.get_inputs()]
-    _worker_tokenizer = Tokenizer.from_file(str(BGE_M3_TOKENIZER))
-    _worker_tokenizer.enable_truncation(max_length=EMBED_MAX_LENGTH)
-    _worker_tokenizer.enable_padding(pad_id=1, pad_token="<pad>")
+    if vec is None:
+        vec = outputs[0].astype(np.float32)[:, 0, :]
+    norms = np.maximum(np.linalg.norm(vec, axis=1, keepdims=True), 1e-12)
+    return indices, vec / norms
 
 
-def _encode_worker_chunk(chunk: List[Tuple[int, str]]) -> Tuple[List[int], np.ndarray]:
-    global _worker_session, _worker_tokenizer, _worker_input_names
-    if _worker_session is None or _worker_tokenizer is None:
-        _init_worker()
-    # Sort by text length inside chunk to minimize padding waste
-    sorted_pairs = sorted(chunk, key=lambda x: len(x[1]))
-    indices = [p[0] for p in sorted_pairs]
-    texts = [p[1] if p[1].strip() else " " for p in sorted_pairs]
+def _encode_parallel_sessions(paired_missing: List[Tuple[int, str]], t0: float) -> List[Tuple[List[int], np.ndarray]]:
+    """Encode missing passages across multi-session threads using longest-first scheduling."""
+    sorted_pairs = sorted(paired_missing, key=lambda x: len(x[1]))
+    sub_batch = 4
+    batches = [sorted_pairs[s : s + sub_batch] for s in range(0, len(sorted_pairs), sub_batch)]
+    batches.reverse()  # longest-first eliminates straggler tail latency
 
-    sub_batch = 8
-    vecs_list: List[np.ndarray] = []
-    for s in range(0, len(texts), sub_batch):
-        sub_t = texts[s : s + sub_batch]
-        encoded = _worker_tokenizer.encode_batch(sub_t)
-        input_ids = np.array([e.ids for e in encoded], dtype=np.int64)
-        attention_mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
-        feeds = {"input_ids": input_ids, "attention_mask": attention_mask}
-        if "token_type_ids" in _worker_input_names:
-            feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
-        outputs = _worker_session.run(None, feeds)
-        vec = None
-        for out in outputs:
-            if isinstance(out, np.ndarray) and out.ndim == 2 and out.shape[1] == EMBED_DIM:
-                vec = out.astype(np.float32)
-                break
-        if vec is None:
-            vec = outputs[0].astype(np.float32)[:, 0, :]
-        norms = np.maximum(np.linalg.norm(vec, axis=1, keepdims=True), 1e-12)
-        vecs_list.append(vec / norms)
+    max_workers = min(8, os.cpu_count() or 4, len(batches))
+    sess_pool: queue.Queue = queue.Queue()
+    for _ in range(max_workers):
+        sess_pool.put(_create_worker_session())
 
-    return indices, np.vstack(vecs_list)
+    def _work(batch: List[Tuple[int, str]]) -> Tuple[List[int], np.ndarray]:
+        bundle = sess_pool.get()
+        try:
+            return _run_session_batch(bundle, batch)
+        finally:
+            sess_pool.put(bundle)
+
+    results: List[Tuple[List[int], np.ndarray]] = []
+    done, total = 0, len(sorted_pairs)
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [pool.submit(_work, b) for b in batches]
+        for fut in as_completed(futures):
+            res = fut.result()
+            results.append(res)
+            done += len(res[0])
+            if done == total or done % 40 < sub_batch:
+                rate = done / max(0.1, time.time() - t0)
+                eta = (total - done) / max(0.1, rate)
+                print(
+                    f"  [bge-m3 并行编码进度] {done}/{total} ({round(done*100/total, 1)}%) | 速度: {round(rate, 1)} 本/秒 | 预计剩余: {round(eta, 1)}s",
+                    flush=True,
+                )
+    return results
 
 
 def _row_str(row: Any, key: str) -> str:
@@ -209,11 +234,12 @@ def sync_bge_m3_index(force_full: bool = False, batch_size: int = 48, reencode_i
         return _sync_bge_m3_index(force_full, batch_size, reencode_ids)
 
 
-def _load_existing_bge_cache(force_full: bool) -> Tuple[Dict[int, np.ndarray], Dict[int, str]]:
+def _load_existing_bge_cache(force_full: bool) -> Tuple[Dict[int, np.ndarray], Dict[int, str], List[int]]:
     existing_map: Dict[int, np.ndarray] = {}
     existing_hashes: Dict[int, str] = {}
+    old_ids: List[int] = []
     if force_full or not (BGE_VEC_NPY_PATH.exists() and BGE_VEC_META_PATH.exists()):
-        return existing_map, existing_hashes
+        return existing_map, existing_hashes, old_ids
     try:
         with open(BGE_VEC_META_PATH, "r", encoding="utf-8") as mf:
             meta = json.load(mf)
@@ -221,15 +247,15 @@ def _load_existing_bge_cache(force_full: bool) -> Tuple[Dict[int, np.ndarray], D
         old_hashes = meta.get("passage_hashes") or []
         old_mat = load_vectors_for_meta(meta, BGE_VEC_NPY_PATH)
         if old_mat is None:
-            return {}, {}
+            return {}, {}, []
         if old_mat.ndim == 2 and old_mat.shape[0] == len(old_ids) and old_mat.shape[1] == EMBED_DIM:
             for idx, bid in enumerate(old_ids):
                 existing_map[bid] = old_mat[idx]
             if len(old_hashes) == len(old_ids):
                 existing_hashes = {bid: str(h) for bid, h in zip(old_ids, old_hashes)}
     except Exception:
-        return {}, {}
-    return existing_map, existing_hashes
+        return {}, {}, []
+    return existing_map, existing_hashes, old_ids
 
 
 def _write_bge_outputs(final_mat: np.ndarray, all_ids: List[int], all_hashes: List[str]) -> None:
@@ -281,7 +307,7 @@ def _sync_bge_m3_index(force_full: bool, batch_size: int, reencode_ids) -> Dict[
     finally:
         conn.close()
 
-    existing_map, existing_hashes = _load_existing_bge_cache(force_full)
+    existing_map, existing_hashes, old_ids = _load_existing_bge_cache(force_full)
     all_ids: List[int] = []
     all_hashes: List[str] = []
     missing_indices: List[int] = []
@@ -309,36 +335,25 @@ def _sync_bge_m3_index(force_full: bool, batch_size: int, reencode_ids) -> Dict[
         flush=True,
     )
 
+    if total_to_encode == 0 and all_ids == old_ids and BGE_VEC_NPY_PATH.exists():
+        engine.load_vector_index()
+        return {
+            "ok": True,
+            "total_books": len(all_ids),
+            "newly_encoded": 0,
+            "elapsed_sec": round(time.time() - t0, 2),
+        }
+
     if total_to_encode > 0:
-        if total_to_encode <= 64:
+        if total_to_encode <= 16:
             vecs = engine.encode_texts(missing_texts, max_length=EMBED_MAX_LENGTH, batch_size=8)
             for idx_in_missing, row_i in enumerate(missing_indices):
                 final_mat[row_i] = vecs[idx_in_missing]
         else:
-            # Sort globally by text length so each worker chunk has near-identical token lengths
             paired_missing = list(zip(missing_indices, missing_texts))
-            paired_missing.sort(key=lambda x: len(x[1]))
-            chunk_size = 96
-            chunks = [
-                paired_missing[s : s + chunk_size]
-                for s in range(0, total_to_encode, chunk_size)
-            ]
-            done = 0
-            max_workers = min(4, os.cpu_count() or 4)
-            with ProcessPoolExecutor(max_workers=max_workers, initializer=_init_worker) as pool:
-                futures = [pool.submit(_encode_worker_chunk, c) for c in chunks]
-                for fut in as_completed(futures):
-                    row_indices, chunk_vecs = fut.result()
-                    for r_i, v in zip(row_indices, chunk_vecs):
-                        final_mat[r_i] = v
-                    done += len(row_indices)
-                    elapsed = time.time() - t0
-                    rate = done / max(0.1, elapsed)
-                    eta = (total_to_encode - done) / max(0.1, rate)
-                    print(
-                        f"  [bge-m3 多核编码进度] {done}/{total_to_encode} ({round(done*100/total_to_encode, 1)}%) | 速度: {round(rate, 1)} 本/秒 | 预计剩余: {round(eta, 1)}s",
-                        flush=True,
-                    )
+            for row_indices, chunk_vecs in _encode_parallel_sessions(paired_missing, t0):
+                for r_i, v in zip(row_indices, chunk_vecs):
+                    final_mat[r_i] = v
 
     _write_bge_outputs(final_mat, all_ids, all_hashes)
     engine.load_vector_index()
@@ -354,4 +369,11 @@ def _sync_bge_m3_index(force_full: bool, batch_size: int, reencode_ids) -> Dict[
 if __name__ == "__main__":
     force = "--force" in sys.argv
     res = sync_bge_m3_index(force_full=force)
+    if "--sync-status" in sys.argv and res.get("ok"):
+        c = get_conn()
+        try:
+            c.execute("UPDATE books SET index_status = 'SYNCED' WHERE index_status != 'SYNCED'")
+            c.commit()
+        finally:
+            c.close()
     print(json.dumps(res, ensure_ascii=False, indent=2))

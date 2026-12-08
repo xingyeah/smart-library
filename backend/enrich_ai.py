@@ -25,7 +25,7 @@ import deepseek_client as ds  # noqa: E402
 from database import get_conn, init_db  # noqa: E402
 
 VERSION = 1  # bump when the prompt or tag vocabulary changes; books get re-enriched
-BATCH = 5  # books per call: shares the system prompt across books
+BATCH = 10  # books per call: shares the system prompt across books
 LEVELS = ("入门", "普及", "进阶", "专业")
 KINDS = ("技术工程", "学术理论", "实用指南", "投资理财", "纪实调查", "传记回忆", "历史叙事", "小说文学", "随笔评论", "套装合集")
 CATEGORIES = (
@@ -217,7 +217,7 @@ def main() -> None:
     r.add_argument("--ids", type=int, nargs="*", default=[])
     r.add_argument("--category", default="")
     r.add_argument("--force", action="store_true")
-    r.add_argument("--workers", type=int, default=8)
+    r.add_argument("--workers", type=int, default=16)
     r.add_argument("--no-reindex", action="store_true", help="Skip vector cache rebuild after batch enrichment")
     sub.add_parser("report")
     args = ap.parse_args()
