@@ -82,7 +82,7 @@ def load_xlsx_records(xlsx_path: Path = XLSX_PATH) -> Dict[str, Dict[str, str]]:
     t0 = time.time()
     records: Dict[str, Dict[str, str]] = {}
 
-    csv_paths = [*INDEX_CSV_PATHS, BASE_DIR / "电子书分类索引与简介目录.csv"]
+    csv_paths = [BASE_DIR / "电子书分类索引与简介目录.csv", *INDEX_CSV_PATHS]
     for cp in csv_paths:
         if cp.exists():
             import csv

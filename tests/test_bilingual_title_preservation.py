@@ -41,6 +41,30 @@ class TestBilingualTitlePreservation(unittest.TestCase):
         res = _sanitize_llm_response(data, fallback)
         self.assertEqual(res["clean_title"], "组织变革 (Organizational Change)")
 
+    def test_sanitize_llm_response_preserves_traditional_script(self):
+        fallback = {
+            "title": "從冷戰到冷戰",
+            "subtitle": "與美中關係同行",
+            "toc_text": "第一章 美中關係的轉折",
+            "category": "历史与地缘政治",
+            "summary": "简介",
+        }
+        data = {"clean_title": "从冷战到冷战：与美中关系同行", "category": "历史与地缘政治", "summary": "新简介"}
+        res = _sanitize_llm_response(data, fallback)
+        self.assertEqual(res["clean_title"], "從冷戰到冷戰：與美中關係同行")
+
+    def test_sanitize_llm_response_preserves_simplified_script(self):
+        fallback = {
+            "title": "深入理解计算机系统",
+            "subtitle": "",
+            "toc_text": "第一章 计算机系统漫游",
+            "category": "人工智能与技术",
+            "summary": "简介",
+        }
+        data = {"clean_title": "深入理解計算機系統", "category": "人工智能与技术", "summary": "新简介"}
+        res = _sanitize_llm_response(data, fallback)
+        self.assertEqual(res["clean_title"], "深入理解计算机系统")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,7 @@ import deepseek_client as ds
 from ebook_parser import build_cjk_pinyin_search_tokens, strip_html
 import enrich_ai
 from jobs import spawn_reindex
+from search.hanzi import preserve_script
 
 logger = logging.getLogger("book_enrichment_service")
 
@@ -48,7 +49,7 @@ SYSTEM_PROMPT = (
     "你是一位资深多学科图书情报专家。当前电子书元数据（书名、分类或简介）此前可能存在归类错误或内容串门。\n"
     "请根据该书真实的目录章节（TOC）与正文切片进行严谨甄别与全面重构，输出严格 JSON，格式为：\n"
     "{\n"
-    '  "clean_title": "清洗后的准确书名（去除【促销语】、格式后缀。重要标准：若原书为外文译作或原书名含英文，必须严格保留「中文名 (English Title)」的双语标准命名，严禁删除英文书名！纯中文或纯英文书则保留原主标题）",\n'
+    '  "clean_title": "清洗后的准确书名（去除【促销语】、格式后缀，必须严格保持原书名简繁体一致：原书为繁体则保留繁体、简体则保留简体，严禁繁简互转！若原书为外文译作或原书名含英文，必须严格保留「中文名 (English Title)」的双语标准命名，严禁删除英文书名；纯中文或纯英文书则保留原主标题）",\n'
     '  "category": "所属领域，必须严格在以下14个之一：' + '、'.join(CATEGORIES) + '",\n'
     '  "summary": "150-300字中文内容简介，客观概括核心论题、论据脉络与学术或实用价值，严禁华而不实的营销套话",\n'
     '  "core_points": ["核心要点1", "核心要点2", "核心要点3"],\n'
@@ -157,6 +158,10 @@ def _sanitize_llm_response(data: Dict[str, Any], fallback_row: Any) -> Dict[str,
     raw_clean = str(data.get("clean_title") or fallback_row["title"]).strip()
     raw_clean = re.sub(r"^[《「【\s]+|[》」】\s]+$", "", raw_clean)[:120]
     clean_title = _preserve_bilingual_title(raw_clean, str(fallback_row["title"]))
+    script_ref = " ".join(
+        str(fallback_row[k]) for k in ("title", "subtitle", "toc_text") if k in fallback_row.keys() and fallback_row[k]
+    )[:1500] if hasattr(fallback_row, "keys") else str(fallback_row["title"])
+    clean_title = preserve_script(clean_title, script_ref, fallback=str(fallback_row["title"]))
     summary = str(data.get("summary") or fallback_row["summary"] or "").strip()[:800]
     core_pts = [str(p).strip() for p in (data.get("core_points") or []) if str(p).strip()][:5]
     keywords = [str(k).strip() for k in (data.get("keywords") or []) if str(k).strip()][:10]

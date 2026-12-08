@@ -93,7 +93,7 @@ def to_simplified(text: str) -> str:
 
 
 @functools.lru_cache(maxsize=4096)
-def _transform_icu(text: str) -> str:
+def _transform_icu(text: str, reverse: bool = False) -> str:
     # A NUL would end the C string read back, dropping the rest of the query
     if not text or _CF is None or not _TRANSFORM or "\x00" in text:
         return text
@@ -103,7 +103,7 @@ def _transform_icu(text: str) -> str:
     mutable = None
     try:
         mutable = _CF.CFStringCreateMutableCopy(None, 0, source)
-        if not mutable or not _CF.CFStringTransform(mutable, None, _TRANSFORM, False):
+        if not mutable or not _CF.CFStringTransform(mutable, None, _TRANSFORM, reverse):
             LOGGER.debug("ICU %s transform failed", ICU_TRANSFORM_ID)
             return text
         return _read_cf_string(mutable) or text
@@ -111,6 +111,48 @@ def _transform_icu(text: str) -> str:
         _CF.CFRelease(source)
         if mutable:
             _CF.CFRelease(mutable)
+
+
+def _is_cjk_char(ch: str) -> bool:
+    return "\u4e00" <= ch <= "\u9fff" or "\u3400" <= ch <= "\u4dbf"
+
+
+def _is_traditional_form(ch: str) -> bool:
+    try:
+        ch.encode("big5")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def _build_trad_char_map(reference: str) -> Dict[str, str]:
+    mapping: Dict[str, str] = {}
+    for ch in reference:
+        simp = to_simplified(ch)
+        if simp != ch and simp not in mapping:
+            mapping[simp] = ch
+    return mapping
+
+
+def preserve_script(proposed: str, reference: str, fallback: str = "") -> str:
+    """Keep `proposed` in the same Chinese script (Simplified vs Traditional) as `reference`."""
+    if not proposed or not reference:
+        return proposed
+    trad_map = _build_trad_char_map(reference)
+    if not trad_map:
+        if any(_is_cjk_char(ch) for ch in reference):
+            return to_simplified(proposed)
+        return proposed
+
+    restored = "".join(
+        trad_map[ch]
+        if ch in trad_map
+        else (_transform_icu(ch, reverse=True) if _is_cjk_char(ch) and not _is_traditional_form(ch) else ch)
+        for ch in proposed
+    )
+    if fallback and to_simplified(fallback) != fallback and to_simplified(restored) == restored:
+        return fallback
+    return restored
 
 
 def original_spelling(term: str, original: str, simplified: str) -> str:
