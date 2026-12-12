@@ -12,6 +12,7 @@ import { renderBookCard, splitBilingualTitle } from './shelf_render.js';
 // The shelf, detail, reader and status functions, reached through the globals main.js sets up
 const app = /** @type {any} */ (window);
 const HOME_VIEW_KEY = 'lib_home_view';
+const CATEGORY_OPEN_KEY = 'lib_home_category_open';
 // One button steps through these, in order; the label names the view showing now
 const HOME_VIEWS = ['small', 'big', 'grid'];
 const HOME_VIEW_LABELS = { small: '列表 · 小图', big: '列表 · 大图', grid: '封面' };
@@ -220,8 +221,25 @@ export function renderHomeNav() {
   if (!nav || !isDesktopHome()) return;
   const category = SHELF_FILTER_GROUPS.find(g => g.key === 'category');
   nav.innerHTML = '<div class="home-nav-head"><span>筛选</span><button class="btn" onclick="toggleHomeNav()">完成</button></div>'
-    + librarySectionHtml() + pendingSectionHtml()
-    + `<h6 class="home-nav-title">分类</h6>${filterGroupItemsHtml(category)}` + moreFiltersHtml();
+    + librarySectionHtml() + pendingSectionHtml() + categorySectionHtml(category) + moreFiltersHtml();
+}
+
+function isCategoryOpen() {
+  try { return localStorage.getItem(CATEGORY_OPEN_KEY) === '1'; } catch (e) { console.warn('category fold not read', e); return false; }
+}
+
+/** Remembers whether the 分类 list is unfolded (the details element's own toggle event). */
+export function saveCategoryOpen(isOpen) {
+  try { localStorage.setItem(CATEGORY_OPEN_KEY, isOpen ? '1' : '0'); } catch (e) { console.warn('category fold not saved', e); }
+}
+
+/** 分类 folded away by default; while folded, the picked categories stay visible on its title line. */
+function categorySectionHtml(group) {
+  const picked = shelfGroupValues(group.key);
+  const names = group.options.filter(([val]) => picked.includes(val)).map(([, label]) => label).join('、');
+  const pickedHtml = names ? `<em class="home-nav-picked">${escapeHtml(names)}</em>` : '';
+  return `<details class="home-nav-cats" ${isCategoryOpen() ? 'open' : ''} ontoggle="saveCategoryOpen(this.open)">`
+    + `<summary><span>分类</span>${pickedHtml}</summary>${filterGroupItemsHtml(group)}</details>`;
 }
 
 // ---------- ticks and the batch bar ----------

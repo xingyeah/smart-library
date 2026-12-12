@@ -7,7 +7,7 @@ import {
   toggleLangFilter, toggleShelfFilter, updateShelfSearchClear,
 } from './shelf.js';
 import {
-  applyHomeBatch, clearHomeChecks, deleteHomeChecked, initDesktopHome, cycleHomeView, selectHomeRow, showRecentlyOpened, toggleHomeCheck, toggleHomeNav,
+  applyHomeBatch, clearHomeChecks, deleteHomeChecked, initDesktopHome, cycleHomeView, saveCategoryOpen, selectHomeRow, showRecentlyOpened, toggleHomeCheck, toggleHomeNav,
   toggleHomePageChecks,
 } from './home.js';
 import { hideCommandSuggest, loadCommandHistory, onCommandKey, renderCommandSuggest, runCommandSuggest } from './home_command.js';
@@ -101,7 +101,7 @@ Object.assign(window, {
   escapeHtml, setAiRerank, toggleLangFilter, switchTab, loadStats,
   resetShelfFilters, debounceShelfSearch, toggleFavorite, cycleReadingStatus,
   toggleShelfFilter, clearShelfFilters, clearShelfGroup, updateShelfSearchClear, clearShelfSearch,
-  selectHomeRow, toggleHomeCheck, toggleHomePageChecks, clearHomeChecks, applyHomeBatch, deleteHomeChecked, deleteBooks, toggleHomeNav,
+  selectHomeRow, toggleHomeCheck, toggleHomePageChecks, clearHomeChecks, applyHomeBatch, deleteHomeChecked, deleteBooks, saveCategoryOpen, toggleHomeNav,
   cycleHomeView, onCommandKey, renderCommandSuggest, hideCommandSuggest, loadCommandHistory, runCommandSuggest, showRecentlyOpened,
   fetchShelfIds, openBookDialog,
   openShelfSheet, closeShelfSheet, pickShelfSort, loadMoreShelfBooks,
