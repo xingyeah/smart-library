@@ -1,5 +1,7 @@
 /* ==================== MOBILE SHELF (<= 768px): one sticky search row, filters in a bottom sheet ==================== */
-.m-only { display: none; }
+/* Phone-only pieces hide on desktop. Written as a hide rule because `display: revert` is dropped by WebViews older
+   than Chrome 84, which left them hidden everywhere */
+@media (min-width: 769px) { .m-only { display: none !important; } }
 .shelf-sheet-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; background: rgba(15, 23, 42, 0.35); opacity: 0;
                     pointer-events: none; transition: opacity 0.2s; touch-action: none; }
 .shelf-sheet-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -30,7 +32,6 @@ html:has(#book-modal.open), html:has(#book-modal.open) body { overflow: hidden; 
 .modal-box { overscroll-behavior: contain; }
 
 @media (max-width: 768px) {
-  .m-only { display: revert; }
   .d-only { display: none !important; }
   .topbar { position: static; }
   /* Four short names share the width, so the bar never scrolls sideways */
