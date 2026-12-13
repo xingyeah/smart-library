@@ -40,6 +40,25 @@ struct ServerConfig: Equatable {
         var errorDescription: String? { "地址无效，应形如 http://192.168.1.5:8765/?token=…" }
     }
 
+    static let defaultPort = 8765
+
+    /// An address typed as a bare host or `host:port` (`192.168.1.8`, `192.168.1.8:9000`); the scheme is optional
+    /// and the port defaults to `defaultPort`. Nil for anything with a path, query, credentials or no host.
+    static func address(fromTyped text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "http://" + trimmed
+        guard var comps = URLComponents(string: withScheme),
+              let scheme = comps.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = comps.host, !host.isEmpty,
+              comps.path.isEmpty || comps.path == "/", comps.query == nil, comps.fragment == nil,
+              comps.user == nil else { return nil }
+        comps.scheme = scheme
+        comps.path = ""
+        if comps.port == nil { comps.port = defaultPort }
+        return comps.url
+    }
+
     /// Throws `ParseError.invalid` for anything that is not an http(s) URL with a host.
     static func parse(_ text: String) throws -> ServerConfig {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

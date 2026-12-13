@@ -65,6 +65,7 @@ final class ServerClient {
     private static let pingPath = "/api/ping"
     private static let pingAppName = "smart-library"
     private static let connectionPath = "/api/connection"
+    private static let verifyPath = "/api/stats"
     private nonisolated static let passedHeaders = ["Range", "Content-Type", "Accept", "If-None-Match"]
     private nonisolated static let returnedHeaders = ["Content-Type", "Content-Range", "Accept-Ranges", "Content-Disposition", "ETag", "Cache-Control"]
 
@@ -154,6 +155,27 @@ final class ServerClient {
         let added = updated.addresses.count - config.addresses.count
         if added > 0 { apply(updated) }
         return added
+    }
+
+    enum AddAddressOutcome: Equatable {
+        case added, alreadyKnown, tokenRejected, unreachable
+        case unexpectedStatus(Int)
+    }
+
+    /// Adds `url` once the server there accepts the saved token, so a typo or another device's address never
+    /// enters the list. The probe picks it up afterwards like any other address.
+    func addVerifiedAddress(_ url: URL) async -> AddAddressOutcome {
+        guard !config.addresses.contains(url) else { return .alreadyKnown }
+        let request = ProxyRequest(method: "GET", pathAndQuery: Self.verifyPath)
+        guard let response = try? await Self.send(request, to: url, token: config.token, session: session,
+                                                  timeout: Self.probeTimeout) else { return .unreachable }
+        switch response.status {
+        case 200:
+            _ = addAddresses([url])
+            return .added
+        case 403: return .tokenRejected
+        default: return .unexpectedStatus(response.status)
+        }
     }
 
     func removeAddress(_ url: URL) {

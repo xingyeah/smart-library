@@ -10,6 +10,9 @@ struct SettingsView: View {
     @State private var activeAddress: URL?
     @State private var isSyncing = false
     @State private var syncResult: String?
+    @State private var isAskingAddress = false
+    @State private var typedAddress = ""
+    @State private var isVerifying = false
 
     struct DownloadedBook: Identifiable {
         let id: Int
@@ -31,7 +34,14 @@ struct SettingsView: View {
                     .onDelete(perform: removeAddresses)
                     .deleteDisabled(addresses.count <= 1)
                     Button(isSyncing ? "正在同步…" : "同步地址") { Task { await syncAddresses() } }
-                        .disabled(isSyncing || model.connection == nil)
+                        .disabled(isSyncing || isVerifying || model.connection == nil)
+                    if hasSavedToken {
+                        Button(isVerifying ? "正在验证…" : "添加地址") {
+                            typedAddress = ""
+                            isAskingAddress = true
+                        }
+                        .disabled(isSyncing || isVerifying)
+                    }
                     Button("更换服务器", role: .destructive) { model.startServerChange() }
                 } header: {
                     Text("服务器")
@@ -62,8 +72,20 @@ struct SettingsView: View {
             .navigationTitle("设置")
             .toolbar { Button("完成") { dismiss() } }
             .onAppear(perform: reload)
+            .alert("添加地址", isPresented: $isAskingAddress) {
+                TextField("192.168.1.8", text: $typedAddress)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("添加") { Task { await addTypedAddress() } }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("只填 IP，端口默认 \(ServerConfig.defaultPort)，沿用已保存的 token。")
+            }
         }
     }
+
+    private var hasSavedToken: Bool { !(model.connection?.client.config.token.isEmpty ?? true) }
 
     private var totalSize: String { Self.format(books.reduce(0) { $0 + $1.bytes }) }
 
@@ -82,6 +104,32 @@ struct SettingsView: View {
         let added = client.addAddresses(reported)
         syncResult = added > 0 ? "已同步，新增 \(added) 个地址" : "已同步，地址没有变化"
         reload()
+    }
+
+    private func addTypedAddress() async {
+        guard let client = model.connection?.client else { return }
+        guard let url = ServerConfig.address(fromTyped: typedAddress) else {
+            syncResult = "地址无效，应形如 192.168.1.8 或 192.168.1.8:\(ServerConfig.defaultPort)"
+            return
+        }
+        isVerifying = true
+        defer { isVerifying = false }
+        syncResult = "正在验证 \(url.absoluteString)…"
+        let outcome = await client.addVerifiedAddress(url)
+        syncResult = Self.message(for: outcome, address: url)
+        reload()
+        // The server may have moved: with every old address dead, the new one brings the app back online
+        if outcome == .added { await model.refreshConnection() }
+    }
+
+    private static func message(for outcome: ServerClient.AddAddressOutcome, address: URL) -> String {
+        switch outcome {
+        case .added: "已添加 \(address.absoluteString)"
+        case .alreadyKnown: "这个地址已经在列表里"
+        case .tokenRejected: "token 对这个服务器无效：请用「更换服务器」粘贴含 token 的完整地址"
+        case .unreachable: "连不上 \(address.absoluteString)，没有添加"
+        case .unexpectedStatus(let status): "服务器返回 \(status)，没有添加"
+        }
     }
 
     private func removeAddresses(at offsets: IndexSet) {

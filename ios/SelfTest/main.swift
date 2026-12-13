@@ -39,6 +39,10 @@ enum SelfTest {
         check(bare?.withFallbackToken("saved").token == "saved", "saved token fills an address without one")
         check(config?.withFallbackToken("saved").token == "abc", "token in the address beats the saved one")
         check(bare?.withFallbackToken("").token == "", "no saved token leaves it empty")
+        check(ServerConfig.address(fromTyped: "192.168.1.8")?.absoluteString == "http://192.168.1.8:8765", "typed IP gets scheme and default port")
+        check(ServerConfig.address(fromTyped: " 192.168.1.8:9000 ")?.absoluteString == "http://192.168.1.8:9000", "typed port is kept")
+        check(ServerConfig.address(fromTyped: "http://100.78.44.4:8765/")?.absoluteString == "http://100.78.44.4:8765", "typed URL loses its slash")
+        check(ServerConfig.address(fromTyped: "") == nil && ServerConfig.address(fromTyped: "192.168.1.8/x?token=a") == nil, "typed address rejects empty, path and token")
         let withV = ProxyRequest(method: "GET", pathAndQuery: "/api/books/1/pdf_page/3?v=abc")
         let without = ProxyRequest(method: "GET", pathAndQuery: "/api/books/1/pdf_page/3")
         check(OfflineStore.key(for: withV) == OfflineStore.key(for: without), "cache key ignores v")
@@ -123,6 +127,12 @@ enum SelfTest {
         check(!lanFirst.config.addresses.contains(lan ?? dead) && lanFirst.activeBaseURL != lan, "removing the active address moves off it")
         let single = ServerConfig(baseURL: live, token: "")
         check(single.removing(live).addresses == [live], "the last address cannot be removed")
+        let adder = ServerClient(config: ServerConfig(baseURL: live, token: ""))
+        let localhost = URL(string: "http://localhost:8765")!
+        check(await adder.addVerifiedAddress(live) == .alreadyKnown, "typed address already listed is refused")
+        check(await adder.addVerifiedAddress(dead) == .unreachable && adder.config.addresses == [live], "dead typed address is not added")
+        check(await adder.addVerifiedAddress(lan ?? dead) == .tokenRejected && adder.config.addresses == [live], "address that rejects the token is not added")
+        check(await adder.addVerifiedAddress(localhost) == .added && adder.config.addresses == [live, localhost], "verified typed address is added")
         let none = ServerClient(config: ServerConfig(baseURL: dead, token: ""))
         check(!(await none.probe()), "probe reports no address answering")
     }
