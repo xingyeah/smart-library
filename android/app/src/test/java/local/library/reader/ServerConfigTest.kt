@@ -52,4 +52,18 @@ class ServerConfigTest {
         assertEquals(listOf("http://a:1"), two.removing("http://b:2").addresses)
         assertEquals(listOf("http://a:1"), two.removing("http://b:2").removing("http://a:1").addresses)
     }
+
+    @Test
+    fun typedAddressGetsSchemeAndDefaultPort() {
+        assertEquals("http://192.168.1.8:8765", ServerConfig.addressFromTyped("192.168.1.8"))
+        assertEquals("http://192.168.1.8:9000", ServerConfig.addressFromTyped(" 192.168.1.8:9000 "))
+        assertEquals("http://100.78.44.4:8765", ServerConfig.addressFromTyped("http://100.78.44.4:8765/"))
+    }
+
+    @Test
+    fun typedAddressRejectsEmptyPathAndToken() {
+        assertEquals(null, ServerConfig.addressFromTyped(""))
+        assertEquals(null, ServerConfig.addressFromTyped("192.168.1.8/x?token=a"))
+        assertEquals(null, ServerConfig.addressFromTyped("ftp://192.168.1.8"))
+    }
 }

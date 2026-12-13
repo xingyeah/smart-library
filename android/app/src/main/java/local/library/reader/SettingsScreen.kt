@@ -3,6 +3,8 @@ package local.library.reader
 import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,9 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -27,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -41,11 +46,16 @@ private data class SettingsData(
     val readThroughBytes: Long = 0,
     val books: List<DownloadedBook> = emptyList(),
     val isSyncing: Boolean = false,
+    val isVerifying: Boolean = false,
+    val hasSavedToken: Boolean = false,
     val syncMessage: String? = null,
 )
 
+private class AddResult(val message: String, val isAdded: Boolean)
+
 private class SettingsActions(
     val sync: () -> Unit,
+    val addAddress: () -> Unit,
     val removeAddress: (String) -> Unit,
     val changeServer: () -> Unit,
     val clearCache: () -> Unit,
@@ -59,9 +69,24 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf(SettingsData()) }
+    var isAskingAddress by remember { mutableStateOf(false) }
 
     fun reload() {
-        scope.launch { data = loadSettings(connection).copy(isSyncing = data.isSyncing, syncMessage = data.syncMessage) }
+        scope.launch {
+            data = loadSettings(connection).copy(
+                isSyncing = data.isSyncing, isVerifying = data.isVerifying, syncMessage = data.syncMessage,
+            )
+        }
+    }
+    fun addTyped(typed: String) {
+        scope.launch {
+            data = data.copy(isVerifying = true)
+            val result = addTypedAddress(connection.client, typed, context)
+            data = data.copy(isVerifying = false, syncMessage = result.message)
+            reload()
+            // The server may have moved: with every old address dead, the new one brings the app back online
+            if (result.isAdded) model.refreshConnection()
+        }
     }
     LaunchedEffect(connection) { reload() }
 
@@ -74,11 +99,14 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
                 reload()
             }
         },
+        addAddress = { isAskingAddress = true },
         removeAddress = { address -> connection.client.removeAddress(address); reload() },
         changeServer = model::startServerChange,
         clearCache = { scope.launch { withContext(Dispatchers.IO) { connection.store.clearReadThrough() }; reload() } },
         removeBook = { id -> scope.launch { withContext(Dispatchers.IO) { connection.downloader.remove(id) }; reload() } },
     )
+
+    if (isAskingAddress) AddAddressDialog(onAdd = ::addTyped, onDismiss = { isAskingAddress = false })
 
     ModalBottomSheet(
         onDismissRequest = { model.showSettings(false) },
@@ -91,6 +119,31 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
             downloadedSection(data, actions, context)
         }
     }
+}
+
+@Composable
+private fun AddAddressDialog(onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_add_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.settings_add_message))
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    placeholder = { Text(stringResource(R.string.settings_add_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAdd(typed); onDismiss() }) { Text(stringResource(R.string.settings_add_confirm)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) } },
+    )
 }
 
 @Composable
@@ -115,8 +168,13 @@ private fun LazyListScope.serverSection(data: SettingsData, actions: SettingsAct
         }
     }
     item {
-        TextButton(onClick = actions.sync, enabled = !data.isSyncing) {
+        TextButton(onClick = actions.sync, enabled = !data.isSyncing && !data.isVerifying) {
             Text(stringResource(if (data.isSyncing) R.string.settings_syncing else R.string.settings_sync))
+        }
+    }
+    if (data.hasSavedToken) item {
+        TextButton(onClick = actions.addAddress, enabled = !data.isSyncing && !data.isVerifying) {
+            Text(stringResource(if (data.isVerifying) R.string.settings_adding else R.string.settings_add))
         }
     }
     item {
@@ -178,6 +236,7 @@ private suspend fun loadSettings(connection: Connection): SettingsData = withCon
     val store = connection.store
     SettingsData(
         addresses = connection.client.config.addresses,
+        hasSavedToken = connection.client.config.token.isNotEmpty(),
         activeAddress = connection.client.activeBaseUrl,
         readThroughBytes = store.readThroughSize(),
         books = store.details().map { detail ->
@@ -194,3 +253,18 @@ private suspend fun syncAddresses(client: ServerClient, context: Context): Strin
     val added = client.addAddresses(reported)
     if (added > 0) context.getString(R.string.settings_sync_added, added) else context.getString(R.string.settings_sync_unchanged)
 }
+
+private suspend fun addTypedAddress(client: ServerClient, typed: String, context: Context): AddResult =
+    withContext(Dispatchers.IO) {
+        val address = ServerConfig.addressFromTyped(typed)
+            ?: return@withContext AddResult(context.getString(R.string.settings_add_invalid), isAdded = false)
+        val outcome = client.addVerifiedAddress(address)
+        val text = when (outcome) {
+            AddAddressOutcome.Added -> context.getString(R.string.settings_add_added, address)
+            AddAddressOutcome.AlreadyKnown -> context.getString(R.string.settings_add_known)
+            AddAddressOutcome.TokenRejected -> context.getString(R.string.settings_add_token_rejected)
+            AddAddressOutcome.Unreachable -> context.getString(R.string.settings_add_unreachable, address)
+            is AddAddressOutcome.UnexpectedStatus -> context.getString(R.string.settings_add_status, outcome.status)
+        }
+        AddResult(text, isAdded = outcome == AddAddressOutcome.Added)
+    }

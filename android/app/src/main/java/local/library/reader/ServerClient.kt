@@ -27,10 +27,20 @@ private const val PROBE_STAGGER_MS = 300L
 private const val PING_PATH = "/api/ping"
 private const val PING_APP_NAME = "smart-library"
 private const val CONNECTION_PATH = "/api/connection"
+private const val VERIFY_PATH = "/api/stats"
 private const val TOKEN_COOKIE_NAME = "lib_token"
 private val PASSED_HEADERS = listOf("Range", "Content-Type", "Accept", "If-None-Match")
 private val RETURNED_HEADERS =
     listOf("Content-Type", "Content-Range", "Accept-Ranges", "Content-Disposition", "ETag", "Cache-Control")
+
+/** What [ServerClient.addVerifiedAddress] did with a typed address. */
+sealed interface AddAddressOutcome {
+    object Added : AddAddressOutcome
+    object AlreadyKnown : AddAddressOutcome
+    object TokenRejected : AddAddressOutcome
+    object Unreachable : AddAddressOutcome
+    class UnexpectedStatus(val status: Int) : AddAddressOutcome
+}
 
 /**
  * Talks to the library server. The LAN token goes in the `lib_token` cookie the gate expects, so the web page
@@ -138,6 +148,26 @@ class ServerClient(initialConfig: ServerConfig) {
         val added = updated.addresses.size - config.addresses.size
         if (added > 0) apply(updated)
         return added
+    }
+
+    /**
+     * Adds [url] once the server there accepts the saved token, so a typo or another device's address never enters
+     * the list. Blocks, so call it from a background thread.
+     */
+    fun addVerifiedAddress(url: String): AddAddressOutcome {
+        val address = ServerConfig.normalizeAddress(url)
+        if (address in config.addresses) return AddAddressOutcome.AlreadyKnown
+        val response = try {
+            send(ProxyRequest("GET", VERIFY_PATH), address, config.token, PROBE_TIMEOUT_MS)
+        } catch (error: IOException) {
+            Log.w(LOG_TAG, "Typed address unreachable: address=$address", error)
+            return AddAddressOutcome.Unreachable
+        }
+        return when (response.status) {
+            200 -> AddAddressOutcome.Added.also { addAddresses(listOf(address)) }
+            403 -> AddAddressOutcome.TokenRejected
+            else -> AddAddressOutcome.UnexpectedStatus(response.status)
+        }
     }
 
     fun removeAddress(url: String) {

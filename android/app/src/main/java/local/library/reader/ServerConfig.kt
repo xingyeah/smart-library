@@ -7,6 +7,7 @@ import java.net.URLDecoder
 private const val ADDRESS_ERROR_TEXT = "地址无效，应形如 http://192.168.1.5:8765/?token=…"
 private const val TOKEN_QUERY_NAME = "token"
 private val ALLOWED_SCHEMES = setOf("http", "https")
+private const val DEFAULT_PORT = 8765
 
 class InvalidServerAddressException : Exception(ADDRESS_ERROR_TEXT)
 
@@ -61,6 +62,29 @@ data class ServerConfig(val baseUrl: String, val token: String, val addresses: L
         private fun tokenIn(rawQuery: String?): String {
             val item = rawQuery.orEmpty().split('&').firstOrNull { it.startsWith("$TOKEN_QUERY_NAME=") }
             return item?.let { URLDecoder.decode(it.substringAfter('='), "UTF-8") } ?: ""
+        }
+
+        /**
+         * An address typed as a bare host or `host:port` (`192.168.1.8`, `192.168.1.8:9000`); the scheme is optional
+         * and the port defaults to 8765. Null for anything with a path, query, credentials or no host.
+         */
+        fun addressFromTyped(text: String): String? {
+            val trimmed = text.trim()
+            if (trimmed.isEmpty()) return null
+            val withScheme = if ("://" in trimmed) trimmed else "http://$trimmed"
+            val uri = try {
+                URI(withScheme)
+            } catch (error: URISyntaxException) {
+                return null
+            }
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host
+            if (scheme !in ALLOWED_SCHEMES || host.isNullOrEmpty()) return null
+            val hasExtras = !(uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") ||
+                uri.rawQuery != null || uri.rawFragment != null || uri.rawUserInfo != null
+            if (hasExtras) return null
+            val port = if (uri.port >= 0) uri.port else DEFAULT_PORT
+            return "$scheme://$host:$port"
         }
 
         fun normalizeAddress(url: String): String = url.trim().trimEnd('/')
