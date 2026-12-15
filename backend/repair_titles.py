@@ -125,7 +125,6 @@ def _translate_batch(batch: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[
 def cmd_translate(limit: int, workers: int) -> None:
     conn = get_conn()
     try:
-        _staging(conn)
         todo = [dict(r) for r in conn.execute(
             "SELECT t.book_id AS id, t.en_title, COALESCE(b.author, '') AS author, COALESCE(b.category, '') AS category "
             "FROM title_repair t JOIN books b ON b.id = t.book_id WHERE t.status = 'planned' AND t.en_title != '' ORDER BY t.book_id"
