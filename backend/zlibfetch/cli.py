@@ -5,6 +5,7 @@ import sys
 from typing import List, Optional
 
 from zlibfetch.booklist import BookEntry, parse_book_list
+from zlibfetch.ingest import IngestError, count_inbox_books, load_ingest_plan, run_ingest
 from zlibfetch.library import load_library_books
 from zlibfetch.report import write_report
 from zlibfetch.runner import DEFAULT_MAX_DOWNLOADS, RunOptions, Runner, RunnerDeps, StopRunError
@@ -30,6 +31,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("--retry-not-found", action="store_true", help="search again the books zlib did not have before")
     run.add_argument("--retry-review", action="store_true", help="search again the books left in 待确认 (after a matching rule changed)")
     commands.add_parser("refresh", help="update stored records from the current wishlist and library, no zlib calls")
+    commands.add_parser("ingest", help="take the inbox through stage 1, stage 2 and title translation")
     accept = commands.add_parser("accept", help="download one zlib id for one wishlist book")
     accept.add_argument("title", help="the book's English title as in the wishlist")
     accept.add_argument("zlib_id", help="id:hash from the review report")
@@ -56,6 +58,9 @@ def _run_command(args: argparse.Namespace, settings: Settings, entries: List[Boo
             print(f"report: {settings.report_path}")
     finally:
         store.close()
+    waiting = count_inbox_books(settings.download_dir)
+    if waiting:
+        print(f"{waiting} books wait in the inbox: run `zlib_fetch.py ingest` (through `zsh -ic`) to take them through stage 1, stage 2 and title translation")
     return 1 if result.stop_reason else 0
 
 
@@ -85,14 +90,22 @@ def _accept_command(args: argparse.Namespace, settings: Settings, entries: List[
     return 0 if record.file_path else 1
 
 
+def _ingest_command() -> int:
+    waiting = run_ingest(load_ingest_plan())
+    print(f"ingest finished ({waiting} books were in the inbox)")
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
+        if args.command == "ingest":
+            return _ingest_command()
         settings = load_settings(args.book_list)
         parsed = parse_book_list(settings.book_list_path)
         print(f"{len(parsed.entries)} books in the wishlist ({parsed.skipped_without_english_title} rows without an English title skipped)")
         handler = {"run": _run_command, "refresh": _refresh_command, "accept": _accept_command}[args.command]
         return handler(args, settings, parsed.entries)
-    except (SettingsError, StopRunError, OSError) as exc:
+    except (SettingsError, StopRunError, IngestError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
