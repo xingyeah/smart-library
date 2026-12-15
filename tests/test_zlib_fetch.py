@@ -153,6 +153,13 @@ class CandidateTests(unittest.TestCase):
         other_volume = make_candidate(name="Just One Thing Volume 3: 40 Daily Habits for Better Health", authors=("Dr Michael Mosley",))
         self.assertNotEqual(grade_candidate(entry, other_volume), Grade.HIGH)
 
+    def test_reworded_main_title_with_the_same_long_subtitle_is_the_same_book(self):
+        entry = make_entry("Steve Jobs: The Exile - The Untold Story of NeXT and the Remaking of an American Visionary", ["Geoffrey Cain"], "")
+        exile = make_candidate(name="Steve Jobs in Exile: The Untold Story of NeXT and the Remaking of an American Visionary", authors=("Geoffrey Cain",))
+        biography = make_candidate(name="Steve Jobs", authors=("Walter Isaacson",))
+        self.assertEqual(grade_candidate(entry, exile), Grade.HIGH)
+        self.assertNotEqual(grade_candidate(entry, biography), Grade.HIGH)
+
     def test_same_title_by_another_author_is_not_high(self):
         entry = make_entry("Just One Thing", ["Michael Mosley"], "")
         self.assertEqual(grade_candidate(entry, make_candidate(name="Just One Thing", authors=("Rick Hanson",))), Grade.TITLE_ONLY)
@@ -384,6 +391,18 @@ class RunnerTests(unittest.TestCase):
         client = FakeClient({"Range": [make_candidate(name="Range", authors=("Dorthe Nors",))]})
         self.runner(client, library=library).run([entry])
         self.assertEqual(self.store.get(entry.key).status, STATUS_DOWNLOADED)
+
+    def test_refresh_does_not_turn_a_searched_book_into_maybe_on_a_title_only_hit(self):
+        from zlibfetch.library import _library_book
+        library = [_library_book(3, "思维训练 (Range)", "", "David Epstein")]
+        entry = make_entry("Range", ["Dorthe Nors"], "")
+        self.store.save(StateRecord(
+            entry.key, entry.english_title, STATUS_NEEDS_REVIEW, entry.chinese_title, list(entry.authors), list(entry.sources),
+            review=[make_candidate().to_dict()],
+        ))
+        self.assertEqual(self.runner(FakeClient(), library=library).refresh_existing([entry]), 0)
+        record = self.store.get(entry.key)
+        self.assertEqual((record.status, len(record.review)), (STATUS_NEEDS_REVIEW, 1))
 
     def test_refresh_leaves_downloaded_books_alone_but_syncs_authors(self):
         entry = make_entry()

@@ -12,6 +12,7 @@ ENGLISH = "english"
 # Best first; the same order picks the file when several editions qualify
 FORMAT_PRIORITY = {"epub": 4, "azw3": 3, "mobi": 2, "pdf": 1}
 WEAK_TITLE_WORD_SHARE = 0.6
+MIN_DISTINCT_SUBTITLE_CHARS = 25  # a subtitle this long names the book even when the main title was reworded
 _SIZE_UNITS = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}
 _SIZE_TEXT = re.compile(r"([\d.]+)\s*([KMG]?B)", re.I)
 _WORD = re.compile(r"[a-z0-9]+")
@@ -69,10 +70,23 @@ def _is_same_title(entry: BookEntry, candidate: Candidate) -> bool:
         return True
     entry_main, entry_sub = split_title(entry_title)
     candidate_main, candidate_sub = split_title(candidate_title)
+    if _is_reworded_main_title(entry_main, candidate_main) and _share_distinct_subtitle(entry_sub, candidate_sub):
+        return True
     if not entry_main or entry_main != candidate_main:
         return False
     # A subtitle one side lacks or shortens is the same book; two different subtitles are not
     return not (entry_sub and candidate_sub) or entry_sub.startswith(candidate_sub) or candidate_sub.startswith(entry_sub)
+
+
+def _is_reworded_main_title(entry_main: str, candidate_main: str) -> bool:
+    """'Steve Jobs' inside 'Steve Jobs in Exile' counts; 'Volume 2' against 'Volume 3' does not."""
+    shorter, longer = sorted((entry_main, candidate_main), key=len)
+    return bool(shorter) and shorter in longer
+
+
+def _share_distinct_subtitle(entry_sub: str, candidate_sub: str) -> bool:
+    shorter, longer = sorted((entry_sub, candidate_sub), key=len)
+    return len(shorter) >= MIN_DISTINCT_SUBTITLE_CHARS and shorter in longer
 
 
 def _is_similar_title(entry: BookEntry, candidate: Candidate) -> bool:

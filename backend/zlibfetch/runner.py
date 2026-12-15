@@ -130,7 +130,8 @@ class Runner:
 
     def _recheck_library(self, record: StateRecord, entry: BookEntry) -> bool:
         match = find_library_match(entry, self._deps.library_books)
-        if match is None:
+        # A title-only hit must not pull a searched book back from zlib: a person may have ruled that library book out
+        if match is None or (not match.is_confirmed and record.status != STATUS_MAYBE_IN_LIBRARY):
             return False
         status = STATUS_IN_LIBRARY if match.is_confirmed else STATUS_MAYBE_IN_LIBRARY
         library_book = f"#{match.book_id} {match.title}"
