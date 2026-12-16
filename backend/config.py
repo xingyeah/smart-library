@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 from pathlib import Path
 from typing import Any, Dict, List
@@ -92,3 +93,77 @@ SUPPORTED_EXTENSIONS = {
 
 for d in [LIBRARY_DIR, DUPLICATES_DIR, DATA_DIR, COVERS_DIR, CALIBRE_CFG_DIR, REMOVED_BOOKS_DIR]:
     d.mkdir(parents=True, exist_ok=True)
+
+
+BRIEFING_ALLOWED_MODELS = ("deepseek-flash", "deepseek-v4-pro", "claude-haiku-5-5")
+
+
+def get_briefing_proxy() -> str:
+    """Return optional briefing HTTP proxy URL from env or latest runtime config."""
+    env_val = os.environ.get("LIBRARY_BRIEFING_PROXY")
+    if env_val is not None:
+        return env_val.strip()
+    return str(load_runtime_config(CONFIG_PATH).get("briefing_proxy") or "").strip()
+
+
+def get_briefing_wishlist_path() -> Path:
+    """Resolve and validate the isolated briefing wishlist Markdown path inside BASE_DIR."""
+    raw = os.environ.get("LIBRARY_BRIEFING_WISHLIST_PATH")
+    if raw is None:
+        raw = str(load_runtime_config(CONFIG_PATH).get("briefing_wishlist_path") or "").strip()
+    candidate = _resolve_dir(raw, DATA_DIR / "briefing_wishlist.md") if raw else (DATA_DIR / "briefing_wishlist.md")
+    candidate = candidate.resolve()
+    if not is_path_within(candidate, BASE_DIR):
+        raise ValueError(f"briefing_wishlist_path must sit strictly inside BASE_DIR: {candidate}")
+    forbidden_roots = [BASE_DIR / ".git", BASE_DIR / "books" / "inbox"]
+    forbidden_roots.extend(_resolve_dir(src.get("path"), BASE_DIR) for src in SOURCE_DIRS if src.get("path"))
+    for root in forbidden_roots:
+        resolved_root = root.resolve()
+        if candidate == resolved_root or candidate.is_relative_to(resolved_root):
+            raise ValueError(f"briefing_wishlist_path cannot target restricted dir {resolved_root}")
+    return candidate
+
+
+def get_briefing_schedule_config() -> Dict[str, Any]:
+    """Read briefing schedule toggle and HH:MM local trigger time dynamically."""
+    cfg = load_runtime_config(CONFIG_PATH)
+    raw_enabled = os.environ.get("LIBRARY_BRIEFING_SCHEDULE_ENABLED")
+    if raw_enabled is not None:
+        enabled = raw_enabled.strip().lower() not in ("0", "false", "no", "off")
+    else:
+        enabled = cfg.get("briefing_schedule_enabled", True) is not False
+    raw_time = os.environ.get("LIBRARY_BRIEFING_SCHEDULE_TIME") or str(cfg.get("briefing_schedule_time") or "06:30").strip()
+    parts = raw_time.split(":")
+    if len(parts) != 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+        raise ValueError(f"Invalid briefing_schedule_time '{raw_time}'; expected HH:MM")
+    hour, minute = int(parts[0]), int(parts[1])
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        raise ValueError(f"Out-of-range briefing_schedule_time '{raw_time}'")
+    return {"enabled": enabled, "time": f"{hour:02d}:{minute:02d}"}
+
+
+def get_briefing_cap_cny() -> float:
+    """Return daily CNY spend cap isolated to the Daily Briefing feature."""
+    cfg = load_runtime_config(CONFIG_PATH)
+    raw = os.environ.get("AI_BRIEFING_CAP_CNY")
+    raw_val: Any = raw.strip() if raw is not None and raw.strip() else cfg.get("ai_briefing_cap_cny", 1.0)
+    if raw_val is None or isinstance(raw_val, bool):
+        raise ValueError(f"ai_briefing_cap_cny must be a finite number >= 0, got {raw_val!r}")
+    try:
+        val = float(raw_val)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid ai_briefing_cap_cny {raw_val!r}") from exc
+    if not math.isfinite(val) or val < 0:
+        raise ValueError(f"ai_briefing_cap_cny must be finite and >= 0, got {val}")
+    return val
+
+
+def get_briefing_model() -> str:
+    """Resolve and validate the LLM model identifier used for Daily Briefing."""
+    cfg = load_runtime_config(CONFIG_PATH)
+    default_model = os.environ.get("DEEPSEEK_MODEL", "").strip() or "deepseek-flash"
+    raw = (os.environ.get("LIBRARY_BRIEFING_MODEL") or "").strip() or str(cfg.get("briefing_model") or "").strip() or default_model
+    allowed = set(BRIEFING_ALLOWED_MODELS) | {default_model}
+    if raw not in allowed:
+        raise ValueError(f"Unsupported briefing_model '{raw}'; allowed: {sorted(allowed)}")
+    return raw

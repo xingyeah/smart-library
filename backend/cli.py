@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from archiver import run_organize_pipeline
+from briefing import run_daily as briefing_cli
 from database import init_db
 from search_engine import instant_search, recommend_by_description, recommend_by_interests
 
@@ -28,6 +29,9 @@ def main() -> None:
     p_rec.add_argument("description", type=str, help="自然语言找书描述")
 
     sub.add_parser("interests", help="基于动态兴趣画像生成 Top 10 推荐")
+
+    p_brief = sub.add_parser("briefing", help="运行每日思想早报抓取与生成流水线")
+    briefing_cli.add_briefing_args(p_brief)
 
     args = parser.parse_args()
     if args.cmd == "organize":
@@ -65,6 +69,8 @@ def main() -> None:
         print(f"Interest Top 10 in {res['elapsed_ms']} ms:")
         for b in res["items"]:
             print(f"  #{b['rank']} 《{b['title']}》 - {b['author']} | {b['recommend_reason']}")
+    elif args.cmd == "briefing":
+        sys.exit(briefing_cli.run_cli_args(args))
     else:
         parser.print_help()
 

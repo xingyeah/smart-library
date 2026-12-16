@@ -154,6 +154,25 @@ async function rememberSearch(text) {
   await refreshHistory();
 }
 
+async function loadTonightBriefingCapsule(requestSeq) {
+  const capsule = byId('tonight-briefing-capsule');
+  if (!capsule || document.body.classList.contains('app-offline')) return;
+  try {
+    const resp = await fetch('/api/briefing/today');
+    if (!resp.ok || requestSeq !== tonight.requestSeq) return;
+    const data = await resp.json();
+    const firstTopic = (data.slots || []).find(s => s.topic)?.topic || '';
+    const isFallback = Boolean(data.is_fallback);
+    const label = firstTopic
+      ? `${isFallback ? `昨日 · ` : ''}${firstTopic}`
+      : '每日早报未生成 · 去看看';
+    capsule.innerHTML = `<span class="tonight-briefing-tag">早报</span><span class="tonight-briefing-text">${escapeHtml(label)}</span><span class="tonight-briefing-arrow">›</span>`;
+    capsule.classList.remove('hidden');
+  } catch (e) {
+    console.warn('briefing capsule load skipped', e);
+  }
+}
+
 /** Opens the page: the book to carry on with and a first batch of picks. */
 export async function loadTonightView() {
   const requestSeq = ++tonight.requestSeq;
@@ -162,6 +181,7 @@ export async function loadTonightView() {
   setHeader('今晚推荐', false);
   renderPresets();
   refreshHistory();
+  loadTonightBriefingCapsule(requestSeq);
   showMessage('正在挑书…', '');
   try {
     const data = await (await fetch('/api/tonight')).json();

@@ -12,6 +12,7 @@ import { parseCommand, renderCommandSuggest } from './home_command.js';
 import { loadConflicts, loadMismergedBooks } from './organize.js';
 import { initShelfSheetDrag, renderShelfSheet } from './shelf_sheets.js';
 import { loadTonightView } from './tonight.js';
+import { loadBriefingView, stopBriefingPolling } from './briefing.js';
 
 const isMobileViewport = () => window.matchMedia(MOBILE_QUERY).matches;
 
@@ -46,13 +47,15 @@ export function switchTab(tab) {
   appState.currentTab = tab;
   // The desktop home fills the window; the other pages scroll as documents (home.css)
   document.body.dataset.tab = tab;
-  ['tonight', 'shelf', 'interest', 'organize'].forEach(t => {
+  if (tab !== 'briefing') stopBriefingPolling();
+  ['tonight', 'shelf', 'interest', 'organize', 'briefing'].forEach(t => {
     document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
     document.getElementById(`tab-btn-${t}`).classList.toggle('active', t === tab);
   });
   if (tab === 'tonight') loadTonightView();
   if (tab === 'shelf') loadShelfBooks(shelfFilters.page);
   if (tab === 'interest') loadInterestView();
+  if (tab === 'briefing') loadBriefingView();
   if (tab === 'organize') {
     loadStats();
     loadAiUsage();

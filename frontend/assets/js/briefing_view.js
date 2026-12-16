@@ -1,0 +1,185 @@
+// Pure HTML/Markdown formatters and URL sanitizer for Daily Briefing.
+import { bookCoverImgHtml, escapeHtml } from './utils.js';
+
+const FEEDBACK_CHOICES = /** @type {const} */ ([['useful', '有启发'], ['shallow', '太浅了'], ['off_topic', '偏题了']]);
+
+/** @param {any} rawUrl @returns {{ href: string, host: string } | null} */
+export function safeHref(rawUrl) {
+  if (!rawUrl) return null;
+  const raw = String(rawUrl).trim();
+  if (!raw || raw.startsWith('//')) return null;
+  try {
+    const parsed = new URL(raw, window.location.origin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    return { href: parsed.href, host: parsed.hostname.replace(/^www\./, '') };
+  } catch (e) { return null; }
+}
+
+/** @param {any} item @param {number} slotIdx @param {number} mIdx @param {boolean} syncRunning @param {Set<string>} busyWish */
+export function buildMissingControlHtml(item, slotIdx, mIdx, syncRunning, busyWish) {
+  const title = item.title_zh ? `${item.title_zh}${item.title_en ? ` (${item.title_en})` : ''}` : (item.title_en || '未知书目');
+  const key = `${slotIdx}:${mIdx}`;
+  let act = `<button type="button" class="btn" style="font-size:12px;" ${busyWish.has(key) ? 'disabled' : ''} onclick="event.stopPropagation(); addBriefingWishlist(${slotIdx}, ${mIdx})">${busyWish.has(key) ? '核验中…' : '+ 加入心愿单并核验'}</button>`;
+  if (item.wishlist_status === 'acquired') {
+    act = item.matched_book_id
+      ? `<button type="button" class="tag-want is-set" onclick="event.stopPropagation(); openBriefingBook(${Number(item.matched_book_id)})">✓ 已入库 · 打开 ›</button>`
+      : '<span class="tag-want is-set">✓ 已入库</span>';
+  } else if (item.wishlist_status === 'verified' || item.wishlist_status === 'cli_unavailable') {
+    act = `<span style="font-size:12px;color:var(--text-muted);">已加入心愿单</span><button type="button" class="btn btn-primary" style="font-size:12px;" ${syncRunning ? 'disabled' : ''} onclick="event.stopPropagation(); syncBriefingWishlist()">${syncRunning ? '后台拉取中…' : '同步拉取'}</button>`;
+  } else if (item.wishlist_status === 'zh_local_only') {
+    act = '<span style="font-size:12px;color:var(--text-muted);">已记入心愿单（仅中文，暂不自动拉取）</span>';
+  } else if (item.wishlist_status === 'not_found') {
+    act = '<span style="font-size:12px;color:var(--text-dim);">Z-Lib 暂未收录（已记录）</span>';
+  }
+  return `<div class="bf-wishlist-box" onclick="event.stopPropagation()"><div><strong>${escapeHtml(title)}</strong>${item.author ? ` · ${escapeHtml(item.author)}` : ''}</div>${item.why ? `<div class="res-why">${escapeHtml(item.why)}</div>` : ''}<div class="res-actions">${act}</div></div>`;
+}
+
+/** @param {any} issue @param {number} activeSlotIdx @param {boolean} syncRunning @param {{ expandedAnchors: Set<string>, busyWish: Set<string> }} ctx */
+export function buildDossierBodyHtml(issue, activeSlotIdx, syncRunning, ctx) {
+  const slots = issue?.slots || [];
+  const slot = slots.find((/** @type {any} */ s) => Number(s.slot_index) === activeSlotIdx) || slots[0];
+  if (!slot) return '<div style="font-size:13px;color:var(--text-dim);">生成早报后，点击任意导读条目即可在此展开关联书籍卷宗与原文证据。</div>';
+  const p = slot.payload || {};
+  const books = p.books || [];
+  const missingHtml = (p.missing_books || []).map((/** @type {any} */ m, /** @type {number} */ mi) => buildMissingControlHtml(m, slot.slot_index, mi, syncRunning, ctx.busyWish)).join('');
+  if (!books.length && !missingHtml) return `<div style="font-size:13px;color:var(--text-dim);">当前专题《${escapeHtml(slot.topic || '')}》暂无馆藏关联书目。</div>`;
+  const booksHtml = books.map((/** @type {any} */ b, /** @type {number} */ bi) => {
+    const key = `d:${slot.slot_index}:${bi}`;
+    const exp = ctx.expandedAnchors.has(key);
+    const isWant = Boolean(b.is_want) || b.reading_status === 'want';
+    if (Number(b.is_deleted) === 1) return `<div class="bf-anchor-box">《${escapeHtml(b.title || '')}》— 该书已从书库移除</div>`;
+    return `<div style="display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border-soft, var(--border));">
+      <div class="dossier-head"><div class="bf-cover-thumb">${b.cover_path ? bookCoverImgHtml(b) : escapeHtml((b.title || '').slice(0, 14))}</div>
+        <div style="min-width:0;flex:1;"><h4 class="dossier-title">《${escapeHtml(b.title || '')}》</h4>
+          <div class="dossier-author">${escapeHtml(b.author || '')}${b.role ? ` · ${escapeHtml(b.role)}` : ''}</div>
+          ${b.chapter_hint ? `<div style="font-size:12px;color:var(--accent-text);margin-top:4px;">${escapeHtml(b.chapter_hint)}</div>` : ''}</div></div>
+      ${b.why ? `<p class="dossier-note">${escapeHtml(b.why)}</p>` : ''}
+      ${b.book_anchor || b.source_anchor ? `<div class="bf-anchor-box"><div class="bf-anchor-text${exp ? '' : ' is-clamped'}">${escapeHtml(b.book_anchor || '')}${b.source_anchor ? ` ｜ 来源：${escapeHtml(b.source_anchor)}` : ''}</div><button type="button" class="tonight-link" style="font-size:12px;padding:2px 0;" onclick="toggleBriefingAnchor('${escapeHtml(key)}')">${exp ? '收起原文证据' : '展开原文证据'}</button></div>` : ''}
+      <div class="res-actions"><button type="button" class="btn btn-primary" style="flex:1;font-size:13px;" onclick="openBriefingBook(${Number(b.book_id)})">打开书库详情</button><button type="button" class="btn" style="font-size:13px;" onclick="toggleBriefingBookWant(${Number(b.book_id)})">${isWant ? '✓ 已在想读' : '+ 想读'}</button></div>
+    </div>`;
+  }).join('');
+  return `${booksHtml}${missingHtml}`;
+}
+
+/** @param {any} issue */
+export function buildBriefingMarkdown(issue) {
+  const lines = [`# 每日思想早报 (${issue.brief_date || issue.today || ''})`, ''];
+  (issue.slots || []).forEach((/** @type {any} */ s, /** @type {number} */ idx) => {
+    const p = s.payload || {};
+    lines.push(`## ${idx + 1}. ${s.topic || '专题'}`);
+    if (p.phenomenon) lines.push(`- **现象**：${p.phenomenon}`);
+    if (p.mechanism) lines.push(`- **机制**：${p.mechanism}`);
+    (p.perspectives || []).forEach((/** @type {any} */ v) => lines.push(`  - ${v}`));
+    if (p.open_question) lines.push(`> 开放问题：${p.open_question}`);
+    (p.books || []).forEach((/** @type {any} */ b) => lines.push(`- 关联馆藏：《${b.title || b.book_id}》(${b.role || ''}) — ${b.why || ''}`));
+    lines.push('');
+  });
+  return lines.join('\n');
+}
+
+/** @param {any} issue @param {string | null} archiveDate */
+export function buildBannersHtml(issue, archiveDate) {
+  if (!issue) return '';
+  const list = [];
+  const run = issue.latest_run;
+  const isCapped = issue.cap_cny != null && Number(issue.spent_cny || 0) >= Number(issue.cap_cny);
+  if (run?.status === 'running' && !archiveDate) list.push('<div class="bf-banner is-info"><span>正在后台合成今日早报，下方保留上一期内容供阅读</span></div>');
+  if (issue.is_fallback && issue.fallback_from) list.push(`<div class="bf-banner is-amber"><span>今日早报尚未生成，当前显示 ${escapeHtml(issue.fallback_from)} 存档（反馈将记入 ${escapeHtml(issue.fallback_from)}）</span></div>`);
+  if (archiveDate && issue.brief_date) list.push(`<div class="bf-banner is-info"><span>正在查看历史存档 ${escapeHtml(issue.brief_date)}</span><button type="button" class="btn" onclick="briefingBackToday()">回到今日</button></div>`);
+  if (run && (run.status === 'failed' || run.status === 'lease_expired')) {
+    const txt = run.status === 'lease_expired' ? '上次生成超时未完成（租约已过期）' : `今日生成失败：${run.degraded_reason || '请检查网络或配置'}`;
+    list.push(`<div class="bf-banner is-rose"><span>${escapeHtml(txt)}</span><button type="button" class="btn btn-primary" onclick="refreshBriefing(true)">重试</button></div>`);
+  } else if (run?.status === 'cap_reached' || isCapped) {
+    list.push(`<div class="bf-banner is-amber"><span>今日早报 AI 预算已达上限（¥${Number(issue.cap_cny || 0).toFixed(2)}）</span></div>`);
+  }
+  if (issue.wishlist_sync?.last_error && !issue.wishlist_sync?.running) list.push(`<div class="bf-banner is-rose"><span>上次心愿单同步异常：${escapeHtml(issue.wishlist_sync.last_error)}</span></div>`);
+  return list.join('');
+}
+
+/** @param {any} slot @param {boolean} syncRunning @param {Set<string>} busyWish */
+export function buildResonanceColHtml(slot, syncRunning, busyWish) {
+  const p = slot.payload || {};
+  const books = p.books || [];
+  const primary = books[0];
+  if (primary) {
+    if (Number(primary.is_deleted) === 1) {
+      return `<div class="resonance-col"><span class="res-label">↳ 馆藏引用失效</span><span class="res-book" style="color:var(--text-dim);">${escapeHtml(primary.title || '已移除书籍')}</span><span class="res-why">该书已从书库移除</span></div>`;
+    }
+    const isWant = Boolean(primary.is_want) || primary.reading_status === 'want';
+    return `<div class="resonance-col">
+      <span class="res-label">↳ 馆藏共鸣${primary.chapter_hint ? ` · ${escapeHtml(primary.chapter_hint.slice(0, 26))}` : (primary.role ? ` · ${escapeHtml(primary.role)}` : '')}</span>
+      <button type="button" class="res-book" onclick="event.stopPropagation(); selectBriefingSlot(${Number(slot.slot_index)}); openBriefingBook(${Number(primary.book_id)})">《${escapeHtml(primary.title || '')}》</button>
+      <span class="res-why">${escapeHtml((primary.why || '').slice(0, 76))}</span>
+      <div class="res-actions">
+        <button type="button" class="tag-want${isWant ? ' is-set' : ''}" onclick="event.stopPropagation(); toggleBriefingBookWant(${Number(primary.book_id)})">${isWant ? '✓ 已在想读' : '+ 想读'}</button>
+        ${books.length > 1 ? `<span class="res-why">另有 ${books.length - 1} 本</span>` : ''}
+      </div></div>`;
+  }
+  const miss = (p.missing_books || [])[0];
+  if (miss) return `<div class="resonance-col"><span class="res-label">↳ 馆藏暂缺 · 心愿单</span>${buildMissingControlHtml(miss, slot.slot_index, 0, syncRunning, busyWish)}</div>`;
+  return '<div class="resonance-col"><span class="res-label">↳ 馆藏匹配</span><span class="res-why">当前馆藏暂无高置信度直连书目</span></div>';
+}
+
+/** @param {any} slot @param {any} feedback @param {boolean} syncRunning @param {{ activeSlotIdx: number, readSlots: Set<number>, noteDraftOpen: number | null, busyWish: Set<string> }} st */
+export function buildLedgerRowHtml(slot, feedback, syncRunning, st) {
+  const idx = Number(slot.slot_index), p = slot.payload || {}, isActive = idx === st.activeSlotIdx, isRead = st.readSlots.has(idx);
+  const poolBadge = `<span class="bf-pool-tag ${slot.slot_type === 'public' ? 'pool-public' : 'pool-interest'}">${slot.slot_type === 'public' ? '公共视野' : '个人交汇'}</span>`;
+  const srcHtml = (p.sources || []).map((/** @type {any} */ s) => {
+    const safe = safeHref(s.url), lbl = safe ? `${safe.host} · ${s.feed_name || ''}` : (s.feed_name || '来源');
+    return safe ? `<a href="${escapeHtml(safe.href)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(lbl)} ↗</a>` : `<span>${escapeHtml(lbl)}</span>`;
+  }).join('<span>·</span>');
+  if (p.slot_status === 'empty_pool') {
+    return `<article class="ledger-row${isActive ? ' active' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div><div class="ledger-meta"><span>§0${idx + 1}</span>${poolBadge}</div><h3 class="ledger-title">${escapeHtml(slot.topic || '暂缺新篇')}</h3><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p><button type="button" class="btn" onclick="event.stopPropagation(); toggleBriefingDrawer(true)">检查源设置</button></div><div class="resonance-col"><span class="res-label">↳ 空窗保留</span><span class="res-why">${escapeHtml(p.mechanism || '')}</span></div></article>`;
+  }
+  const fb = feedback?.[String(idx)] || null;
+  const showNote = st.noteDraftOpen === idx || ((fb?.signal === 'shallow' || fb?.signal === 'off_topic') && Boolean(fb?.note));
+  return `<article class="ledger-row${isActive ? ' active' : ''}${isRead ? ' is-read' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div>
+      <div class="ledger-meta"><span>§0${idx + 1}</span><span>·</span>${srcHtml}${srcHtml ? '<span>·</span>' : ''}${poolBadge}</div>
+      <h3 class="ledger-title">${escapeHtml(slot.topic || '')}</h3><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p>
+      <details class="bf-fold-details" ${isActive ? 'open' : ''}><summary onclick="event.stopPropagation()">机制拆解 · ${(p.perspectives || []).length} 条视角 · 开放问题</summary><div class="bf-fold-body">
+        ${p.mechanism ? `<p style="margin-bottom:6px;">${escapeHtml(p.mechanism)}</p>` : ''}${(p.perspectives || []).length ? `<ul>${p.perspectives.map((/** @type {any} */ v) => `<li>${escapeHtml(v)}</li>`).join('')}</ul>` : ''}${p.open_question ? `<blockquote class="bf-question">${escapeHtml(p.open_question)}</blockquote>` : ''}
+      </div></details>
+      <div class="bf-row-foot" onclick="event.stopPropagation()">
+        ${FEEDBACK_CHOICES.map(([sig, lbl]) => `<button type="button" class="chip bf-fb-btn${fb?.signal === sig ? ' active' : ''}" onclick="submitBriefingFeedback(${idx}, '${sig}')">${lbl}</button>`).join('')}
+        <button type="button" class="chip bf-fb-btn" onclick="toggleBriefingRead(${idx})">${isRead ? '取消已读' : '标记已读'}</button>
+        ${showNote ? `<div class="bf-fb-note-row"><input id="bf-fb-note-${idx}" type="text" maxlength="500" placeholder="可选：哪部分太浅或偏题？（回车保存）" value="${escapeHtml(fb?.note || '')}" onkeydown="if(event.key==='Enter'){submitBriefingFeedback(${idx}, '${escapeHtml(fb?.signal || 'shallow')}', true)}" /><button type="button" class="btn" onclick="submitBriefingFeedback(${idx}, '${escapeHtml(fb?.signal || 'shallow')}', true)">保存</button></div>` : ''}
+      </div></div>${buildResonanceColHtml(slot, syncRunning, st.busyWish)}</article>`;
+}
+
+/** @param {any} issue @param {{ todayDate: string, archiveDate: string | null, archiveDates: string[], activeSlotIdx: number, railTab: string }} st */
+export function buildNavRailHtml(issue, st) {
+  const slots = issue?.slots || [], todayD = st.todayDate || issue?.today || '', activeD = st.archiveDate || issue?.brief_date || todayD;
+  const datesHtml = (st.archiveDates.length ? st.archiveDates.slice(0, 8) : (activeD ? [activeD] : [])).map((d, i) =>
+    `<button type="button" class="bf-tree-item${d === activeD ? ' active' : ''}" onclick="${d === todayD ? 'briefingBackToday()' : `briefingSelectArchive('${escapeHtml(d)}')`}"><span>${i === 0 && d === todayD ? `今日 · ${escapeHtml(d)}` : escapeHtml(d)}</span><span class="bf-tree-cnt">${d === activeD ? slots.length : ''}</span></button>`
+  ).join('');
+  const tocHtml = slots.map((/** @type {any} */ s) => {
+    const idx = Number(s.slot_index);
+    return `<button type="button" class="bf-tree-item${idx === st.activeSlotIdx ? ' active' : ''}" onclick="selectBriefingSlot(${idx})"><span>§0${idx + 1} ${escapeHtml(s.topic || '')}</span><span class="bf-tree-cnt">${(s.payload?.books || []).length}</span></button>`;
+  }).join('');
+  return `<div class="bf-nav-group">§01 早报期次</div>${datesHtml}
+    <div class="bf-nav-group">§02 本期主线</div>${tocHtml || '<span style="font-size:12px;color:var(--text-dim);padding:4px 10px;">待生成</span>'}
+    <div class="bf-nav-group">§03 工作台视图</div>
+    <button type="button" class="bf-tree-item${st.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')"><span>私有卷宗 Dossier</span></button>
+    <button type="button" class="bf-tree-item${st.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')"><span>源设置与 AI 记忆</span></button>`;
+}
+
+/** @param {any} issue @param {any} st @param {boolean} isRunning @param {boolean} isCapped @param {string} dStr @param {string} wd */
+export function buildCenterHtml(issue, st, isRunning, isCapped, dStr, wd) {
+  const slots = issue?.slots || [], syncRunning = Boolean(issue?.wishlist_sync?.running);
+  const leadSlot = slots.find((/** @type {any} */ s) => s.payload?.slot_status !== 'empty_pool') || slots[0];
+  const bodyHtml = (st.loading || isRunning) && !slots.length
+    ? `${isRunning ? '<div class="bf-banner is-info"><span>正在后台合成今日早报，预计 30–60 秒，完成后自动更新…</span></div>' : ''}<div class="bf-skeleton"></div><div class="bf-skeleton"></div><div class="bf-skeleton"></div>`
+    : st.loadError && !issue
+      ? `<div class="bf-banner is-rose"><span>${escapeHtml(st.loadError)}</span><button type="button" class="btn" onclick="loadBriefingView()">重试</button></div>`
+      : !slots.length
+        ? '<div class="bf-banner is-info"><span>尚未生成每日思想早报，点击右侧按钮开始首期合成。</span><button type="button" class="btn btn-primary" onclick="refreshBriefing(false)">生成第一期早报</button></div>'
+        : `<div class="bf-ledger">${slots.map((/** @type {any} */ s) => buildLedgerRowHtml(s, issue.feedback, syncRunning, st)).join('')}</div>`;
+  const errInline = st.loadError && issue ? `<div class="bf-banner is-rose"><span>${escapeHtml(st.loadError)}</span><button type="button" class="btn" onclick="loadBriefingView()">重试</button></div>` : '';
+  const refInline = st.isRefreshing && slots.length && issue?.latest_run?.status !== 'running' ? '<div class="bf-banner is-info"><span>正在后台重新合成今日早报，完成后自动更新…</span></div>' : '';
+  return `<button type="button" class="btn m-only" style="margin-bottom:10px;" onclick="switchTab('tonight')">‹ 返回今晚</button>
+    <div class="bf-issue-rule${isRunning ? ' is-running' : ''}"><span>ISSUE ${escapeHtml(dStr)} · ${wd} · ${slots.length} 专题</span><span>DEEPSEEK · 今日早报 ¥${Number(issue?.spent_cny || 0).toFixed(2)} / ¥${Number(issue?.cap_cny || 0).toFixed(2)}</span></div>
+    <div class="bf-lead"><div class="bf-lead-copy"><h1>${escapeHtml(leadSlot?.topic || '每日思想早报')}</h1><p>${escapeHtml(leadSlot?.payload?.phenomenon || '每天从双池 12 路深度源提炼跨界议题，关联私有馆藏与缺书心愿单。')}</p></div>
+      <div class="bf-lead-actions"><button type="button" class="btn btn-primary" ${isRunning || isCapped ? 'disabled' : ''} onclick="refreshBriefing(true)">${isRunning ? '合成中…' : '立即重刷'}</button><button type="button" class="btn" onclick="copyBriefingMarkdown()">复制 Markdown</button><button type="button" class="btn" onclick="toggleBriefingDrawer()">历史与源设置</button></div></div>
+    ${errInline}${refInline}${buildBannersHtml(issue, st.archiveDate)}${bodyHtml}`;
+}

@@ -53,3 +53,17 @@ _避免_：离线缓存、本地下载项
 **读穿透缓存（Read-Through Cache）**：
 在线阅读过程中顺带自动留存的局部阅读数据；超出本地存储预算时，按最近阅读时间以整本为单位从最久未读起自动清理。
 _避免_：离线缓存、临时阅读缓存
+
+## 每日思想早报（Daily Briefing）
+
+**双池信源（Dual-Pool Feeds）**：
+将 RSS/Atom 订阅拆分为「公共视野（`public`）」与「个人兴趣（`interest`）」两个独立池，每日早报强制至少保留 1 个去个性化的公共视野席位，防止算法推荐滑入单一回音室。
+_避免_：订阅列表、混合新闻源
+
+**句级 ID 锚点（Sentence-ID Grounding）**：
+后端为候选藏书摘要/核心观点/相关目录与早报原文每句话分配 `[B1.1]`、`[S1]` 编号，要求 DeepSeek 只返回编号与 `book_id`，再由后端严格校对回填逐字原文，彻底杜绝幻觉引文。
+_避免_：直接摘录、自由引用
+
+**早报独立心愿单（Briefing Wishlist）**：
+专供早报推荐出的馆藏缺书使用的隔离队列（`briefing_wishlist` 表 + `data/briefing_wishlist.md` + `data/briefing_zlib/` 状态目录），避免污染书库主 `book_list_path` 与主 `zlib_report.md`。
+_避免_：主心愿单、混用下载列表

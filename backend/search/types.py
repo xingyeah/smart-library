@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Dict
+from typing import Tuple
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,9 @@ class ShelfFilters:
     has_rating: bool = False
     # One person from an author field (search.authors); matches books whose author field names them
     author: str = ""
+    exclude_anthology: bool = False
+    excluded_categories: Tuple[str, ...] = ()
+    exclude_book_ids: Tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

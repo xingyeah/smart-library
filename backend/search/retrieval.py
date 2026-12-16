@@ -48,6 +48,7 @@ def _retrieve_one_language(
     filters: ShelfFilters = ShelfFilters(),
     max_results: int = 120,
     enable_cross_encoder: bool = True,
+    db_path: Any = None,
 ) -> Dict[str, Any]:
     """
     Unified Hybrid Search & Recommendation Pipeline:
@@ -70,7 +71,7 @@ def _retrieve_one_language(
         category_relaxed = True
         effective_category = ""
 
-    conn = get_conn()
+    conn = get_conn(db_path) if db_path is not None else get_conn()
     register_author_sql(conn)
     try:
         # Build SQL filter for hard metadata facets (category, language, format, source, status, favorite, author)

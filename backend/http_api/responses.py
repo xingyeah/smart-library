@@ -1,9 +1,11 @@
+from dataclasses import dataclass, field
 import json
 import logging
 import os
 import shutil
 import urllib.parse
 from typing import Any, Dict, Optional, Tuple
+import uuid
 
 logger = logging.getLogger("http_api.responses")
 
@@ -40,6 +42,41 @@ def parse_bytes_range(spec: str, total_len: int) -> Optional[Tuple[int, int]]:
         return (start, min(end, total_len - 1))
     except ValueError:
         return None
+
+
+@dataclass(frozen=True)
+class ProblemSpec:
+    """RFC 9457 Problem Details payload specification for Agent-Ready HTTP errors."""
+
+    status: int
+    code: str
+    title: str
+    detail: str
+    fix: str = ""
+    recovery: Dict[str, Any] = field(default_factory=dict)
+    context: Dict[str, Any] = field(default_factory=dict)
+    type_uri: str = ""
+
+
+def send_problem(handler: Any, spec: ProblemSpec) -> None:
+    """Serialize RFC 9457 application/problem+json response with recovery metadata."""
+    problem = {
+        "type": spec.type_uri or f"docs/briefing.md#{spec.code.replace('_', '-')}",
+        "title": spec.title,
+        "status": int(spec.status),
+        "detail": spec.detail,
+        "instance": f"urn:briefing:{uuid.uuid4().hex[:12]}",
+        "code": spec.code,
+        "fix": spec.fix,
+        "recovery": spec.recovery or {"action": "inspect_error", "side_effects": "none", "max_retries": 0},
+        "context": spec.context,
+    }
+    body = json.dumps(problem, ensure_ascii=False).encode("utf-8")
+    handler.send_response(int(spec.status))
+    handler.send_header("Content-Type", "application/problem+json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body)
 
 
 def send_json(handler: Any, data: Any, status: int = 200) -> None:

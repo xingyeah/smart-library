@@ -73,6 +73,7 @@ class SearchRequest:
 
 class ZlibClient:
     retry_waits_seconds = RETRY_WAITS_SECONDS
+    search_timeout_seconds = SEARCH_TIMEOUT_SECONDS
     sleep = staticmethod(time.sleep)
 
     def __init__(self, runner: CommandRunner = run_command, search_gap=SEARCH_GAP_SECONDS, download_gap=DOWNLOAD_GAP_SECONDS):
@@ -99,7 +100,7 @@ class ZlibClient:
         for extension in FORMAT_PRIORITY:
             arguments += ["--ext", extension]
         self._search_throttle.wait()
-        payload = self._parse_json(self._checked(arguments, SEARCH_TIMEOUT_SECONDS).stdout, "search")
+        payload = self._parse_json(self._checked(arguments, int(self.search_timeout_seconds)).stdout, "search")
         return [candidate_from_search_row(row) for row in payload.get("books") or []]
 
     def remaining_quota(self) -> Optional[int]:

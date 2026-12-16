@@ -183,7 +183,21 @@ DeepSeek 相关的离线工具：
 - `backend/eval_build.py`：生成、标注、抽查评估用的查询。
 - 费用：搜索与翻译受每日上限约束；离线整理与评估只记录不设限。「定期整理」页显示今日用量。
 
+### 每日思想早报（Daily Briefing）
+
+```bash
+# 零 LLM 试运行（复用已抓取源预览专题与馆藏关联，零写库）
+.venv/bin/python backend/cli.py briefing --no-llm --dry-run --skip-fetch --json
+
+# 完整跑一次早报并生成今日期次
+.venv/bin/python backend/briefing/run_daily.py --force
+```
+
+配置与错误文档见 [docs/briefing.md](docs/briefing.md)（支持 `briefing_proxy`、独立 `briefing_wishlist_path`、`06:30` 自动调度与 `scripts/install_briefing_schedule.sh` 可选开机唤醒）。
+
 ## 相关文档
+
+- [docs/briefing.md](docs/briefing.md)：每日思想早报 Quick Start、配置键、HTTP API 与 RFC 9457 错误锚点
 
 - [docs/架构审视与系统优化方案.md](docs/架构审视与系统优化方案.md)：最新系统架构现状、三批已落地优化复盘与第四批演进路线图
 - [GLOSSARY.md](GLOSSARY.md)：核心业务领域术语词表

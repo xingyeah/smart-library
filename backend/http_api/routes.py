@@ -1,4 +1,4 @@
-from http_api.handlers import books, connection, marks, organize, pdf_pages, reading, recommend, search_history, tonight, translate
+from http_api.handlers import books, briefing, connection, marks, organize, pdf_pages, reading, recommend, search_history, tonight, translate
 from http_api.router import Router
 
 
@@ -27,6 +27,10 @@ def _add_get_routes(router: Router) -> None:
     router.add("GET", r"/api/books/(?P<book_id>\d+)/pdf_text/(?P<page_no>\d+)", pdf_pages.handle_get_pdf_text)
     router.add("GET", r"/api/recommend/interests", recommend.handle_get_recommend_interests)
     router.add("GET", r"/api/tonight", tonight.handle_get_tonight)
+    router.add("GET", r"/api/briefing/today", briefing.handle_get_briefing_today)
+    router.add("GET", r"/api/briefing/archive", briefing.handle_get_briefing_archive)
+    router.add("GET", r"/api/briefing/feeds", briefing.handle_get_briefing_feeds)
+    router.add("GET", r"/api/briefing/memory", briefing.handle_get_briefing_memory)
     router.add("GET", r"/api/search_history", search_history.handle_get_search_history)
     router.add("GET", r"/api/conflicts", organize.handle_get_conflicts)
     router.add("GET", r"/api/organize/mismerged", organize.handle_get_mismerged_books)
@@ -61,3 +65,8 @@ def _add_post_routes(router: Router) -> None:
     router.add("POST", r"/api/organize/start", organize.handle_post_organize_start)
     router.add("POST", r"/api/organize/split_mismerged", organize.handle_post_split_mismerged)
     router.add("POST", r"/api/organize/rollback", organize.handle_post_organize_rollback)
+    router.add("POST", r"/api/briefing/refresh", briefing.handle_post_briefing_refresh)
+    router.add("POST", r"/api/briefing/feedback", briefing.handle_post_briefing_feedback)
+    router.add("POST", r"/api/briefing/feeds", briefing.handle_post_briefing_feeds)
+    router.add("POST", r"/api/briefing/memory", briefing.handle_post_briefing_memory)
+    router.add("POST", r"/api/briefing/wishlist", briefing.handle_post_briefing_wishlist)

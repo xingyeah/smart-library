@@ -19,7 +19,7 @@ const SET_MARKS = {
 // Words that only shape the sentence; what is left after them is the topic
 const FILLER_PATTERN = /把|帮我|给我|找出来|找一下|找找|里面|里的|里|这些|所有|全部|的书|[，,。.!！]/g;
 const ORGANIZE_PATTERN = /整理|待确认|作者缺失|合并错/;
-const JUMP_TABS = [['interest', '推荐'], ['organize', '整理']];
+const JUMP_TABS = [['interest', '推荐'], ['briefing', '早报'], ['organize', '整理']];
 
 /** @typedef {{ query: string, filterStatus: string[], setWord: string, wantsOrganize: boolean }} ParsedCommand */
 

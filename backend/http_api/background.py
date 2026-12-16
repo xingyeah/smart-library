@@ -1,11 +1,16 @@
+import datetime
 import logging
 import threading
 import time
 from typing import Any, Dict, List, Optional
 
+import config
 from archiver import run_organize_pipeline
-from database import backup_database, get_conn
+from briefing import BriefingLeaseConflict, run_daily, store
+from database import DB_PATH, backup_database, get_conn
+import deepseek_client
 from http_api import state
+from http_api.handlers.briefing import _execute_refresh_worker
 from jobs import reindex_in_background, spawn_reindex
 
 logger = logging.getLogger("http_api.background")
@@ -84,6 +89,43 @@ def scheduler_tick(now_ts: float) -> bool:
     return due
 
 
+def briefing_scheduler_tick(now_dt: datetime.datetime) -> bool:
+    """Trigger one daily briefing run at/after configured local HH:MM when no run exists today."""
+    try:
+        sched = config.get_briefing_schedule_config()
+        if not sched["enabled"] or now_dt.strftime("%H:%M") < sched["time"]:
+            return False
+        cap_cny = config.get_briefing_cap_cny()
+        model = config.get_briefing_model()
+    except ValueError:
+        return False
+    today_str = datetime.date.today().isoformat()
+    conn = get_conn()
+    try:
+        existing = conn.execute("SELECT id FROM briefing_runs WHERE brief_date = ? LIMIT 1", (today_str,)).fetchone()
+        if existing:
+            return False
+    finally:
+        conn.close()
+    if not deepseek_client.api_key() or deepseek_client.today_cost(("briefing",)) >= cap_cny:
+        return False
+    try:
+        run_id, brief_date, already_ready = store.acquire_briefing_lease(
+            store.LeaseRequest(db_path=DB_PATH, trigger_source="schedule", force=False)
+        )
+    except (BriefingLeaseConflict, ValueError):
+        return False
+    if already_ready:
+        return False
+    opts = run_daily.DailyRunOptions(trigger_source="schedule", db_path=DB_PATH)
+    try:
+        threading.Thread(target=_execute_refresh_worker, args=(opts, run_id, brief_date, model), daemon=True).start()
+    except Exception as exc:
+        store.mark_run_failed(DB_PATH, run_id, str(exc))
+        raise
+    return True
+
+
 def scheduler_daemon() -> None:
     """Periodic background scheduler that checks every 60s whether a scheduled book organization is due."""
     while not _bg_stop.is_set():
@@ -93,6 +135,10 @@ def scheduler_daemon() -> None:
             scheduler_tick(time.time())
         except Exception:
             logger.exception("Scheduler tick failed in background daemon")
+        try:
+            briefing_scheduler_tick(datetime.datetime.now())
+        except Exception:
+            logger.exception("Briefing scheduler tick failed in background daemon")
 
 
 def backup_daemon() -> None:

@@ -11,6 +11,7 @@ import urllib.request
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
+import config
 from database import get_conn
 
 logger = logging.getLogger("deepseek")
@@ -50,6 +51,8 @@ def _reserve_spend(feature: Optional[str], model: str, max_tokens: int) -> Itera
         group, features, cap = "capped", CAPPED_FEATURES, DAILY_CAP_CNY
     elif feature == "auto_refresh":
         group, features, cap = "auto_refresh", ("auto_refresh",), AUTO_REFRESH_CAP_CNY
+    elif feature == "briefing":
+        group, features, cap = "briefing", ("briefing",), config.get_briefing_cap_cny()
     else:
         yield
         return
@@ -80,10 +83,16 @@ def today_cost(features=CAPPED_FEATURES) -> float:
         conn.close()
 
 
-def record_usage(feature: str, model: str, usage: Dict[str, Any]) -> None:
+def usage_cost_cny(model: str, usage: Dict[str, Any]) -> float:
+    """Calculate CNY token cost for one DeepSeek API response."""
     tin, tout = int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
     pin, pout = _PRICE.get(model, _FLASH_PRICE)
-    cost = tin / 1e6 * pin + tout / 1e6 * pout
+    return (tin / 1e6 * pin) + (tout / 1e6 * pout)
+
+
+def record_usage(feature: str, model: str, usage: Dict[str, Any]) -> None:
+    tin, tout = int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+    cost = usage_cost_cny(model, usage)
     conn = get_conn()
     try:
         conn.execute(
@@ -147,7 +156,7 @@ def _send_deepseek_request(req: urllib.request.Request, timeout: float) -> Dict[
                 req.full_url,
                 content=req.data,
                 headers=dict(req.header_items()),
-                timeout=timeout,
+                timeout=httpx.Timeout(timeout, connect=10.0),
             )
             resp.raise_for_status()
             return resp.json()

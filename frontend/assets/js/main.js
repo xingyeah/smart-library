@@ -58,6 +58,16 @@ import {
   adjustReaderFontSize, closeMobileMenu, closeMobileSheets, setMobileChrome, setReaderFont,
   setReaderLineHeight, setReaderTheme, toggleReaderSidebar, toggleReaderWidth,
 } from './reader_prefs.js';
+import {
+  addBriefingWishlist, copyBriefingMarkdown, loadBriefingView, openBriefingBook, refreshBriefing,
+  selectBriefingSlot, stopBriefingPolling, submitBriefingFeedback, switchBriefingRailTab,
+  syncBriefingWishlist, toggleBriefingAnchor, toggleBriefingBookWant, toggleBriefingDrawer,
+  toggleBriefingRead,
+} from './briefing.js';
+import {
+  briefingAddFeed, briefingBackToday, briefingDeleteFeed, briefingResetMemory, briefingSaveMemory,
+  briefingSelectArchive, briefingToggleFeed,
+} from './briefing_panel.js';
 
 export function postToLibraryApp(message) {
   window.webkit.messageHandlers.library.postMessage(message);
@@ -91,6 +101,7 @@ export function libraryAppSetOffline(isOffline) {
   }
   const note = '离线 · 只显示本机缓存的书';
   document.getElementById('top-subtitle').innerText = note;
+  stopBriefingPolling();
   if (appState.currentTab === 'shelf') loadShelfBooks(1);
   else switchTab('shelf');
 }
@@ -124,6 +135,11 @@ Object.assign(window, {
   toggleReaderSidebar, closeOnlineReader, filterReaderToc,
   onReaderTocClick, stepReaderChapter, navigateReaderChapter, openOnlineReader, scrollToReaderAnchor,
   toggleAppOfflineCopy, libraryAppSetOffline, showAuthorBooks, exitAuthorFilter,
+  loadBriefingView, refreshBriefing, toggleBriefingDrawer, copyBriefingMarkdown, openBriefingBook,
+  selectBriefingSlot, toggleBriefingRead, switchBriefingRailTab,
+  toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist, syncBriefingWishlist,
+  toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,
+  briefingToggleFeed, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory,
 });
 
 // Initial boot
@@ -143,6 +159,7 @@ window.addEventListener('resize', () => {
   }, 250);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushReaderProgress(); });
+window.addEventListener('beforeunload', stopBriefingPolling);
 migrateLocalReaderProgress();
 bindShelfSearchIme();
 initDesktopHome();

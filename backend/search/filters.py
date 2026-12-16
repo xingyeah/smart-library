@@ -79,6 +79,25 @@ def split_facet_values(raw: str) -> List[str]:
     return [v.strip() for v in (raw or "").split(",") if v.strip() and v.strip() != "全部"]
 
 
+def _exclusion_where(filters: ShelfFilters, prefix: str) -> Tuple[List[str], List[Any]]:
+    """Build SQL exclusion predicates for anthology suppression, blocked categories, and cooldown IDs."""
+    clauses: List[str] = []
+    params: List[Any] = []
+    if filters.exclude_anthology:
+        clauses.append(f"{prefix}is_anthology = 0")
+    excluded_cats = [c.strip() for c in filters.excluded_categories if c and c.strip()]
+    if excluded_cats:
+        marks = ",".join("?" for _ in excluded_cats)
+        clauses.append(f"COALESCE({prefix}category, '') NOT IN ({marks})")
+        params.extend(excluded_cats)
+    excluded_ids = [int(bid) for bid in filters.exclude_book_ids if int(bid) > 0]
+    if excluded_ids:
+        marks = ",".join("?" for _ in excluded_ids)
+        clauses.append(f"{prefix}id NOT IN ({marks})")
+        params.extend(excluded_ids)
+    return clauses, params
+
+
 def build_book_facet_where(
     filters: ShelfFilters,
     table_alias: str = "",
@@ -125,4 +144,7 @@ def build_book_facet_where(
         # The connection must have search.authors.register_author_sql applied
         clauses.append(f"{AUTHOR_MATCH_SQL_FUNCTION}({prefix}author, ?)")
         params.append(author_key(filters.author[:MAX_AUTHOR_NAME_CHARS]))
+    excl_clauses, excl_params = _exclusion_where(filters, prefix)
+    clauses.extend(excl_clauses)
+    params.extend(excl_params)
     return clauses, params

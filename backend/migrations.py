@@ -236,6 +236,136 @@ def _migrate_v13(conn: sqlite3.Connection) -> None:
     )
 
 
+_BUILTIN_BRIEFING_FEEDS = (
+    ("The Conversation", "https://theconversation.com/global/home-page.atom", "public", "学术公共", 200),
+    ("Noema Magazine", "https://www.noemamag.com/feed/", "public", "思想前沿", 200),
+    ("Project Syndicate", "https://www.project-syndicate.org/rss", "public", "宏观经济", 150),
+    ("The Guardian World", "https://www.theguardian.com/world/rss", "public", "国际评论", 200),
+    ("NPR News", "https://feeds.npr.org/1001/rss.xml", "public", "公共新闻", 150),
+    ("FT中文网", "https://www.ftchinese.com/rss/feed", "public", "财经商业", 80),
+    ("MIT Technology Review", "https://www.technologyreview.com/feed/", "interest", "科技前沿", 200),
+    ("少数派", "https://sspai.com/feed", "interest", "效率科技", 100),
+    ("阮一峰博客", "https://www.ruanyifeng.com/blog/atom.xml", "interest", "技术随笔", 200),
+    ("Quanta Magazine", "https://api.quantamagazine.org/feed/", "interest", "基础科学", 200),
+    ("Astral Codex Ten", "https://www.astralcodexten.com/feed", "interest", "认知社科", 200),
+    ("Farnam Street", "https://fs.blog/feed/", "interest", "思维决策", 200),
+)
+
+
+_BRIEFING_DDL = (
+    """
+    CREATE TABLE IF NOT EXISTS briefing_feeds (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        url TEXT UNIQUE NOT NULL,
+        pool TEXT NOT NULL CHECK (pool IN ('public', 'interest')),
+        category TEXT NOT NULL DEFAULT '',
+        min_body_chars INTEGER NOT NULL DEFAULT 150,
+        is_enabled INTEGER NOT NULL DEFAULT 1,
+        is_builtin INTEGER NOT NULL DEFAULT 0,
+        consecutive_failures INTEGER NOT NULL DEFAULT 0,
+        last_fetched_at TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS feed_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        feed_id INTEGER NOT NULL REFERENCES briefing_feeds(id) ON DELETE CASCADE,
+        guid TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        link TEXT NOT NULL DEFAULT '',
+        published_at TEXT NOT NULL,
+        body_text TEXT NOT NULL DEFAULT '',
+        content_hash TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        UNIQUE(feed_id, guid)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_feed_items_pub ON feed_items(published_at, feed_id)",
+    "CREATE INDEX IF NOT EXISTS idx_feed_items_fetched_at ON feed_items(fetched_at)",
+    """
+    CREATE TABLE IF NOT EXISTS briefing_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        brief_date TEXT NOT NULL,
+        trigger_source TEXT NOT NULL CHECK (trigger_source IN ('schedule', 'cli', 'manual')),
+        status TEXT NOT NULL CHECK (status IN ('running', 'ready', 'failed', 'cap_reached')),
+        degraded_reason TEXT NOT NULL DEFAULT '',
+        lease_owner TEXT NOT NULL DEFAULT '',
+        lease_expires_at TEXT NOT NULL,
+        cost_cny REAL NOT NULL DEFAULT 0.0,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_briefing_runs_date_status ON briefing_runs(brief_date, status, id DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS daily_briefings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id INTEGER NOT NULL REFERENCES briefing_runs(id) ON DELETE CASCADE,
+        brief_date TEXT NOT NULL,
+        slot_index INTEGER NOT NULL,
+        slot_type TEXT NOT NULL CHECK (slot_type IN ('public', 'interest')),
+        topic TEXT NOT NULL,
+        thread_key TEXT NOT NULL DEFAULT '',
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(run_id, slot_index)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_daily_briefings_date ON daily_briefings(brief_date, run_id DESC, slot_index)",
+    """
+    CREATE TABLE IF NOT EXISTS briefing_feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        brief_date TEXT NOT NULL,
+        slot_index INTEGER NOT NULL,
+        topic TEXT NOT NULL DEFAULT '',
+        signal TEXT NOT NULL CHECK (signal IN ('useful', 'shallow', 'off_topic')),
+        note TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL,
+        UNIQUE(brief_date, slot_index)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS briefing_memory (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        summary_text TEXT NOT NULL DEFAULT '',
+        manual_override TEXT NOT NULL DEFAULT '',
+        last_distilled_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS briefing_wishlist (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title_en TEXT NOT NULL DEFAULT '',
+        title_zh TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT '',
+        why TEXT NOT NULL DEFAULT '',
+        brief_date TEXT NOT NULL DEFAULT '',
+        topic TEXT NOT NULL DEFAULT '',
+        source_feed TEXT NOT NULL DEFAULT '',
+        zlib_status TEXT NOT NULL DEFAULT 'verified' CHECK (zlib_status IN ('verified', 'not_found', 'cli_unavailable', 'zh_local_only', 'acquired')),
+        exported_to_md INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+    """,
+)
+
+
+def _migrate_v14(conn: sqlite3.Connection) -> None:
+    """Daily Briefing v1 schema and built-in dual-pool 12 RSS/Atom seed feeds."""
+    for ddl in _BRIEFING_DDL:
+        conn.execute(ddl)
+    conn.execute("INSERT OR IGNORE INTO briefing_memory (id) VALUES (1)")
+    conn.executemany(
+        "INSERT OR IGNORE INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "
+        "VALUES (?, ?, ?, ?, ?, 1)",
+        _BUILTIN_BRIEFING_FEEDS,
+    )
+
+
 _MIGRATIONS = [
     (1, _migrate_v1),
     (2, _migrate_v2),
@@ -250,6 +380,7 @@ _MIGRATIONS = [
     (11, _migrate_v11),
     (12, _migrate_v12),
     (13, _migrate_v13),
+    (14, _migrate_v14),
 ]
 
 
