@@ -142,6 +142,29 @@ if (!notices.some(n => String(n).includes('复制失败'))) { console.error('exp
         )
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
+    # Regression: ISSUE-001 — offline transition with cached issue must render banner & disable refresh
+    # Found by /qa on 2026-12-17
+    # Report: .gstack/qa-reports/run-20261217T023029Z/qa-report-127.0.0.1-2026-12-17.md
+    def test_offline_with_cached_issue_renders_banner_and_disables_refresh(self):
+        script = r"""
+globalThis.window = { location: { origin: 'http://127.0.0.1:8765' }, matchMedia: () => ({ matches: false }) };
+globalThis.document = { addEventListener: () => {} };
+globalThis.localStorage = { getItem: () => null };
+const m = await import('./frontend/assets/js/briefing_view.js');
+const issue = { brief_date: '2026-12-17', today: '2026-12-17', spent_cny: 0.1, cap_cny: 1.0, slots: [{ slot_index: 0, slot_type: 'public', topic: 'T', payload: { books: [] } }] };
+const html = m.buildCenterHtml(issue, { offline: true, loading: false, loadError: '', isRefreshing: false, archiveDate: null, activeSlotIdx: 0, readSlots: new Set(), noteDraftOpen: null, busyWish: new Set() }, false, false, '2026-12-17', '星期四');
+if (!html.includes('离线模式')) { console.error('missing offline banner when cached issue present'); process.exit(2); }
+if (!/disabled[^>]*onclick="refreshBriefing\(true\)"/.test(html)) { console.error('refresh button not disabled while offline'); process.exit(3); }
+"""
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

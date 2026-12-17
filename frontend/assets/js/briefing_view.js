@@ -194,12 +194,13 @@ export function buildCenterHtml(issue, st, isRunning, isCapped, dStr, wd) {
         : !slots.length
           ? '<div class="bf-banner is-info"><span>尚未生成每日思想早报，点击右侧按钮开始首期合成。</span><button type="button" class="btn btn-primary" onclick="refreshBriefing(false)">生成第一期早报</button></div>'
           : `<div class="bf-ledger">${slots.map((/** @type {any} */ s) => buildLedgerRowHtml(s, issue.feedback, syncRunning, st)).join('')}</div>`;
+  const offInline = st.offline && issue ? '<div class="bf-banner is-amber"><span>当前处于离线模式，以下为本地缓存内容（重刷与同步已禁用）。</span></div>' : '';
   const errInline = st.loadError && issue ? `<div class="bf-banner is-rose"><span>${escapeHtml(st.loadError)}</span><button type="button" class="btn" onclick="loadBriefingView()">重试</button></div>` : '';
   const refInline = st.isRefreshing && slots.length && issue?.latest_run?.status !== 'running' ? '<div class="bf-banner is-info"><span>正在后台重新合成今日早报，完成后自动更新…</span></div>' : '';
   const leadCopy = String(leadSlot?.payload?.phenomenon || '每天从双池 12 路深度源提炼跨界议题，关联私有馆藏与缺书心愿单。').slice(0, 400);
   return `<button type="button" class="btn m-only" style="margin-bottom:10px;" onclick="switchTab('tonight')">‹ 返回今晚</button>
     <div class="bf-issue-rule${isRunning ? ' is-running' : ''}"><span>ISSUE ${escapeHtml(dStr)} · ${wd} · ${slots.length} 专题</span><span>DEEPSEEK · 今日早报 ¥${Number(issue?.spent_cny || 0).toFixed(2)} / ¥${Number(issue?.cap_cny || 0).toFixed(2)}</span></div>
     <div class="bf-lead"><div class="bf-lead-copy"><h1>${escapeHtml(leadSlot?.topic || '每日思想早报')}</h1><p>${escapeHtml(leadCopy)}</p></div>
-      <div class="bf-lead-actions"><button type="button" class="btn btn-primary" ${isRunning || isCapped ? 'disabled' : ''} onclick="refreshBriefing(true)">${isRunning ? '合成中…' : '立即重刷'}</button><button type="button" class="btn" onclick="copyBriefingMarkdown()">复制 Markdown</button><button type="button" class="btn" onclick="toggleBriefingDrawer()">历史与源设置</button></div></div>
-    ${errInline}${refInline}${buildBannersHtml(issue, st.archiveDate)}${bodyHtml}`;
+      <div class="bf-lead-actions"><button type="button" class="btn btn-primary" ${isRunning || isCapped || st.offline ? 'disabled' : ''} onclick="refreshBriefing(true)">${isRunning ? '合成中…' : '立即重刷'}</button><button type="button" class="btn" onclick="copyBriefingMarkdown()">复制 Markdown</button><button type="button" class="btn" onclick="toggleBriefingDrawer()">历史与源设置</button></div></div>
+    ${offInline}${errInline}${refInline}${buildBannersHtml(issue, st.archiveDate)}${bodyHtml}`;
 }

@@ -171,7 +171,7 @@
 .bf-rail-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
 .bf-rail-tab {
   flex: 1; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: transparent;
-  color: var(--text-muted); font-size: 12px; font-weight: 600; cursor: pointer;
+  color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
 }
 .bf-rail-tab.active { background: var(--selected-bg); color: var(--accent-text); border-color: var(--accent-text); }
 

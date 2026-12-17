@@ -321,7 +321,7 @@ export function renderBriefingView(isPoll = false) {
   if (railEl) railEl.classList.toggle('is-closed-mobile', !state.drawerOpen);
   if (backEl) backEl.classList.toggle('is-open', state.drawerOpen);
   const tabsEl = document.getElementById('bf-rail-tabs'), dosEl = document.getElementById('bf-dossier-body'), panEl = document.getElementById('briefing-panel-slot');
-  if (tabsEl) tabsEl.innerHTML = `<button type="button" class="bf-rail-tab${state.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')">BOOK DOSSIER · 私有卷宗</button><button type="button" class="bf-rail-tab${state.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')">历史与源设置</button><button type="button" class="btn m-only bf-drawer-close" style="padding:4px 8px;font-size:12px;" onclick="toggleBriefingDrawer(false)">✕</button>`;
+  if (tabsEl) tabsEl.innerHTML = `<button type="button" class="bf-rail-tab${state.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')">BOOK DOSSIER · 卷宗</button><button type="button" class="bf-rail-tab${state.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')">历史与源设置</button><button type="button" class="btn m-only bf-drawer-close" style="padding:4px 8px;font-size:12px;" onclick="toggleBriefingDrawer(false)">✕</button>`;
   if (dosEl) { dosEl.style.display = state.railTab === 'panel' ? 'none' : ''; if (state.railTab !== 'panel') dosEl.innerHTML = buildDossierBodyHtml(issue, state.activeSlotIdx, syncRunning, state); }
   if (panEl) {
     panEl.style.display = state.railTab === 'panel' ? '' : 'none';
