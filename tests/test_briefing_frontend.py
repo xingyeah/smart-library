@@ -110,11 +110,15 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 });
 let resolveToday;
+let todayCalls = 0;
 let notices = [];
 const stateMod = await import('./frontend/assets/js/state.js');
 stateMod.appState.currentTab = 'briefing';
 globalThis.fetch = async url => {
-  if (url === '/api/briefing/today') return new Promise(r => { resolveToday = () => r({ ok: true, status: 200, json: async () => ({ today: '2026-12-17', brief_date: '2026-12-17', slots: [{ slot_index: 0, slot_type: 'public', topic: 'Today Topic', payload: { books: [] } }], latest_run: { status: 'running' }, spent_cny: 0.1, cap_cny: 1.0 }) }); });
+  if (url === '/api/briefing/today') {
+    todayCalls += 1;
+    return new Promise(r => { resolveToday = () => r({ ok: true, status: 200, json: async () => ({ today: '2026-12-17', brief_date: '2026-12-17', slots: [{ slot_index: 0, slot_type: 'public', topic: 'Today Topic', payload: { books: [] } }], latest_run: { status: 'running' }, spent_cny: 0.1, cap_cny: 1.0 }) }); });
+  }
   if (url.startsWith('/api/briefing/archive?date=')) return { ok: true, status: 200, json: async () => ({ brief_date: '2026-12-16', available_dates: ['2026-12-17', '2026-12-16'], slots: [{ slot_index: 0, slot_type: 'public', topic: 'Archive Topic', payload: { phenomenon: 'old', books: [] } }], spent_cny: 0.05, cap_cny: 1.0 }) };
   return { ok: true, status: 200, json: async () => ({ available_dates: ['2026-12-17', '2026-12-16'] }) };
 };
@@ -124,10 +128,10 @@ await m.loadBriefingArchiveDate('2026-12-16');
 resolveToday();
 await pToday;
 m.stopBriefingPolling();
+if (todayCalls !== 1) { console.error('unexpected today poll calls:', todayCalls); process.exit(4); }
 if (!stubEl('bf-center-slot').innerHTML.includes('Archive Topic')) { console.error('archive overwritten'); process.exit(2); }
 await m.copyBriefingMarkdown();
 if (!notices.some(n => String(n).includes('复制失败'))) { console.error('expected copy failure notice, got:', notices); process.exit(3); }
-process.exit(0);
 """
         proc = subprocess.run(
             ["node", "--input-type=module", "-e", script],

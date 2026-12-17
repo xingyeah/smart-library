@@ -4,7 +4,7 @@ import { escapeHtml, showMobileNotice } from './utils.js';
 import { registerBriefingHost, renderBriefingPanel } from './briefing_panel.js';
 import {
   buildBriefingMarkdown, buildCenterHtml, buildDossierBodyHtml,
-  buildNavRailHtml, safeHref,
+  buildNavRailHtml, ensureWorkbenchShell, safeHref,
 } from './briefing_view.js';
 
 export { safeHref };
@@ -13,11 +13,11 @@ const POLL_INTERVAL_MS = 3000;
 const MAX_POLL_TICKS = 60;
 const WEEKDAYS_ZH = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 
-/** @type {{ issue: any, todayDate: string, archiveDate: string | null, archiveDates: string[], loading: boolean, isRefreshing: boolean, loadError: string, pollTimer: any, pollTicks: number, railTab: 'dossier' | 'panel', drawerOpen: boolean, activeSlotIdx: number, readSlots: Set<number>, expandedAnchors: Set<string>, busyWish: Set<string>, noteDraftOpen: number | null }} */
+/** @type {{ issue: any, todayDate: string, archiveDate: string | null, archiveDates: string[], loading: boolean, offline: boolean, isRefreshing: boolean, loadError: string, pollTimer: any, pollTicks: number, railTab: 'dossier' | 'panel', drawerOpen: boolean, activeSlotIdx: number, readSlots: Set<number>, expandedAnchors: Set<string>, busyWish: Set<string>, noteDraftOpen: number | null, noteDrafts: Map<number, string>, lastRenderedDate: string }} */
 const state = {
-  issue: null, todayDate: '', archiveDate: null, archiveDates: [], loading: false, isRefreshing: false, loadError: '',
+  issue: null, todayDate: '', archiveDate: null, archiveDates: [], loading: false, offline: false, isRefreshing: false, loadError: '',
   pollTimer: null, pollTicks: 0, railTab: 'dossier', drawerOpen: false,
-  activeSlotIdx: 0, readSlots: new Set(), expandedAnchors: new Set(), busyWish: new Set(), noteDraftOpen: null,
+  activeSlotIdx: 0, readSlots: new Set(), expandedAnchors: new Set(), busyWish: new Set(), noteDraftOpen: null, noteDrafts: new Map(), lastRenderedDate: '',
 };
 
 let todaySeq = 0;
@@ -80,6 +80,8 @@ async function fetchAndRenderArchive(dateStr) {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.detail || `加载历史早报失败 (${resp.status})`);
     if (seq !== archiveSeq || state.archiveDate !== dateStr) return;
+    if (data.brief_date && state.lastRenderedDate && state.lastRenderedDate !== data.brief_date) state.readSlots.clear();
+    state.lastRenderedDate = data.brief_date || state.lastRenderedDate;
     state.archiveDates = data.available_dates || state.archiveDates;
     state.issue = { ...data, today: state.todayDate || data.brief_date, is_fallback: false, latest_run: null, wishlist_sync: {} };
     state.activeSlotIdx = Number(data.slots?.[0]?.slot_index ?? 0);
@@ -106,13 +108,15 @@ async function fetchAndRenderToday(isPoll = false) {
     if (seq !== todaySeq || state.archiveDate) return;
     if (data.today) state.todayDate = data.today;
     if (archRes?.ok) { const a = await archRes.json().catch(() => ({})); state.archiveDates = a.available_dates || []; }
+    if (data.brief_date && state.lastRenderedDate && state.lastRenderedDate !== data.brief_date) state.readSlots.clear();
+    state.lastRenderedDate = data.brief_date || state.lastRenderedDate;
     const hadSlots = (state.issue?.slots || []).length > 0;
     state.issue = data; state.loadError = '';
     if (!hadSlots && data.slots?.length) state.activeSlotIdx = Number(data.slots[0].slot_index);
     const runIsRunning = data.latest_run?.status === 'running';
     const syncRunning = Boolean(data.wishlist_sync?.running);
     if (!runIsRunning) state.isRefreshing = false;
-    stillNeedPoll = runIsRunning || syncRunning || state.isRefreshing;
+    stillNeedPoll = runIsRunning || syncRunning;
   } catch (err) {
     if (seq !== todaySeq) return;
     state.loadError = /** @type {Error} */ (err).message;
@@ -129,7 +133,8 @@ async function fetchAndRenderToday(isPoll = false) {
 }
 
 export async function loadBriefingView() {
-  if (document.body.classList.contains('app-offline')) return;
+  state.offline = document.body.classList.contains('app-offline');
+  if (state.offline) { stopBriefingPolling(); renderBriefingView(false); return; }
   if (state.archiveDate) { await fetchAndRenderArchive(state.archiveDate); return; }
   await fetchAndRenderToday(false);
 }
@@ -188,7 +193,7 @@ export async function refreshBriefing(force = true) {
   renderBriefingView(false);
   try {
     const { resp, data } = await postBriefingJson('/api/briefing/refresh', { force });
-    if (resp.status === 409) { showMobileNotice('今日早报正在后台生成中，请稍候'); await fetchAndRenderToday(true); return; }
+    if (resp.status === 409) { showMobileNotice('今日早报正在后台生成中，请稍候'); await fetchAndRenderToday(true); state.isRefreshing = false; return; }
     if (resp.status === 429) { state.isRefreshing = false; showMobileNotice(data.detail || '今日早报 AI 预算已达上限'); await fetchAndRenderToday(true); return; }
     if (!resp.ok) { state.isRefreshing = false; showMobileNotice([data.detail, data.fix].filter(Boolean).join(' · ') || '重刷请求失败'); renderBriefingView(false); return; }
     if (data.already_ready) { state.isRefreshing = false; showMobileNotice('今日早报已就绪'); await fetchAndRenderToday(true); return; }
@@ -221,8 +226,10 @@ export async function submitBriefingFeedback(slotIdx, signal, submitNote = false
   const slot = (issue?.slots || []).find((/** @type {any} */ s) => Number(s.slot_index) === slotIdx);
   if (!issue?.brief_date || !slot) return;
   const noteEl = /** @type {HTMLInputElement | null} */ (document.getElementById(`bf-fb-note-${slotIdx}`));
-  const note = submitNote && noteEl ? noteEl.value.trim() : ((issue.feedback?.[String(slotIdx)]?.note) || '');
+  const note = submitNote ? (noteEl?.value.trim() ?? '') : ((issue.feedback?.[String(slotIdx)]?.note) || '');
   state.noteDraftOpen = (signal === 'shallow' || signal === 'off_topic') && !submitNote ? slotIdx : null;
+  if (submitNote) state.noteDrafts.delete(slotIdx);
+  else if (noteEl) state.noteDrafts.set(slotIdx, noteEl.value);
   try {
     const { resp, data } = await postBriefingJson('/api/briefing/feedback', { brief_date: issue.brief_date, slot_index: slotIdx, topic: slot.topic || '', signal, note });
     if (!resp.ok) throw new Error(data.detail || '保存反馈失败');
@@ -242,7 +249,7 @@ export async function addBriefingWishlist(slotIdx, missingIdx) {
   try {
     const { resp, data } = await postBriefingJson('/api/briefing/wishlist', {
       action: 'add', title_en: item.title_en || '', title_zh: item.title_zh || '', author: item.author || '',
-      why: item.why || '', brief_date: issue.brief_date || issue.today || '', topic: slot.topic || '',
+      why: item.why || '', brief_date: issue.today || issue.brief_date || '', topic: slot.topic || '',
       source_feed: slot.payload?.sources?.[0]?.feed_name || '',
     });
     if (!resp.ok) throw new Error(data.detail || '加入心愿单失败');
@@ -288,21 +295,6 @@ export async function copyBriefingMarkdown() {
   finally { ta.remove?.(); }
 }
 
-/** @param {HTMLElement} root */
-function ensureWorkbenchShell(root) {
-  if (root.querySelector('#bf-center-slot')) return;
-  root.innerHTML = `<div class="bf-workbench">
-    <aside class="bf-nav" id="bf-nav-slot"></aside>
-    <section class="bf-center" id="bf-center-slot"></section>
-    <div class="bf-sheet-backdrop" id="bf-backdrop" onclick="toggleBriefingDrawer(false)"></div>
-    <aside class="bf-detail is-closed-mobile" id="bf-detail-rail">
-      <div class="bf-rail-tabs" id="bf-rail-tabs"></div>
-      <div id="bf-dossier-body"></div>
-      <div id="briefing-panel-slot" style="display:none;"></div>
-    </aside>
-  </div><footer class="bf-status" id="bf-status-bar"></footer>`;
-}
-
 /** @param {boolean} [isPoll] */
 export function renderBriefingView(isPoll = false) {
   const root = document.getElementById('view-briefing');
@@ -318,6 +310,10 @@ export function renderBriefingView(isPoll = false) {
   if (navEl) navEl.innerHTML = buildNavRailHtml(issue, state);
   const centerEl = document.getElementById('bf-center-slot');
   const activeId = document.activeElement?.id || '';
+  centerEl?.querySelectorAll?.('input[id^="bf-fb-note-"]').forEach((/** @type {any} */ el) => {
+    const s = Number(String(el.id).replace('bf-fb-note-', ''));
+    if (Number.isInteger(s)) state.noteDrafts.set(s, el.value);
+  });
   if (centerEl && !(isPoll && activeId.startsWith('bf-fb-note-'))) {
     centerEl.innerHTML = buildCenterHtml(issue, state, isRunning, isCapped, dStr, wd);
   }

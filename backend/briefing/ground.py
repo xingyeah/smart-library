@@ -240,8 +240,10 @@ def _verify_llm_grounding(
         entry = cand_map[bid]
         b_aid = str(raw.get("book_anchor_id") or "").strip()
         s_aid = str(raw.get("source_anchor_id") or "").strip()
-        book_anchor = entry["anchors"].get(b_aid) or next(iter(entry["anchors"].values()), "")
-        source_anchor = source_map.get(s_aid) or next(iter(source_map.values()), "")
+        book_anchor = entry["anchors"].get(b_aid, "")
+        source_anchor = source_map.get(s_aid, "")
+        if entry["anchors"] and not book_anchor:
+            continue
         verified_books.append(
             {
                 "book_id": bid,

@@ -429,9 +429,10 @@ class BriefingRegressionTests(_BriefingDBCase):
         fake_resp = mock.MagicMock()
         fake_resp.status_code = 200
         fake_resp.headers = {}
-        fake_resp.iter_bytes.return_value = [b"<rss>"]
-        with self.assertRaises(TimeoutError):
-            fetch._read_stream_bytes(fake_resp, deadline=0.0)
+        fake_resp.iter_bytes.return_value = [b"<rss>", b"<item/>"]
+        with mock.patch("briefing.fetch.time.monotonic", side_effect=[0.0, 1.0]):
+            with self.assertRaises(TimeoutError):
+                fetch._read_stream_bytes(fake_resp, deadline=0.5)
 
     def test_21_finalize_briefing_run_fences_expired_lease(self) -> None:
         run_id, brief_date, _ = store.acquire_briefing_lease(store.LeaseRequest(db_path=self.db_path, trigger_source="manual"))

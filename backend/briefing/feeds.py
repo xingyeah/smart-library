@@ -125,7 +125,7 @@ def add_feed(conn: Any, spec: FeedSpec) -> Dict[str, Any]:
         raise ValueError("Feed name must be 1..80 characters")
     if spec.pool not in VALID_POOLS:
         raise ValueError(f"pool must be one of {VALID_POOLS}")
-    url = validate_public_http_url(spec.url)
+    url = redact_url_userinfo(validate_public_http_url(spec.url))
     min_chars = max(60, min(2000, int(spec.min_body_chars)))
     cur = conn.execute(
         "INSERT INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "

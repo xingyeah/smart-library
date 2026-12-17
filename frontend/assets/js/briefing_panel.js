@@ -27,8 +27,9 @@ async function readApiJson(resp) {
 
 /** @param {string[]} dates @param {string | null} activeDate */
 function archiveBlockHtml(dates, activeDate) {
-  const buttons = dates.length
-    ? dates.slice(0, 30).map(d => `<button type="button" class="chip${d === activeDate ? ' active' : ''}" onclick="briefingSelectArchive('${escapeHtml(d)}')">${escapeHtml(d)}</button>`).join('')
+  const safeDates = dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)));
+  const buttons = safeDates.length
+    ? safeDates.slice(0, 30).map(d => `<button type="button" class="chip${d === activeDate ? ' active' : ''}" onclick="briefingSelectArchive('${d}')">${d}</button>`).join('')
     : '<span style="font-size:12px;color:var(--text-dim);">暂无历史存档</span>';
   return `<div class="briefing-panel-block">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">

@@ -151,6 +151,8 @@ def _send_deepseek_request(req: urllib.request.Request, timeout: float) -> Dict[
     """Execute HTTPS request with connection pooling when urlopen is unpatched."""
     if urllib.request.urlopen is _ORIG_URLOPEN:
         try:
+            import httpx
+
             client = _get_httpx_client()
             resp = client.post(
                 req.full_url,

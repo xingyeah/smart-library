@@ -125,21 +125,30 @@ def _find_existing_wishlist_row(conn: Any, title_en: str, title_zh: str) -> Opti
     return None
 
 
-def _add_wishlist_locked(db_path: Path, body: Dict[str, Any], title_en: str, title_zh: str) -> Dict[str, Any]:
+def _lookup_existing_wishlist(db_path: Path, title_en: str, title_zh: str) -> Optional[Dict[str, Any]]:
     conn = get_conn(db_path)
     try:
-        existing = _find_existing_wishlist_row(conn, title_en, title_zh)
+        return _find_existing_wishlist_row(conn, title_en, title_zh)
     finally:
         conn.close()
+
+
+def _existing_reply(existing: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "already_exists": True,
+        "zlib_status": existing["zlib_status"],
+        "exported_to_md": bool(existing["exported_to_md"]),
+        "warning": "",
+    }
+
+
+def _persist_wishlist_locked(db_path: Path, body: Dict[str, Any], status: str) -> Dict[str, Any]:
+    title_en = str(body.get("title_en") or "").strip()[:200]
+    title_zh = str(body.get("title_zh") or "").strip()[:200]
+    existing = _lookup_existing_wishlist(db_path, title_en, title_zh)
     if existing:
-        return {
-            "ok": True,
-            "already_exists": True,
-            "zlib_status": existing["zlib_status"],
-            "exported_to_md": bool(existing["exported_to_md"]),
-            "warning": "",
-        }
-    status = _probe_zlib_status(title_en)
+        return _existing_reply(existing)
     warning = ""
     if title_en and len(_ASCII_LETTERS_RE.findall(title_en)) < 3:
         warning = "title_en contains fewer than 3 ASCII letters; zlibfetch booklist parser will skip it"
@@ -170,8 +179,12 @@ def add_to_briefing_wishlist(db_path: Path, body: Dict[str, Any]) -> Dict[str, A
     title_zh = str(body.get("title_zh") or "").strip()[:200]
     if not title_en and not title_zh:
         raise ValueError("Either title_en or title_zh must be non-empty")
+    existing = _lookup_existing_wishlist(db_path, title_en, title_zh)
+    if existing:
+        return _existing_reply(existing)
+    status = _probe_zlib_status(title_en)
     with _add_lock:
-        return _add_wishlist_locked(db_path, body, title_en, title_zh)
+        return _persist_wishlist_locked(db_path, body, status)
 
 
 def _item_fragments(item: Dict[str, Any]) -> List[str]:
@@ -323,14 +336,22 @@ def _run_sync_worker(db_path: Path, wl_path: Path) -> None:
             _sync_state["running"] = False
 
 
+def _read_wishlist_ok(wl_path: Path) -> bool:
+    with _file_lock:
+        if not wl_path.is_file():
+            return False
+        try:
+            return UNRECOGNISED_SECTION_HEADING in wl_path.read_text(encoding="utf-8")
+        except OSError:
+            return False
+
+
 def start_wishlist_sync(db_path: Path = DB_PATH) -> Dict[str, Any]:
     """Validate preflight configuration and launch isolated background zlibfetch+ingest sync."""
     runtime_cfg = config.load_runtime_config(config.CONFIG_PATH)
     configured_path(runtime_cfg, DOWNLOAD_DIR_KEY)
     wl_path = config.get_briefing_wishlist_path()
-    with _file_lock:
-        wl_ok = wl_path.is_file() and UNRECOGNISED_SECTION_HEADING in wl_path.read_text(encoding="utf-8")
-    if not wl_ok:
+    if not _read_wishlist_ok(wl_path):
         raise ValueError(f"briefing_wishlist_malformed: missing file or {UNRECOGNISED_SECTION_HEADING} anchor in {wl_path}")
     with _sync_lock:
         if _sync_state["running"]:

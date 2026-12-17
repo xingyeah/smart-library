@@ -45,6 +45,19 @@ class SpendReservationTest(unittest.TestCase):
              mock.patch.object(ds, "_send_deepseek_request", return_value=reply):
             self.assertEqual(ds.chat([{"role": "user", "content": "x"}])[0], "ok")
 
+    def test_send_deepseek_request_uses_imported_httpx_timeout(self):
+        import urllib.request
+
+        fake_resp = mock.MagicMock()
+        fake_resp.json.return_value = {"choices": [{"message": {"content": "ok"}}], "usage": {}}
+        fake_client = mock.MagicMock()
+        fake_client.post.return_value = fake_resp
+        req = urllib.request.Request("https://api.deepseek.com/chat/completions", data=b"{}", headers={"Content-Type": "application/json"})
+        with mock.patch.object(ds, "_get_httpx_client", return_value=fake_client):
+            out = ds._send_deepseek_request(req, 42.0)
+        self.assertEqual(out["choices"][0]["message"]["content"], "ok")
+        self.assertIn("timeout", fake_client.post.call_args.kwargs)
+
 
 if __name__ == "__main__":
     unittest.main()

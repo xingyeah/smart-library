@@ -192,10 +192,12 @@ class BriefingApiTests(_BriefingApiCase):
         with write_tx(self.db_path) as conn:
             conn.execute("INSERT INTO briefing_runs (brief_date, trigger_source, status, lease_expires_at, started_at) VALUES (?, 'cli', 'running', ?, ?)", (today, future_iso, future_iso))
         with mock.patch("http_api.handlers.briefing.deepseek_client.api_key", return_value="k"), \
-             mock.patch("http_api.handlers.briefing.deepseek_client.today_cost", return_value=0.0):
+             mock.patch("http_api.handlers.briefing.deepseek_client.today_cost", return_value=0.0), \
+             mock.patch("http_api.handlers.briefing.threading.Thread") as th_409:
             r409 = self._call("POST", "/api/briefing/refresh", body={"force": True})
             self.assertEqual(r409.status, 409)
             self.assertEqual(r409.json_body()["code"], "briefing_lease_conflict")
+            th_409.return_value.start.assert_not_called()
 
         with write_tx(self.db_path) as conn:
             conn.execute("UPDATE briefing_runs SET status = 'failed' WHERE status = 'running'")
@@ -445,6 +447,7 @@ class BriefingSecurityRegressionTests(_BriefingApiCase):
                 wishlist.start_wishlist_sync(self.db_path)
         self.assertFalse(wishlist.get_sync_status()["running"])
 
+    @unittest.skipUnless(sys.platform == "darwin", "launchd plist validation requires macOS")
     def test_18_install_briefing_schedule_script_quotes_paths_and_uninstalls(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         script = repo_root / "scripts" / "install_briefing_schedule.sh"

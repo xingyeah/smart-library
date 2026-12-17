@@ -381,6 +381,8 @@ def _hydrate_llm_slots(
         pool_map = public_by_id if stype == "public" else interest_by_id
         built = _hydrate_single_slot(raw, pool_map, used_feeds, stype)
         if built is None:
+            if stype == "public":
+                logger.warning("Dropping public slot from LLM reply: source_ids missing from public pool")
             continue
         if stype == "public":
             public_slot = built

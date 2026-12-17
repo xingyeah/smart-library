@@ -83,7 +83,7 @@
 }
 .bf-lead p {
   font-family: var(--bf-longform, Georgia, serif); font-size: 16px; line-height: 1.7;
-  color: var(--text-muted); max-width: 62ch; margin: 0;
+  color: var(--text-muted); max-width: 62ch; margin: 0; overflow-wrap: anywhere;
 }
 .bf-lead-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
