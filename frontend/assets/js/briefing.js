@@ -337,3 +337,12 @@ export function renderBriefingView(isPoll = false) {
 
 /** @param {number} bookId */
 export function openBriefingBook(bookId) { /** @type {any} */ (window).openBookModal(bookId); }
+
+/** @param {number} slotIdx */
+export function openBriefingDossier(slotIdx) {
+  state.activeSlotIdx = slotIdx;
+  state.railTab = 'dossier';
+  state.drawerOpen = true;
+  renderBriefingView(false);
+  animateOrient(document.getElementById('bf-dossier-body'));
+}

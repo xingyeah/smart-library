@@ -59,10 +59,10 @@ import {
   setReaderLineHeight, setReaderTheme, toggleReaderSidebar, toggleReaderWidth,
 } from './reader_prefs.js';
 import {
-  addBriefingWishlist, copyBriefingMarkdown, loadBriefingView, openBriefingBook, refreshBriefing,
-  selectBriefingSlot, stopBriefingPolling, submitBriefingFeedback, switchBriefingRailTab,
-  syncBriefingWishlist, toggleBriefingAnchor, toggleBriefingBookWant, toggleBriefingDrawer,
-  toggleBriefingRead,
+  addBriefingWishlist, copyBriefingMarkdown, loadBriefingView, openBriefingBook, openBriefingDossier,
+  refreshBriefing, selectBriefingSlot, stopBriefingPolling, submitBriefingFeedback,
+  switchBriefingRailTab, syncBriefingWishlist, toggleBriefingAnchor, toggleBriefingBookWant,
+  toggleBriefingDrawer, toggleBriefingRead,
 } from './briefing.js';
 import {
   briefingAddFeed, briefingBackToday, briefingDeleteFeed, briefingResetMemory, briefingSaveMemory,
@@ -135,7 +135,7 @@ Object.assign(window, {
   toggleReaderSidebar, closeOnlineReader, filterReaderToc,
   onReaderTocClick, stepReaderChapter, navigateReaderChapter, openOnlineReader, scrollToReaderAnchor,
   toggleAppOfflineCopy, libraryAppSetOffline, showAuthorBooks, exitAuthorFilter,
-  loadBriefingView, refreshBriefing, toggleBriefingDrawer, copyBriefingMarkdown, openBriefingBook,
+  loadBriefingView, refreshBriefing, toggleBriefingDrawer, copyBriefingMarkdown, openBriefingBook, openBriefingDossier,
   selectBriefingSlot, toggleBriefingRead, switchBriefingRailTab,
   toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist, syncBriefingWishlist,
   toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,

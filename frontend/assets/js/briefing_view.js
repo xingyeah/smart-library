@@ -101,25 +101,32 @@ export function buildBannersHtml(issue, archiveDate) {
 
 /** @param {any} slot @param {boolean} syncRunning @param {Set<string>} busyWish */
 export function buildResonanceColHtml(slot, syncRunning, busyWish) {
-  const p = slot.payload || {};
-  const books = p.books || [];
-  const primary = books[0];
+  const slotIdx = Number(slot.slot_index), p = slot.payload || {};
+  const books = p.books || [], missing = p.missing_books || [], primary = books[0];
   if (primary) {
+    const others = books.slice(1).filter((/** @type {any} */ b) => Number(b.is_deleted) !== 1);
+    const moreLinks = others.map((/** @type {any} */ b) =>
+      `<button type="button" class="res-book-alt" onclick="event.stopPropagation(); selectBriefingSlot(${slotIdx}); openBriefingBook(${Number(b.book_id)})">↳ 《${escapeHtml(b.title || '')}》 ›</button>`
+    ).join('');
+    const totalRelated = books.length + missing.length;
+    const dossierBtn = totalRelated > 1
+      ? `<button type="button" class="btn bf-dossier-btn" onclick="event.stopPropagation(); openBriefingDossier(${slotIdx})">卷宗全部 (${books.length}本${missing.length ? `·${missing.length}缺` : ''}) ›</button>`
+      : '';
     if (Number(primary.is_deleted) === 1) {
-      return `<div class="resonance-col"><span class="res-label">↳ 馆藏引用失效</span><span class="res-book" style="color:var(--text-dim);">${escapeHtml(primary.title || '已移除书籍')}</span><span class="res-why">该书已从书库移除</span></div>`;
+      return `<div class="resonance-col"><span class="res-label">↳ 馆藏引用失效</span><span class="res-book" style="color:var(--text-dim);">${escapeHtml(primary.title || '已移除书籍')}</span><span class="res-why">该书已从书库移除</span>${moreLinks ? `<div class="res-more-books">${moreLinks}</div>` : ''}${dossierBtn ? `<div class="res-actions">${dossierBtn}</div>` : ''}</div>`;
     }
     const isWant = Boolean(primary.is_want) || primary.reading_status === 'want';
     return `<div class="resonance-col">
       <span class="res-label">↳ 馆藏共鸣${primary.chapter_hint ? ` · ${escapeHtml(primary.chapter_hint.slice(0, 26))}` : (primary.role ? ` · ${escapeHtml(primary.role)}` : '')}</span>
-      <button type="button" class="res-book" onclick="event.stopPropagation(); selectBriefingSlot(${Number(slot.slot_index)}); openBriefingBook(${Number(primary.book_id)})">《${escapeHtml(primary.title || '')}》</button>
+      <button type="button" class="res-book" onclick="event.stopPropagation(); selectBriefingSlot(${slotIdx}); openBriefingBook(${Number(primary.book_id)})">《${escapeHtml(primary.title || '')}》</button>
       <span class="res-why">${escapeHtml((primary.why || '').slice(0, 76))}</span>
       <div class="res-actions">
         <button type="button" class="tag-want${isWant ? ' is-set' : ''}" onclick="event.stopPropagation(); toggleBriefingBookWant(${Number(primary.book_id)})">${isWant ? '✓ 已在想读' : '+ 想读'}</button>
-        ${books.length > 1 ? `<span class="res-why">另有 ${books.length - 1} 本</span>` : ''}
-      </div></div>`;
+        ${dossierBtn}
+      </div>${moreLinks ? `<div class="res-more-books">${moreLinks}</div>` : ''}</div>`;
   }
-  const miss = (p.missing_books || [])[0];
-  if (miss) return `<div class="resonance-col"><span class="res-label">↳ 馆藏暂缺 · 心愿单</span>${buildMissingControlHtml(miss, Number(slot.slot_index), 0, syncRunning, busyWish)}</div>`;
+  const miss = missing[0];
+  if (miss) return `<div class="resonance-col"><span class="res-label">↳ 馆藏暂缺 · 心愿单</span>${buildMissingControlHtml(miss, slotIdx, 0, syncRunning, busyWish)}</div>`;
   return '<div class="resonance-col"><span class="res-label">↳ 馆藏匹配</span><span class="res-why">当前馆藏暂无高置信度直连书目</span></div>';
 }
 
@@ -130,7 +137,7 @@ export function buildLedgerRowHtml(slot, feedback, syncRunning, st) {
   const srcHtml = (p.sources || []).map((/** @type {any} */ s) => {
     const safe = safeHref(s.url), lbl = safe ? `${safe.host} · ${s.feed_name || ''}` : (s.feed_name || '来源');
     return safe ? `<a href="${escapeHtml(safe.href)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(lbl)} ↗</a>` : `<span>${escapeHtml(lbl)}</span>`;
-  }).join('<span>·</span>');
+  }).join('');
   if (p.slot_status === 'empty_pool') {
     return `<article class="ledger-row${isActive ? ' active' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div><div class="ledger-meta"><span>§0${idx + 1}</span>${poolBadge}</div><h3 class="ledger-title">${escapeHtml(slot.topic || '暂缺新篇')}</h3><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p><button type="button" class="btn" onclick="event.stopPropagation(); toggleBriefingDrawer(true)">检查源设置</button></div><div class="resonance-col"><span class="res-label">↳ 空窗保留</span><span class="res-why">${escapeHtml(p.mechanism || '')}</span></div></article>`;
   }
@@ -138,7 +145,7 @@ export function buildLedgerRowHtml(slot, feedback, syncRunning, st) {
   const showNote = st.noteDraftOpen === idx || ((fb?.signal === 'shallow' || fb?.signal === 'off_topic') && Boolean(fb?.note));
   const draftVal = st.noteDrafts?.has?.(idx) ? st.noteDrafts.get(idx) : (fb?.note || '');
   return `<article class="ledger-row${isActive ? ' active' : ''}${isRead ? ' is-read' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div>
-      <div class="ledger-meta"><span>§0${idx + 1}</span><span>·</span>${srcHtml}${srcHtml ? '<span>·</span>' : ''}${poolBadge}</div>
+      <div class="ledger-meta"><span>§0${idx + 1}</span>${srcHtml}${poolBadge}</div>
       <h3 class="ledger-title">${escapeHtml(slot.topic || '')}</h3><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p>
       <details class="bf-fold-details" ${isActive ? 'open' : ''}><summary onclick="event.stopPropagation()">机制拆解 · ${(p.perspectives || []).length} 条视角 · 开放问题</summary><div class="bf-fold-body">
         ${p.mechanism ? `<p style="margin-bottom:6px;">${escapeHtml(p.mechanism)}</p>` : ''}${(p.perspectives || []).length ? `<ul>${p.perspectives.map((/** @type {any} */ v) => `<li>${escapeHtml(v)}</li>`).join('')}</ul>` : ''}${p.open_question ? `<blockquote class="bf-question">${escapeHtml(p.open_question)}</blockquote>` : ''}
