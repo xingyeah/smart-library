@@ -7,14 +7,14 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import config
 from database import DB_PATH, get_conn, write_tx
 import deepseek_client
 from briefing import BriefingLeaseConflict
 from briefing import feeds as feed_mod
-from briefing import fetch, run_daily, select, store, wishlist
+from briefing import fetch, ground, run_daily, select, store, wishlist
 from briefing.fetch import _utc_iso
 from http_api.responses import ProblemSpec, send_json, send_problem
 from zlibfetch.settings import SettingsError
@@ -39,24 +39,30 @@ def _valid_iso_date(raw: str) -> bool:
         return False
 
 
+def _norm_utc_ts(raw: Any) -> str:
+    return str(raw or "").strip().replace("T", " ")[:19]
+
+
 def _load_books_map(conn: Any, bids: List[int]) -> Dict[int, Dict[str, Any]]:
     if not bids:
         return {}
     marks = ",".join("?" for _ in sorted(set(bids)))
     rows = conn.execute(
-        f"SELECT id, title, author, category, cover_path, reading_status, is_deleted FROM books WHERE id IN ({marks})",
+        f"SELECT id, title, author, category, cover_path, summary, reading_status, updated_at, is_deleted FROM books WHERE id IN ({marks})",
         sorted(set(bids)),
     ).fetchall()
     return {int(r["id"]): dict(r) for r in rows}
 
 
-def _apply_book_map(books_raw: List[Dict[str, Any]], by_id: Dict[int, Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _apply_book_map(books_raw: List[Dict[str, Any]], by_id: Dict[int, Dict[str, Any]], slot_created_at: str = "") -> List[Dict[str, Any]]:
     hydrated: List[Dict[str, Any]] = []
+    slot_ts = _norm_utc_ts(slot_created_at)
     for entry in books_raw:
         bid = int(entry["book_id"]) if str(entry.get("book_id") or "").isdigit() else 0
         book = by_id.get(bid)
         copy_e = dict(entry)
         if book:
+            book_ts = _norm_utc_ts(book.get("updated_at"))
             copy_e.update(
                 {
                     "title": book["title"],
@@ -66,6 +72,9 @@ def _apply_book_map(books_raw: List[Dict[str, Any]], by_id: Dict[int, Dict[str, 
                     "reading_status": book["reading_status"],
                     "is_deleted": int(book["is_deleted"] or 0),
                     "is_want": str(book["reading_status"] or "") == "want",
+                    "live_summary": str(book.get("summary") or ""),
+                    "book_updated_at": str(book.get("updated_at") or ""),
+                    "summary_updated": bool(book_ts and slot_ts and book_ts > slot_ts),
                 }
             )
         else:
@@ -106,7 +115,7 @@ def _hydrate_issue_slots(conn: Any, run_id: int, db_path: Path = DB_PATH) -> Lis
     slots: List[Dict[str, Any]] = []
     for row, payload in parsed_rows:
         m_len = len(payload.get("missing_books") or [])
-        payload["books"] = _apply_book_map(payload.get("books") or [], by_id)
+        payload["books"] = _apply_book_map(payload.get("books") or [], by_id, str(row["created_at"] or ""))
         payload["missing_books"] = hydrated_missing[offset : offset + m_len]
         offset += m_len
         slots.append(
@@ -584,3 +593,141 @@ def handle_post_briefing_wishlist(handler: Any, qs: Dict[str, List[str]], body: 
         send_json(handler, res, 202)
         return
     send_problem(handler, _problem(400, "briefing_invalid_wishlist_action", "Unknown wishlist action", f"Unsupported action={action!r}."))
+
+
+def _parse_slot_target(body: Dict[str, Any]) -> Tuple[Optional[int], Optional[int], str, Optional[ProblemSpec]]:
+    raw_idx = body.get("slot_index")
+    if raw_idx is None or isinstance(raw_idx, bool):
+        return None, None, "", _problem(400, "briefing_invalid_slot", "Invalid slot_index", "slot_index must be a non-negative integer.")
+    try:
+        slot_index = int(raw_idx)
+    except (TypeError, ValueError):
+        return None, None, "", _problem(400, "briefing_invalid_slot", "Invalid slot_index", "slot_index must be an integer.")
+    if slot_index < 0:
+        return None, None, "", _problem(400, "briefing_invalid_slot", "Invalid slot_index", "slot_index must be >= 0.")
+    raw_run = body.get("run_id")
+    run_id: Optional[int] = None
+    if raw_run is not None and raw_run != "":
+        if isinstance(raw_run, bool):
+            return None, None, "", _problem(400, "briefing_invalid_run_id", "Invalid run_id", "run_id must be a positive integer.")
+        try:
+            run_id = int(raw_run)
+        except (TypeError, ValueError):
+            return None, None, "", _problem(400, "briefing_invalid_run_id", "Invalid run_id", "run_id must be a positive integer.")
+        if run_id <= 0:
+            return None, None, "", _problem(400, "briefing_invalid_run_id", "Invalid run_id", "run_id must be > 0.")
+    brief_date = str(body.get("brief_date") or "").strip()
+    if brief_date and not _valid_iso_date(brief_date):
+        return None, None, "", _problem(400, "briefing_invalid_date", "Invalid brief_date", f"Expected YYYY-MM-DD, got {brief_date!r}.")
+    return slot_index, run_id, brief_date, None
+
+
+def _load_target_slot_row(conn: Any, slot_index: int, run_id: Optional[int], brief_date: str) -> Optional[Any]:
+    if run_id is not None:
+        return conn.execute(
+            "SELECT * FROM daily_briefings WHERE run_id = ? AND slot_index = ?",
+            (run_id, slot_index),
+        ).fetchone()
+    if brief_date:
+        run_row = conn.execute(
+            "SELECT id FROM briefing_runs WHERE brief_date = ? AND status = 'ready' ORDER BY id DESC LIMIT 1",
+            (brief_date,),
+        ).fetchone()
+    else:
+        run_row = conn.execute(
+            "SELECT id FROM briefing_runs WHERE status = 'ready' ORDER BY brief_date DESC, id DESC LIMIT 1"
+        ).fetchone()
+    if not run_row:
+        return None
+    return conn.execute(
+        "SELECT * FROM daily_briefings WHERE run_id = ? AND slot_index = ?",
+        (int(run_row["id"]), slot_index),
+    ).fetchone()
+
+
+def handle_post_briefing_reground(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """POST /api/briefing/reground: Re-run book grounding for one slot in place using latest book summaries."""
+    slot_index, run_id, brief_date, err = _parse_slot_target(body)
+    if err or slot_index is None:
+        send_problem(handler, err or _problem(400, "briefing_invalid_slot", "Invalid slot_index", "Missing slot_index."))
+        return
+    no_llm = bool(body.get("no_llm"))
+    try:
+        model = config.get_briefing_model()
+        cap_cny = config.get_briefing_cap_cny()
+    except ValueError as exc:
+        send_problem(handler, _problem(400, "briefing_invalid_config", "Invalid briefing configuration", str(exc)))
+        return
+    if not no_llm and not deepseek_client.api_key():
+        send_problem(handler, _problem(400, "briefing_api_key_missing", "DeepSeek API key missing", "Configure DEEPSEEK_API_KEY or pass no_llm=true."))
+        return
+    if not no_llm and deepseek_client.today_cost(("briefing",)) >= cap_cny:
+        send_problem(handler, _problem(429, "briefing_cap_reached", "Daily briefing spend cap reached", f"Spent >= CNY {cap_cny:.2f} today."))
+        return
+    conn = get_conn()
+    try:
+        row = _load_target_slot_row(conn, slot_index, run_id, brief_date)
+    finally:
+        conn.close()
+    if not row:
+        send_problem(handler, _problem(404, "briefing_slot_not_found", "Briefing slot not found", "No matching briefing slot exists for re-grounding."))
+        return
+    payload = json.loads(row["payload_json"] or "{}")
+    if payload.get("slot_status") == "empty_pool":
+        send_problem(handler, _problem(409, "briefing_empty_slot", "Empty slot cannot re-ground", "No RSS sources exist on this slot."))
+        return
+    search_lines = list(payload.get("search_lines") or []) or select._normalize_search_lines(
+        [str(row["topic"] or ""), str(payload.get("phenomenon") or "")[:60]],
+        str(row["topic"] or ""),
+    )
+    exempt_ids = tuple(int(b["book_id"]) for b in (payload.get("books") or []) if str(b.get("book_id") or "").isdigit())
+    profile = select.build_user_profile_context(DB_PATH, persist_memory=False)
+    slot_in = {"slot_type": row["slot_type"], "topic": row["topic"], "search_lines": search_lines, "payload": payload}
+    gctx = ground.GroundContext(
+        db_path=DB_PATH,
+        no_llm=no_llm,
+        model=model,
+        memory_overlay=profile["memory_overlay"],
+        exempt_book_ids=exempt_ids,
+    )
+    try:
+        grounded, slot_cost = ground.ground_slot(slot_in, gctx, profile["excluded_categories"])
+    except deepseek_client.DailyCapReached as exc:
+        send_problem(handler, _problem(429, "briefing_cap_reached", "Daily briefing spend cap reached", str(exc)))
+        return
+    except Exception as exc:
+        logger.exception("Single-slot briefing reground failed row_id=%s", row["id"])
+        send_problem(handler, _problem(502, "briefing_reground_failed", "Single-slot re-ground failed", str(exc)))
+        return
+    now_iso = _utc_iso()
+    with write_tx(DB_PATH) as wconn:
+        wconn.execute(
+            "UPDATE daily_briefings SET payload_json = ?, created_at = ? WHERE id = ?",
+            (json.dumps(grounded["payload"], ensure_ascii=False), now_iso, int(row["id"])),
+        )
+        wconn.execute(
+            "UPDATE briefing_runs SET cost_cny = ROUND(COALESCE(cost_cny, 0) + ?, 6) WHERE id = ?",
+            (float(slot_cost), int(row["run_id"])),
+        )
+    try:
+        wishlist.auto_export_missing_books(DB_PATH, str(row["brief_date"]), [grounded])
+    except Exception as exc:
+        logger.warning("Auto-export after reground failed: %s", exc)
+    hconn = get_conn()
+    try:
+        hydrated_slots = _hydrate_issue_slots(hconn, int(row["run_id"]), DB_PATH)
+    finally:
+        hconn.close()
+    target_slot = next((s for s in hydrated_slots if int(s["slot_index"]) == slot_index), None)
+    send_json(
+        handler,
+        {
+            "ok": True,
+            "run_id": int(row["run_id"]),
+            "brief_date": str(row["brief_date"]),
+            "slot": target_slot,
+            "slot_cost_cny": round(float(slot_cost), 6),
+            "spent_cny": round(deepseek_client.today_cost(("briefing",)), 4),
+            "cap_cny": cap_cny,
+        },
+    )

@@ -6,7 +6,7 @@ import json
 import logging
 from pathlib import Path
 import re
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, Iterable, List, Set, Tuple
 
 import config
 from database import DB_PATH, get_conn
@@ -38,6 +38,7 @@ class GroundContext:
     no_llm: bool = False
     model: str = ""
     memory_overlay: str = ""
+    exempt_book_ids: Tuple[int, ...] = ()
 
 
 def _extract_recent_book_ids(conn: Any, cutoff_date: str) -> Set[int]:
@@ -56,8 +57,13 @@ def _extract_recent_book_ids(conn: Any, cutoff_date: str) -> Set[int]:
     return raw_ids
 
 
-def collect_cooldown_book_ids(conn: Any, cooldown_days: int = 14) -> Set[int]:
+def collect_cooldown_book_ids(
+    conn: Any,
+    cooldown_days: int = 14,
+    exempt_book_ids: Iterable[int] = (),
+) -> Set[int]:
     """Parse recent briefing payloads row-by-row and expand excluded IDs across same editions."""
+    exempt_set = {int(b) for b in (exempt_book_ids or ()) if int(b) > 0}
     cutoff_date = (datetime.date.today() - datetime.timedelta(days=max(1, int(cooldown_days)))).isoformat()
     raw_ids = _extract_recent_book_ids(conn, cutoff_date)
     if not raw_ids:
@@ -77,7 +83,7 @@ def collect_cooldown_book_ids(conn: Any, cooldown_days: int = 14) -> Set[int]:
         if info.get("norm_author"):
             authors.add(str(info["norm_author"]))
     if not authors or not seen_keys:
-        return raw_ids
+        return raw_ids - exempt_set
     a_marks = ",".join("?" for _ in authors)
     cand_rows = conn.execute(
         f"SELECT id, title, norm_author FROM books WHERE is_deleted = 0 AND norm_author IN ({a_marks})",
@@ -90,7 +96,7 @@ def collect_cooldown_book_ids(conn: Any, cooldown_days: int = 14) -> Set[int]:
         info["clean_title"] = (cand_meta.get(int(r["id"])) or {}).get("clean_title", "")
         if tonight_search.edition_keys(info) & seen_keys:
             expanded.add(int(r["id"]))
-    return expanded
+    return expanded - exempt_set
 
 
 def extract_toc_excerpts(toc_text: str, search_lines: List[str]) -> List[str]:
@@ -280,7 +286,7 @@ def ground_slot(slot: Dict[str, Any], ctx: GroundContext, excluded_categories: L
         return out, 0.0
     conn = get_conn(ctx.db_path)
     try:
-        cooldown_ids = collect_cooldown_book_ids(conn, ctx.cooldown_days)
+        cooldown_ids = collect_cooldown_book_ids(conn, ctx.cooldown_days, ctx.exempt_book_ids)
         source_text, source_map = _build_source_sentences(slot, conn)
     finally:
         conn.close()
@@ -290,10 +296,12 @@ def ground_slot(slot: Dict[str, Any], ctx: GroundContext, excluded_categories: L
         excluded_categories=tuple(excluded_categories),
         exclude_book_ids=tuple(sorted(cooldown_ids)),
     )
-    candidates = _retrieve_candidates(slot.get("search_lines") or [], filters, ctx.db_path)
-    books_text, cand_map = _build_book_blocks(candidates, slot.get("search_lines") or [])
+    search_lines = list(slot.get("search_lines") or [])
+    candidates = _retrieve_candidates(search_lines, filters, ctx.db_path)
+    books_text, cand_map = _build_book_blocks(candidates, search_lines)
     if ctx.no_llm:
         payload["books"] = _ground_no_llm(slot, cand_map, source_map)
+        payload["search_lines"] = search_lines
         out["payload"] = payload
         return out, 0.0
     model = ctx.model or config.get_briefing_model()
@@ -320,5 +328,6 @@ def ground_slot(slot: Dict[str, Any], ctx: GroundContext, excluded_categories: L
     books, missing = _verify_llm_grounding(parsed, cand_map, source_map)
     payload["books"] = books
     payload["missing_books"] = missing
+    payload["search_lines"] = search_lines
     out["payload"] = payload
     return out, cost

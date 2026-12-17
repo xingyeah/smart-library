@@ -71,3 +71,4 @@ def _add_post_routes(router: Router) -> None:
     router.add("POST", r"/api/briefing/feeds", briefing.handle_post_briefing_feeds)
     router.add("POST", r"/api/briefing/memory", briefing.handle_post_briefing_memory)
     router.add("POST", r"/api/briefing/wishlist", briefing.handle_post_briefing_wishlist)
+    router.add("POST", r"/api/briefing/reground", briefing.handle_post_briefing_reground)

@@ -198,6 +198,25 @@ if (staleHtml.includes('stale note from old topic') || staleHtml.includes('bf-fb
 
 const dosHtml = m.buildDossierBodyHtml(issue, 1, false, { expandedAnchors: new Set(), busyWish: new Set() });
 if (!dosHtml.includes('当前联动 · §02 · Digest Topic')) { console.error('missing dossier slot badge:', dosHtml); process.exit(10); }
+if (!dosHtml.includes('regroundBriefingSlot(1)') || !html.includes('regroundBriefingSlot(0)')) { console.error('missing dual reground triggers'); process.exit(12); }
+
+const updatedIssue = {
+  ...issue,
+  slots: [
+    {
+      slot_index: 0, slot_type: 'public', topic: 'Updated Book Topic',
+      payload: {
+        phenomenon: 'P',
+        books: [{ book_id: 42, title: 'Book Forty Two', author: 'Author', why: 'Old why', summary_updated: true, live_summary: 'Fresh summary from modal' }],
+      },
+    },
+  ],
+};
+const updDos = m.buildDossierBodyHtml(updatedIssue, 0, false, { expandedAnchors: new Set(), busyWish: new Set(), busyReground: new Set([0]) });
+if (!updDos.includes('馆藏简介已更新') || !updDos.includes('Fresh summary from modal') || !updDos.includes('配书中…')) {
+  console.error('missing summary_updated or busy reground badge:', updDos);
+  process.exit(13);
+}
 const fakeCenter = {
   scrollTop: 320, clientHeight: 600, scrollHeight: 1200,
   getBoundingClientRect: () => ({ top: 64, height: 600 }),

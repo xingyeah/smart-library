@@ -7,6 +7,7 @@ import { loadShelfBooks } from './shelf.js';
 import { loadMismergedBooks } from './organize.js';
 import { homeDetailHtml, homeSimilarHtml } from './home_detail.js';
 import { dropTonightBook } from './tonight.js';
+import { loadBriefingView } from './briefing.js';
 
 // The phone shows the modal full screen, so the loading and error states need their own way back
 function bookModalStatusHtml(message) {
@@ -355,7 +356,12 @@ export async function setModalUserRating(bookId, star) {
     if (label) label.textContent = saved > 0 ? `${saved} 星` : '未评分';
   });
   loadStats();
+  syncTabAfterBookEdit();
+}
+
+function syncTabAfterBookEdit() {
   if (appState.currentTab === 'shelf') loadShelfBooks(shelfFilters.page);
+  else if (appState.currentTab === 'briefing') loadBriefingView();
 }
 
 export async function saveBookMeta(bookId) {
@@ -371,7 +377,7 @@ export async function saveBookMeta(bookId) {
     body: JSON.stringify({ title, author, category, pub_year, publisher, summary }),
   });
   openBookModal(bookId);
-  if (appState.currentTab === 'shelf') loadShelfBooks(shelfFilters.page);
+  syncTabAfterBookEdit();
 }
 
 // AI never renames a book on its own: the user edits or rejects its suggestion here
@@ -401,7 +407,7 @@ export async function acceptProposedTitle(bookId) {
   });
   if (!resp.ok) { alert('书名保存失败'); return; }
   openBookModal(bookId);
-  if (appState.currentTab === 'shelf') loadShelfBooks(shelfFilters.page);
+  syncTabAfterBookEdit();
 }
 
 export async function triggerAiRefresh(bookId) {
@@ -423,9 +429,7 @@ export async function triggerAiRefresh(bookId) {
     }
     await openBookModal(bookId);
     if (data.enriched && data.enriched.proposed_title) showTitleProposal(bookId, data.book.title, data.enriched.proposed_title);
-    if (typeof appState.currentTab !== 'undefined' && appState.currentTab === 'shelf') {
-      loadShelfBooks(shelfFilters.page);
-    }
+    syncTabAfterBookEdit();
   } catch (err) {
     alert('AI 纠错优化失败：' + (err.message || '请检查网络或 API Key'));
     btn.disabled = false;

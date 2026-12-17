@@ -610,6 +610,36 @@ class BriefingRegressionTests(_BriefingDBCase):
         self.assertIn("来源：每日早报自动推荐；日期：2026-12-17；已入库", text)
         self.assertIn("| 手工备注 |", text)  # non-briefing row untouched
 
+    def test_27_ground_slot_cooldown_exemption_and_persisted_search_lines(self) -> None:
+        self._insert_feed_item(1, "pub-reground", "Public Governance", hours_ago=1)
+        self._insert_book(10, "Book A", summary="Initial summary.")
+        self._insert_book(11, "Book B", summary="Other summary.")
+        with write_tx(self.db_path) as conn:
+            conn.execute(
+                "INSERT INTO briefing_runs (id, brief_date, trigger_source, status, lease_expires_at, started_at) VALUES (50, ?, 'manual', 'ready', '2099-01-01T00:00:00Z', '2026-12-17T00:00:00Z')",
+                (datetime.date.today().isoformat(),),
+            )
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, thread_key, payload_json, created_at) "
+                "VALUES (50, ?, 0, 'public', 'Governance', 'governance', ?, '2026-12-17T01:00:00Z')",
+                (datetime.date.today().isoformat(), json.dumps({"books": [{"book_id": 10}, {"book_id": 11}]})),
+            )
+            self.assertEqual(ground.collect_cooldown_book_ids(conn, 14), {10, 11})
+            self.assertEqual(ground.collect_cooldown_book_ids(conn, 14, exempt_book_ids=(10,)), {11})
+
+        slot = {
+            "slot_type": "public",
+            "topic": "Governance",
+            "search_lines": ["governance feedback systems"],
+            "payload": {"mechanism": "feedback", "sources": [], "books": [{"book_id": 10}]},
+        }
+        gctx = ground.GroundContext(db_path=self.db_path, no_llm=True, exempt_book_ids=(10,))
+        with mock.patch("briefing.ground._execute_unified_hybrid_retrieval", return_value={"items": [{"id": 10, "title": "Book A", "reading_status": "unread", "summary": "Initial summary.", "toc_text": "Ch1", "core_points": [], "raw_rank_score": 1.0}]}), \
+             mock.patch("briefing.ground.get_bge_engine", return_value=mock.MagicMock()):
+            grounded, _ = ground.ground_slot(slot, gctx, [])
+        self.assertEqual(grounded["payload"]["search_lines"], ["governance feedback systems"])
+        self.assertEqual(grounded["payload"]["books"][0]["book_id"], 10)
+
 
 if __name__ == "__main__":
     unittest.main()

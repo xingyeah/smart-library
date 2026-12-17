@@ -60,7 +60,7 @@ import {
 } from './reader_prefs.js';
 import {
   addBriefingWishlist, copyBriefingMarkdown, loadBriefingView, onBriefingCenterScroll, openBriefingBook, openBriefingDossier,
-  refreshBriefing, selectBriefingSlot, stopBriefingPolling, submitBriefingFeedback,
+  refreshBriefing, regroundBriefingSlot, selectBriefingSlot, stopBriefingPolling, submitBriefingFeedback,
   switchBriefingRailTab, toggleBriefingAnchor, toggleBriefingBookWant,
   toggleBriefingDrawer, toggleBriefingRead,
 } from './briefing.js';
@@ -138,7 +138,7 @@ Object.assign(window, {
   toggleReaderSidebar, closeOnlineReader, filterReaderToc,
   onReaderTocClick, stepReaderChapter, navigateReaderChapter, openOnlineReader, scrollToReaderAnchor,
   toggleAppOfflineCopy, libraryAppSetOffline, showAuthorBooks, exitAuthorFilter,
-  loadBriefingView, refreshBriefing, toggleBriefingDrawer, copyBriefingMarkdown, openBriefingBook, openBriefingDossier,
+  loadBriefingView, refreshBriefing, regroundBriefingSlot, toggleBriefingDrawer, copyBriefingMarkdown, openBriefingBook, openBriefingDossier,
   selectBriefingSlot, onBriefingCenterScroll, toggleBriefingRead, switchBriefingRailTab,
   toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist,
   toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,

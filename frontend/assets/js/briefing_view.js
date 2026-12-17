@@ -37,7 +37,7 @@ export function buildMissingControlHtml(item, slotIdx, mIdx, syncRunning, busyWi
   return `<div class="bf-wishlist-box" onclick="event.stopPropagation()"><div><strong>${escapeHtml(title)}</strong>${item.author ? ` · ${escapeHtml(item.author)}` : ''}</div>${item.why ? `<div class="res-why">${escapeHtml(item.why)}</div>` : ''}<div class="res-actions">${act}</div></div>`;
 }
 
-/** @param {any} issue @param {number} activeSlotIdx @param {boolean} syncRunning @param {{ expandedAnchors: Set<string>, busyWish: Set<string> }} ctx */
+/** @param {any} issue @param {number} activeSlotIdx @param {boolean} syncRunning @param {{ expandedAnchors: Set<string>, busyWish: Set<string>, busyReground?: Set<number> }} ctx */
 export function buildDossierBodyHtml(issue, activeSlotIdx, syncRunning, ctx) {
   const slots = issue?.slots || [];
   const slot = slots.find((/** @type {any} */ s) => Number(s.slot_index) === activeSlotIdx) || slots[0];
@@ -45,7 +45,10 @@ export function buildDossierBodyHtml(issue, activeSlotIdx, syncRunning, ctx) {
   const slotIdx = Number(slot.slot_index);
   const p = slot.payload || {};
   const books = p.books || [];
-  const slotTag = `<div class="bf-dossier-slot-tag">当前联动 · §0${slotIdx + 1} · ${escapeHtml(slot.topic || '')}</div>`;
+  const isRegrounding = Boolean(ctx.busyReground?.has?.(slotIdx));
+  const slotTag = p.slot_status === 'empty_pool'
+    ? `<div class="bf-dossier-slot-tag">当前联动 · §0${slotIdx + 1} · ${escapeHtml(slot.topic || '')}</div>`
+    : `<div class="bf-dossier-slot-bar"><span class="bf-dossier-slot-tag">当前联动 · §0${slotIdx + 1} · ${escapeHtml(slot.topic || '')}</span><button type="button" class="btn bf-reground-btn" ${isRegrounding ? 'disabled' : ''} onclick="event.stopPropagation(); regroundBriefingSlot(${slotIdx})">${isRegrounding ? '配书中…' : '重新配书'}</button></div>`;
   const missingHtml = (p.missing_books || []).map((/** @type {any} */ m, /** @type {number} */ mi) => buildMissingControlHtml(m, slotIdx, mi, syncRunning, ctx.busyWish)).join('');
   if (!books.length && !missingHtml) return `${slotTag}<div style="font-size:13px;color:var(--text-dim);">当前专题《${escapeHtml(slot.topic || '')}》暂无馆藏关联书目。</div>`;
   const booksHtml = books.map((/** @type {any} */ b, /** @type {number} */ bi) => {
@@ -56,9 +59,10 @@ export function buildDossierBodyHtml(issue, activeSlotIdx, syncRunning, ctx) {
     return `<div style="display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border-soft, var(--border));">
       <div class="dossier-head"><div class="bf-cover-thumb">${b.cover_path ? bookCoverImgHtml(b) : escapeHtml((b.title || '').slice(0, 14))}</div>
         <div style="min-width:0;flex:1;"><h4 class="dossier-title">《${escapeHtml(b.title || '')}》</h4>
-          <div class="dossier-author">${escapeHtml(b.author || '')}${b.role ? ` · ${escapeHtml(b.role)}` : ''}</div>
+          <div class="dossier-author">${escapeHtml(b.author || '')}${b.role ? ` · ${escapeHtml(b.role)}` : ''}${b.summary_updated ? ' <span class="bf-updated-pill">馆藏简介已更新</span>' : ''}</div>
           ${b.chapter_hint ? `<div style="font-size:12px;color:var(--accent-text);margin-top:4px;">${escapeHtml(b.chapter_hint)}</div>` : ''}</div></div>
       ${b.why ? `<p class="dossier-note">${escapeHtml(b.why)}</p>` : ''}
+      ${b.summary_updated ? `<details class="bf-live-summary"><summary>查看最新馆藏简介</summary><p>${escapeHtml(b.live_summary || '（暂无简介文本）')}</p></details>` : ''}
       ${b.book_anchor || b.source_anchor ? `<div class="bf-anchor-box"><div class="bf-anchor-text${exp ? '' : ' is-clamped'}">${escapeHtml(b.book_anchor || '')}${b.source_anchor ? ` ｜ 来源：${escapeHtml(b.source_anchor)}` : ''}</div><button type="button" class="tonight-link" style="font-size:12px;padding:2px 0;" onclick="toggleBriefingAnchor('${escapeHtml(key)}')">${exp ? '收起原文证据' : '展开原文证据'}</button></div>` : ''}
       <div class="res-actions"><button type="button" class="btn btn-primary" style="flex:1;font-size:13px;" onclick="openBriefingBook(${Number(b.book_id)})">打开书库详情</button><button type="button" class="btn" style="font-size:13px;" onclick="toggleBriefingBookWant(${Number(b.book_id)})">${isWant ? '✓ 已在想读' : '+ 想读'}</button></div>
     </div>`;
@@ -151,7 +155,7 @@ function buildDeduplicatedSourcesHtml(sources) {
   }).join('');
 }
 
-/** @param {any} slot @param {any} feedback @param {boolean} syncRunning @param {{ activeSlotIdx: number, readSlots: Set<number>, noteDraftOpen: number | null, noteDrafts?: Map<number, string>, busyWish: Set<string> }} st @param {boolean} [isLead=false] */
+/** @param {any} slot @param {any} feedback @param {boolean} syncRunning @param {{ activeSlotIdx: number, readSlots: Set<number>, noteDraftOpen: number | null, noteDrafts?: Map<number, string>, busyWish: Set<string>, busyReground?: Set<number> }} st @param {boolean} [isLead=false] */
 export function buildLedgerRowHtml(slot, feedback, syncRunning, st, isLead = false) {
   const idx = Number(slot.slot_index), p = slot.payload || {}, isActive = idx === st.activeSlotIdx, isRead = st.readSlots.has(idx);
   const tag = isLead ? 'h1' : 'h2', roleCls = isLead ? ' is-lead' : ' is-digest';
@@ -164,6 +168,7 @@ export function buildLedgerRowHtml(slot, feedback, syncRunning, st, isLead = fal
   const fb = rawFb && (!rawFb.topic || rawFb.topic === String(slot.topic || '').trim().slice(0, 120)) ? rawFb : null;
   const showNote = st.noteDraftOpen === idx || ((fb?.signal === 'shallow' || fb?.signal === 'off_topic') && Boolean(fb?.note));
   const draftVal = st.noteDrafts?.has?.(idx) ? st.noteDrafts.get(idx) : (fb?.note || '');
+  const isRegrounding = Boolean(st.busyReground?.has?.(idx));
   return `<article class="ledger-row${roleCls}${isActive ? ' active' : ''}${isRead ? ' is-read' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div>
       <div class="ledger-meta"><span>§0${idx + 1}</span>${srcHtml}${poolBadge}</div>
       <${tag} class="ledger-title">${escapeHtml(slot.topic || '')}</${tag}><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p>
@@ -173,6 +178,7 @@ export function buildLedgerRowHtml(slot, feedback, syncRunning, st, isLead = fal
       <div class="bf-row-foot" onclick="event.stopPropagation()">
         ${FEEDBACK_CHOICES.map(([sig, lbl]) => `<button type="button" class="chip bf-fb-btn${fb?.signal === sig ? ' active' : ''}" onclick="submitBriefingFeedback(${idx}, '${sig}')">${lbl}</button>`).join('')}
         <button type="button" class="chip bf-fb-btn" onclick="toggleBriefingRead(${idx})">${isRead ? '取消已读' : '标记已读'}</button>
+        <button type="button" class="chip bf-fb-btn bf-reground-btn" ${isRegrounding ? 'disabled' : ''} onclick="regroundBriefingSlot(${idx})">${isRegrounding ? '配书中…' : '重新配书'}</button>
         ${showNote ? `<div class="bf-fb-note-row"><input id="bf-fb-note-${idx}" type="text" maxlength="500" placeholder="可选：哪部分太浅或偏题？（回车保存）" value="${escapeHtml(draftVal)}" onkeydown="if(event.key==='Enter'){submitBriefingFeedback(${idx}, '${escapeHtml(fb?.signal || 'shallow')}', true)}" /><button type="button" class="btn" onclick="submitBriefingFeedback(${idx}, '${escapeHtml(fb?.signal || 'shallow')}', true)">保存</button></div>` : ''}
       </div></div>${buildResonanceColHtml(slot, syncRunning, st.busyWish)}</article>`;
 }

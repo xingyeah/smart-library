@@ -509,6 +509,46 @@ class BriefingSecurityRegressionTests(_BriefingApiCase):
         self.assertEqual(r_un.returncode, 0, r_un.stderr or r_un.stdout)
         self.assertFalse(plist.exists())
 
+    def test_19_live_summary_hydration_and_single_slot_reground_in_place(self) -> None:
+        today = datetime.date.today().isoformat()
+        run_id = self._seed_issue(today, book_id=10)
+        with write_tx(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO books (id, dedup_key, title, norm_title, author, norm_author, category, summary, reading_status, is_deleted, updated_at) "
+                "VALUES (11, 'dk-11', 'New Updated Book', 'new updated book', 'Author Y', 'author y', '计算机与AI', 'Updated deep mechanism summary', 'unread', 0, '2026-06-01 00:00:00')"
+            )
+            conn.execute(
+                "UPDATE books SET summary = 'Live updated summary on 10', updated_at = '2026-06-01 00:00:00' WHERE id = 10"
+            )
+            conn.execute(
+                "UPDATE daily_briefings SET created_at = '2026-01-01T00:00:00Z' WHERE run_id = ? AND slot_index = 0",
+                (run_id,),
+            )
+
+        r_today = self._call("GET", "/api/briefing/today")
+        self.assertEqual(r_today.status, 200)
+        b10 = r_today.json_body()["slots"][0]["payload"]["books"][0]
+        self.assertTrue(b10["summary_updated"])
+        self.assertEqual(b10["live_summary"], "Live updated summary on 10")
+
+        r_bad = self._call("POST", "/api/briefing/reground", body={"slot_index": -1, "no_llm": True})
+        self.assertEqual((r_bad.status, r_bad.json_body()["code"]), (400, "briefing_invalid_slot"))
+        r_missing = self._call("POST", "/api/briefing/reground", body={"run_id": run_id, "slot_index": 9, "no_llm": True})
+        self.assertEqual((r_missing.status, r_missing.json_body()["code"]), (404, "briefing_slot_not_found"))
+
+        with mock.patch("briefing.ground._execute_unified_hybrid_retrieval", return_value={"items": [
+            {"id": 11, "title": "New Updated Book", "reading_status": "unread", "summary": "Updated deep mechanism summary", "toc_text": "Ch 3 Mechanism", "core_points": [], "raw_rank_score": 2.0},
+            {"id": 10, "title": "Systems Book", "reading_status": "unread", "summary": "Live updated summary on 10", "toc_text": "Ch 1", "core_points": [], "raw_rank_score": 1.0},
+        ]}) as mocked_ret, mock.patch("briefing.ground.get_bge_engine", return_value=mock.MagicMock()):
+            r_reg = self._call("POST", "/api/briefing/reground", body={"run_id": run_id, "slot_index": 0, "no_llm": True})
+        self.assertEqual(r_reg.status, 200, r_reg.json_body())
+        body = r_reg.json_body()
+        self.assertTrue(body["ok"])
+        used_filters = mocked_ret.call_args.kwargs.get("filters") or mocked_ret.call_args.args[1]
+        self.assertNotIn(10, used_filters.exclude_book_ids)  # exempted from self-cooldown
+        self.assertEqual([b["book_id"] for b in body["slot"]["payload"]["books"]], [11])
+        self.assertEqual(body["slot"]["payload"]["books"][0]["summary_updated"], False)
+
 
 if __name__ == "__main__":
     unittest.main()
