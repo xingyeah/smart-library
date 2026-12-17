@@ -65,8 +65,8 @@ import {
   toggleBriefingDrawer, toggleBriefingRead,
 } from './briefing.js';
 import {
-  briefingAddFeed, briefingBackToday, briefingDeleteFeed, briefingResetMemory, briefingSaveMemory,
-  briefingSelectArchive, briefingToggleFeed,
+  briefingAddFeed, briefingBackToday, briefingDeleteFeed, briefingReconcileWishlist, briefingResetMemory,
+  briefingSaveMemory, briefingSelectArchive, briefingToggleFeed,
 } from './briefing_panel.js';
 import {
   closeBriefingHistory, openBriefingHistory, openHistoryRun, setBriefingHistoryFilter,
@@ -142,7 +142,7 @@ Object.assign(window, {
   selectBriefingSlot, onBriefingCenterScroll, toggleBriefingRead, switchBriefingRailTab,
   toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist,
   toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,
-  briefingToggleFeed, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory,
+  briefingToggleFeed, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory, briefingReconcileWishlist,
   openBriefingHistory, closeBriefingHistory, setBriefingHistoryFilter, openHistoryRun,
 });
 

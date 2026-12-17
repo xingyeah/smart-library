@@ -55,6 +55,7 @@ function scheduleNextPoll() {
 registerBriefingHost({
   onSelectDate: dateStr => loadBriefingArchiveDate(dateStr),
   onBackToday: () => { state.archiveDate = null; loadBriefingView(); },
+  onReconciled: () => { loadBriefingView(); },
 });
 registerHistoryHost({
   onSelectRun: (dateStr, runId, slotIdx) => loadBriefingArchiveDate(dateStr, runId, slotIdx),

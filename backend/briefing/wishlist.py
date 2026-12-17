@@ -12,7 +12,15 @@ from typing import Any, Dict, List, Optional
 import config
 from database import DB_PATH, get_conn, write_tx
 from search.authors import split_authors
-from zlibfetch.booklist import BookEntry, UNRECOGNISED_SECTION_HEADING, parse_book_list
+from zlibfetch.booklist import (
+    BookEntry,
+    BOOK_TABLE_CELL_COUNT,
+    UNRECOGNISED_SECTION_HEADING,
+    _english_title_of,
+    _is_book_row,
+    _split_row,
+    parse_book_list,
+)
 from zlibfetch.ingest import count_inbox_books, load_ingest_plan, run_ingest
 from zlibfetch.library import LibraryBook, _library_book, find_library_match, load_library_books
 from zlibfetch.report import write_report
@@ -33,6 +41,10 @@ _sync_state: Dict[str, Any] = {"running": False, "last_result": None, "last_erro
 _TABLE_HEADER = "| 英文名 | 中文名（参考） | 作者 | 来源文章 | 简介 | 备注 |\n| --- | --- | --- | --- | --- | --- |"
 _ASCII_LETTERS_RE = re.compile(r"[A-Za-z]")
 _UNRECOGNISED_LINE_RE = re.compile(rf"(?m)^{re.escape(UNRECOGNISED_SECTION_HEADING)}.*$")
+_EN_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "from", "into", "that", "this", "your", "how",
+    "why", "what", "when", "who", "are", "was", "but", "not", "you", "other", "new",
+})
 
 
 def resolve_book_list_target() -> Path:
@@ -258,13 +270,33 @@ def auto_export_missing_books(db_path: Path, brief_date: str, slots: List[Dict[s
 
 def _item_fragments(item: Dict[str, Any]) -> List[str]:
     out: List[str] = []
-    for raw in (item.get("title_en"), item.get("title_zh")):
-        text = str(raw or "").strip()
-        if not text:
-            continue
-        out.extend(re.findall(r"[A-Za-z0-9]{2,}", text)[:3])
-        out.extend(re.findall(r"[\u4e00-\u9fff]{2,}", text)[:3])
+    title_en = str(item.get("title_en") or "").strip()
+    if title_en:
+        en_tokens = [t for t in re.findall(r"[A-Za-z0-9]{3,}", title_en) if t.lower() not in _EN_STOPWORDS]
+        if not en_tokens:
+            en_tokens = re.findall(r"[A-Za-z0-9]{3,}", title_en)
+        out.extend(en_tokens[:3])
+    title_zh = str(item.get("title_zh") or "").strip()
+    if title_zh:
+        out.extend(re.findall(r"[\u4e00-\u9fff]{2,}", title_zh)[:3])
     return out
+
+
+def _item_fts_queries(item: Dict[str, Any]) -> List[str]:
+    queries: List[str] = []
+    title_en = str(item.get("title_en") or "").strip()
+    if title_en:
+        en_tokens = [t for t in re.findall(r"[A-Za-z0-9]{3,}", title_en) if t.lower() not in _EN_STOPWORDS][:3]
+        if not en_tokens:
+            en_tokens = re.findall(r"[A-Za-z0-9]{3,}", title_en)[:3]
+        if en_tokens:
+            queries.append(" ".join(f'"{t.replace(chr(34), chr(34) * 2)}"*' for t in en_tokens[:2]))
+    title_zh = str(item.get("title_zh") or "").strip()
+    if title_zh:
+        zh_tokens = re.findall(r"[\u4e00-\u9fff]{2,}", title_zh)[:2]
+        if zh_tokens:
+            queries.append(" ".join(f'"{t}"*' for t in zh_tokens))
+    return queries
 
 
 def _extract_title_fragments(missing_books: List[Dict[str, Any]]) -> List[str]:
@@ -276,7 +308,7 @@ def _extract_title_fragments(missing_books: List[Dict[str, Any]]) -> List[str]:
     return seen[:12]
 
 
-def _query_exact_and_fts(conn: Any, norms: List[str], frags: List[str]) -> Dict[int, LibraryBook]:
+def _query_exact_and_fts(conn: Any, norms: List[str], missing_books: List[Dict[str, Any]]) -> Dict[int, LibraryBook]:
     by_id: Dict[int, LibraryBook] = {}
     if norms:
         marks = ",".join("?" for _ in norms)
@@ -285,18 +317,18 @@ def _query_exact_and_fts(conn: Any, norms: List[str], frags: List[str]) -> Dict[
             norms,
         ).fetchall():
             by_id[int(r[0])] = _library_book(*r)
-    if frags:
-        fts_expr = " OR ".join(f'"{tok.replace(chr(34), chr(34) * 2)}"*' for tok in frags)
-        try:
-            for r in conn.execute(
-                "SELECT b.id, b.title, COALESCE(b.subtitle, ''), COALESCE(b.author, '') "
-                "FROM books b JOIN books_fts f ON f.rowid = b.id "
-                "WHERE b.is_deleted = 0 AND books_fts MATCH ? LIMIT 250",
-                (fts_expr,),
-            ).fetchall():
-                by_id[int(r[0])] = _library_book(*r)
-        except sqlite3.OperationalError as exc:
-            logger.debug("books_fts candidate query skipped, falling back to LIKE: %s", exc)
+    for item in missing_books:
+        for fts_expr in _item_fts_queries(item):
+            try:
+                for r in conn.execute(
+                    "SELECT b.id, b.title, COALESCE(b.subtitle, ''), COALESCE(b.author, '') "
+                    "FROM books b JOIN books_fts f ON f.rowid = b.id "
+                    "WHERE b.is_deleted = 0 AND books_fts MATCH ? ORDER BY b.id DESC LIMIT 60",
+                    (fts_expr,),
+                ).fetchall():
+                    by_id[int(r[0])] = _library_book(*r)
+            except sqlite3.OperationalError as exc:
+                logger.debug("books_fts candidate query skipped, falling back to LIKE: %s", exc)
     return by_id
 
 
@@ -306,20 +338,53 @@ def _load_candidate_library_books(conn: Any, missing_books: List[Dict[str, Any]]
     frags = _extract_title_fragments(missing_books)
     if not norms and not frags:
         return []
-    by_id = _query_exact_and_fts(conn, norms, frags)
+    by_id = _query_exact_and_fts(conn, norms, missing_books)
     if by_id or not frags:
         return list(by_id.values())
     clauses = ["(title LIKE ? OR COALESCE(subtitle, '') LIKE ? OR COALESCE(norm_title, '') LIKE ?)" for _ in frags[:8]]
     params = [v for frag in frags[:8] for v in (f"%{frag}%", f"%{frag}%", f"%{frag.lower()}%")]
     sql = (
         "SELECT id, title, COALESCE(subtitle, ''), COALESCE(author, '') "
-        f"FROM books WHERE is_deleted = 0 AND ({' OR '.join(clauses)}) ORDER BY LENGTH(title) ASC LIMIT 250"
+        f"FROM books WHERE is_deleted = 0 AND ({' OR '.join(clauses)}) ORDER BY id DESC LIMIT 120"
     )
     return [_library_book(*r) for r in conn.execute(sql, params).fetchall()]
 
 
+def mark_booklist_rows_acquired(items: List[Dict[str, Any]]) -> int:
+    """Annotate matching briefing rows inside the target download Markdown as 已入库."""
+    keys = {norm_text(str(it.get("title_en") or "")) for it in items if norm_text(str(it.get("title_en") or ""))}
+    if not keys:
+        return 0
+    wl_path = resolve_book_list_target()
+    with _file_lock:
+        if not wl_path.is_file():
+            return 0
+        lines = wl_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        in_briefing_sec = False
+        updated = 0
+        new_lines: List[str] = []
+        for ln in lines:
+            stripped = ln.strip()
+            if stripped.startswith("## "):
+                in_briefing_sec = "每日早报" in stripped
+            if _is_book_row(stripped):
+                cells = _split_row(stripped)
+                en_title = _english_title_of(cells[0]) if len(cells) == BOOK_TABLE_CELL_COUNT else None
+                is_briefing_row = in_briefing_sec or (len(cells) == BOOK_TABLE_CELL_COUNT and ("每日思想早报" in cells[3] or "每日早报" in cells[5]))
+                if en_title and is_briefing_row and norm_text(en_title) in keys and "已入库" not in cells[5]:
+                    cells[5] = "已入库" if cells[5] in ("", "—", "-") else f"{cells[5]}；已入库"
+                    eol = "\n" if ln.endswith("\n") else ""
+                    ln = "| " + " | ".join(cells) + " |" + eol
+                    updated += 1
+            new_lines.append(ln)
+        if updated:
+            _atomic_write_text(wl_path, "".join(new_lines))
+        return updated
+
+
 def _hydrate_single_missing(
-    item: Dict[str, Any], lib_books: List[LibraryBook], wl_rows: List[Dict[str, Any]], acquired_ids: List[int]
+    item: Dict[str, Any], lib_books: List[LibraryBook], wl_rows: List[Dict[str, Any]],
+    acquired_ids: List[int], acquired_items: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
     entry = BookEntry(
         english_title=str(item.get("title_en") or "").strip(),
@@ -334,6 +399,7 @@ def _hydrate_single_missing(
         wl_status = "acquired"
         if wl and wl["zlib_status"] != "acquired":
             acquired_ids.append(int(wl["id"]))
+            acquired_items.append(item)
     copy_item = dict(item)
     copy_item["wishlist_status"] = wl_status
     copy_item["exported_to_md"] = exported
@@ -354,12 +420,38 @@ def hydrate_missing_books(db_path: Path, missing_books: List[Dict[str, Any]], co
         if own_conn:
             active_conn.close()
     acquired_ids: List[int] = []
-    hydrated = [_hydrate_single_missing(item, lib_books, wl_rows, acquired_ids) for item in missing_books]
+    acquired_items: List[Dict[str, Any]] = []
+    hydrated = [_hydrate_single_missing(item, lib_books, wl_rows, acquired_ids, acquired_items) for item in missing_books]
     if acquired_ids:
         with write_tx(db_path) as wconn:
             marks = ",".join("?" for _ in acquired_ids)
             wconn.execute(f"UPDATE briefing_wishlist SET zlib_status = 'acquired' WHERE id IN ({marks})", acquired_ids)
+        mark_booklist_rows_acquired(acquired_items)
     return hydrated
+
+
+def reconcile_all_wishlist(db_path: Path = DB_PATH) -> Dict[str, int]:
+    """Scan all briefing_wishlist rows against library.db and annotate acquired items in Markdown."""
+    conn = get_conn(db_path)
+    try:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM briefing_wishlist ORDER BY id DESC").fetchall()]
+        pending = [r for r in rows if r["zlib_status"] != "acquired"]
+        lib_books = _load_candidate_library_books(conn, pending) if pending else []
+    finally:
+        conn.close()
+    newly_acquired_ids: List[int] = []
+    all_acquired_items: List[Dict[str, Any]] = [r for r in rows if r["zlib_status"] == "acquired"]
+    for row in pending:
+        entry = BookEntry(row["title_en"], row["title_zh"], split_authors(row["author"]))
+        if lib_books and find_library_match(entry, lib_books) is not None:
+            newly_acquired_ids.append(int(row["id"]))
+            all_acquired_items.append(row)
+    if newly_acquired_ids:
+        with write_tx(db_path) as wconn:
+            marks = ",".join("?" for _ in newly_acquired_ids)
+            wconn.execute(f"UPDATE briefing_wishlist SET zlib_status = 'acquired' WHERE id IN ({marks})", newly_acquired_ids)
+    md_updated = mark_booklist_rows_acquired(all_acquired_items)
+    return {"checked": len(pending), "acquired": len(newly_acquired_ids), "md_updated": md_updated}
 
 
 def _match_wishlist_row(rows: List[Dict[str, Any]], title_en: str, title_zh: str) -> Optional[Dict[str, Any]]:

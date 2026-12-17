@@ -566,6 +566,9 @@ def handle_post_briefing_wishlist(handler: Any, qs: Dict[str, List[str]], body: 
             return
         send_json(handler, res)
         return
+    if action == "reconcile":
+        send_json(handler, {"ok": True, **wishlist.reconcile_all_wishlist(DB_PATH)})
+        return
     if action == "sync":
         try:
             res = wishlist.start_wishlist_sync(DB_PATH)

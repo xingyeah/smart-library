@@ -568,6 +568,48 @@ class BriefingRegressionTests(_BriefingDBCase):
         titles = {e.english_title for e in parsed.entries}
         self.assertEqual(titles, {"Already Listed Book", "The Resilience Imperative", "Design for Failure"})
 
+    def test_26_reconcile_ignores_stopwords_matches_ingested_book_and_marks_md(self) -> None:
+        import os
+        from briefing import wishlist as wl_mod
+
+        target = self.tmp_root / "待下载书籍书名汇总_英文名版.md"
+        cfg_file = self.tmp_root / "config.json"
+        target.write_text(
+            "# 待下载书籍书名汇总（英文名版）\n\n"
+            "## 2026.11.14新书推荐\n\n"
+            "| 英文名 | 中文名（参考） | 作者 | 来源文章 | 简介 | 备注 |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| White Bears and Other Unwanted Thoughts | 白熊旧条目 | Daniel Wegner | 2026.11.14.md | — | 手工备注 |\n\n"
+            "## 待确认 / 未识别\n\n",
+            encoding="utf-8",
+        )
+        cfg_file.write_text(json.dumps({"book_list_path": str(target)}), encoding="utf-8")
+        with mock.patch.object(config, "CONFIG_PATH", cfg_file), \
+             mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LIBRARY_BRIEFING_WISHLIST_PATH", None)
+            exported = wl_mod.auto_export_missing_books(
+                self.db_path,
+                "2026-12-17",
+                [{"topic": "自我控制悖论", "payload": {"sources": [], "missing_books": [
+                    {"title_en": "White Bears and Other Unwanted Thoughts: Suppression, Obsession, and the Psychology of Mental Control", "title_zh": "白熊与其他不受欢迎的念头", "author": "Daniel M. Wegner", "why": "w"}
+                ]}}],
+            )
+            self.assertEqual(exported, 1)
+            for i in range(1, 270):
+                self._insert_book(1000 + i, f"Cats and Dogs Vol {i}", author="Anon")
+            self._insert_book(
+                2000,
+                "白熊与不想要的念头 (White bears and other unwanted thoughts : suppression, obsession, and the psychology of mental control)",
+                author="Wegner, Daniel M., 1948",
+            )
+            res = wl_mod.reconcile_all_wishlist(self.db_path)
+            self.assertEqual(res["acquired"], 1)
+            self.assertEqual(res["md_updated"], 1)
+            self.assertEqual(wl_mod.reconcile_all_wishlist(self.db_path)["md_updated"], 0)
+        text = target.read_text(encoding="utf-8")
+        self.assertIn("来源：每日早报自动推荐；日期：2026-12-17；已入库", text)
+        self.assertIn("| 手工备注 |", text)  # non-briefing row untouched
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@
 import { escapeHtml, showMobileNotice } from './utils.js';
 export { buildBannersHtml, buildBriefingMarkdown, buildDossierBodyHtml, buildMissingControlHtml } from './briefing_view.js';
 
-/** @type {{ onSelectDate?: (dateStr: string) => void, onBackToday?: () => void }} */
+/** @type {{ onSelectDate?: (dateStr: string) => void, onBackToday?: () => void, onReconciled?: () => void }} */
 const panelHost = {};
 /** @type {string | null} */
 let currentPanelDate = null;
@@ -10,7 +10,7 @@ let panelSeq = 0;
 let panelBusy = false;
 
 /** Registers host callbacks from briefing.js without creating a circular module import.
- * @param {{ onSelectDate?: (dateStr: string) => void, onBackToday?: () => void }} callbacks */
+ * @param {{ onSelectDate?: (dateStr: string) => void, onBackToday?: () => void, onReconciled?: () => void }} callbacks */
 export function registerBriefingHost(callbacks) {
   Object.assign(panelHost, callbacks);
 }
@@ -116,6 +116,11 @@ function memoryBlockHtml(memory) {
       <button type="button" class="btn" style="font-size:12px;" onclick="briefingResetMemory('override')">恢复自动记忆</button>
       <button type="button" class="btn" style="font-size:12px;color:var(--rose);" onclick="briefingResetMemory('all')">清空全部记忆</button>
     </div>
+  </div>
+  <div class="briefing-panel-block">
+    <strong style="font-size:14px;display:block;margin-bottom:4px;">缺书与书单校准</strong>
+    <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">扫描全部历史早报心愿单，将已入库书目同步标为「已入库」并更新待下载书单备注。</div>
+    <button type="button" class="btn" style="font-size:12px;" onclick="briefingReconcileWishlist()">校准心愿单入库状态</button>
   </div>`;
 }
 
@@ -244,5 +249,18 @@ export async function briefingResetMemory(scope) {
   } catch (err) {
     showMobileNotice(/** @type {Error} */ (err).message);
   }
+}
+
+export async function briefingReconcileWishlist() {
+  if (panelBusy) return;
+  panelBusy = true;
+  try {
+    const res = await readApiJson(await fetch('/api/briefing/wishlist', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reconcile' }),
+    }));
+    showMobileNotice(`已核对 ${res.checked || 0} 条：新增入库 ${res.acquired || 0} 本，更新书单 ${res.md_updated || 0} 行`);
+    if (res.acquired > 0 && panelHost.onReconciled) panelHost.onReconciled();
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); }
+  finally { panelBusy = false; }
 }
 

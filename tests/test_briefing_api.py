@@ -350,6 +350,10 @@ class BriefingApiTests(_BriefingApiCase):
             self.assertEqual(r409.status, 409)
         wishlist._sync_state["running"] = False
 
+        r_rec = self._call("POST", "/api/briefing/wishlist", body={"action": "reconcile"})
+        self.assertEqual(r_rec.status, 200)
+        self.assertTrue(r_rec.json_body()["ok"])
+
     def test_10_isolated_zlib_settings_never_touches_primary_state(self) -> None:
         dl_dir = self.root / "dl"
         dl_dir.mkdir()
