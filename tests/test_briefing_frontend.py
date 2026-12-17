@@ -17,6 +17,7 @@ class BriefingFrontendTests(unittest.TestCase):
             ASSETS / "js" / "briefing.js",
             ASSETS / "js" / "briefing_panel.js",
             ASSETS / "js" / "briefing_view.js",
+            ASSETS / "js" / "briefing_history.js",
         ]
         for path in targets:
             self.assertTrue(path.exists(), f"Missing {path}")
@@ -155,6 +156,57 @@ const issue = { brief_date: '2026-12-17', today: '2026-12-17', spent_cny: 0.1, c
 const html = m.buildCenterHtml(issue, { offline: true, loading: false, loadError: '', isRefreshing: false, archiveDate: null, activeSlotIdx: 0, readSlots: new Set(), noteDraftOpen: null, busyWish: new Set() }, false, false, '2026-12-17', '星期四');
 if (!html.includes('离线模式')) { console.error('missing offline banner when cached issue present'); process.exit(2); }
 if (!/disabled[^>]*onclick="refreshBriefing\(true\)"/.test(html)) { console.error('refresh button not disabled while offline'); process.exit(3); }
+"""
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+
+    def test_hierarchy_dedupes_sources_and_moves_actions_to_bottom(self):
+        script = r"""
+globalThis.window = { location: { origin: 'http://127.0.0.1:8765' }, matchMedia: () => ({ matches: false }) };
+globalThis.document = { addEventListener: () => {} };
+globalThis.localStorage = { getItem: () => null };
+const m = await import('./frontend/assets/js/briefing_view.js');
+const issue = {
+  brief_date: '2026-12-17', today: '2026-12-17', spent_cny: 0.16, cap_cny: 1.0,
+  slots: [
+    { slot_index: 0, slot_type: 'public', topic: 'Lead Topic', payload: { phenomenon: 'Lead Phenomenon', sources: [{ url: 'https://theguardian.com/a', feed_name: 'Guardian' }, { url: 'https://theguardian.com/b', feed_name: 'Guardian' }], books: [] } },
+    { slot_index: 1, slot_type: 'interest', topic: 'Digest Topic', payload: { phenomenon: 'Digest Phenomenon', sources: [{ url: 'https://mit.edu/c', feed_name: 'MIT' }], books: [] } },
+  ],
+};
+const html = m.buildCenterHtml(issue, { offline: false, loading: false, loadError: '', isRefreshing: false, archiveDate: null, activeSlotIdx: 0, readSlots: new Set(), noteDraftOpen: null, busyWish: new Set() }, false, false, '2026-12-17', '星期四');
+if (html.includes('class="bf-lead"')) { console.error('stale bf-lead block found'); process.exit(2); }
+if (html.split('Lead Topic').length - 1 !== 1) { console.error('lead topic duplicated'); process.exit(3); }
+if (!html.includes('is-lead') || !html.includes('<h1 class="ledger-title">Lead Topic</h1>')) { console.error('missing lead h1'); process.exit(4); }
+if (!html.includes('is-digest') || !html.includes('<h2 class="ledger-title">Digest Topic</h2>')) { console.error('missing digest h2'); process.exit(5); }
+if (!html.includes('theguardian.com · Guardian (2篇)')) { console.error('duplicate feed not merged:', html); process.exit(6); }
+const ledgerIdx = html.indexOf('class="bf-ledger"'), actionsIdx = html.indexOf('class="bf-bottom-actions"');
+if (ledgerIdx < 0 || actionsIdx < ledgerIdx) { console.error('bottom actions not below ledger'); process.exit(7); }
+if (!html.includes('openBriefingHistory()')) { console.error('missing history list entry'); process.exit(9); }
+
+const staleIssue = {
+  ...issue,
+  feedback: { '0': { topic: 'Old Topic', signal: 'shallow', note: 'stale note from old topic' } },
+};
+const staleHtml = m.buildCenterHtml(staleIssue, { offline: false, loading: false, loadError: '', isRefreshing: false, archiveDate: null, activeSlotIdx: 0, readSlots: new Set(), noteDraftOpen: null, busyWish: new Set() }, false, false, '2026-12-17', '星期四');
+if (staleHtml.includes('stale note from old topic') || staleHtml.includes('bf-fb-btn active')) { console.error('stale feedback leaked across topics'); process.exit(8); }
+
+const dosHtml = m.buildDossierBodyHtml(issue, 1, false, { expandedAnchors: new Set(), busyWish: new Set() });
+if (!dosHtml.includes('当前联动 · §02 · Digest Topic')) { console.error('missing dossier slot badge:', dosHtml); process.exit(10); }
+const fakeCenter = {
+  scrollTop: 320, clientHeight: 600, scrollHeight: 1200,
+  getBoundingClientRect: () => ({ top: 64, height: 600 }),
+  querySelectorAll: () => [
+    { getAttribute: () => '0', getBoundingClientRect: () => ({ top: -180 }) },
+    { getAttribute: () => '1', getBoundingClientRect: () => ({ top: 180 }) },
+  ],
+};
+if (m.findVisibleBriefingSlot(fakeCenter) !== 1) { console.error('scroll-spy did not track slot 1'); process.exit(11); }
 """
         proc = subprocess.run(
             ["node", "--input-type=module", "-e", script],

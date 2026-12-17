@@ -29,6 +29,7 @@ def _add_get_routes(router: Router) -> None:
     router.add("GET", r"/api/tonight", tonight.handle_get_tonight)
     router.add("GET", r"/api/briefing/today", briefing.handle_get_briefing_today)
     router.add("GET", r"/api/briefing/archive", briefing.handle_get_briefing_archive)
+    router.add("GET", r"/api/briefing/history", briefing.handle_get_briefing_history)
     router.add("GET", r"/api/briefing/feeds", briefing.handle_get_briefing_feeds)
     router.add("GET", r"/api/briefing/memory", briefing.handle_get_briefing_memory)
     router.add("GET", r"/api/search_history", search_history.handle_get_search_history)

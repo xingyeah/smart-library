@@ -324,7 +324,7 @@ _BRIEFING_DDL = (
         signal TEXT NOT NULL CHECK (signal IN ('useful', 'shallow', 'off_topic')),
         note TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL,
-        UNIQUE(brief_date, slot_index)
+        UNIQUE(brief_date, slot_index, topic)
     )
     """,
     """
@@ -366,6 +366,37 @@ def _migrate_v14(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v15(conn: sqlite3.Connection) -> None:
+    """Scope briefing_feedback uniqueness by (brief_date, slot_index, topic) across same-day refreshes."""
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='briefing_feedback'"
+    ).fetchone()
+    if not row or "UNIQUE(brief_date, slot_index, topic)" in str(row["sql"] or ""):
+        return
+    conn.execute(
+        """
+        CREATE TABLE briefing_feedback_v15 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            brief_date TEXT NOT NULL,
+            slot_index INTEGER NOT NULL,
+            topic TEXT NOT NULL DEFAULT '',
+            signal TEXT NOT NULL CHECK (signal IN ('useful', 'shallow', 'off_topic')),
+            note TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            UNIQUE(brief_date, slot_index, topic)
+        )
+        """
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO briefing_feedback_v15 (id, brief_date, slot_index, topic, signal, note, updated_at)
+        SELECT id, brief_date, slot_index, topic, signal, note, updated_at FROM briefing_feedback
+        """
+    )
+    conn.execute("DROP TABLE briefing_feedback")
+    conn.execute("ALTER TABLE briefing_feedback_v15 RENAME TO briefing_feedback")
+
+
 _MIGRATIONS = [
     (1, _migrate_v1),
     (2, _migrate_v2),
@@ -381,6 +412,7 @@ _MIGRATIONS = [
     (12, _migrate_v12),
     (13, _migrate_v13),
     (14, _migrate_v14),
+    (15, _migrate_v15),
 ]
 
 

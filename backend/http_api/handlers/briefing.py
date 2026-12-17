@@ -122,12 +122,28 @@ def _hydrate_issue_slots(conn: Any, run_id: int, db_path: Path = DB_PATH) -> Lis
     return slots
 
 
-def _load_feedback_map(conn: Any, brief_date: str) -> Dict[str, Dict[str, Any]]:
+def _load_feedback_map(conn: Any, brief_date: str, slots: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    topic_by_idx = {
+        int(s["slot_index"]): str(s.get("topic") or "").strip()[:120]
+        for s in slots
+        if "slot_index" in s
+    }
+    if not topic_by_idx:
+        return {}
     rows = conn.execute(
-        "SELECT slot_index, topic, signal, note, updated_at FROM briefing_feedback WHERE brief_date = ?",
+        "SELECT slot_index, topic, signal, note, updated_at FROM briefing_feedback WHERE brief_date = ? ORDER BY id DESC",
         (brief_date,),
     ).fetchall()
-    return {str(int(r["slot_index"])): dict(r) for r in rows}
+    out: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        idx = int(row["slot_index"])
+        key = str(idx)
+        if key in out:
+            continue
+        expected_topic = topic_by_idx.get(idx)
+        if expected_topic is not None and str(row["topic"] or "").strip()[:120] == expected_topic:
+            out[key] = dict(row)
+    return out
 
 
 def _project_latest_run(run_row: Any) -> Optional[Dict[str, Any]]:
@@ -176,13 +192,14 @@ def handle_get_briefing_today(handler: Any, qs: Dict[str, List[str]], body: Dict
             is_fallback = ready_row is not None
         effective_date = str(ready_row["brief_date"]) if ready_row else today_str
         slots = _hydrate_issue_slots(conn, int(ready_row["id"]), DB_PATH) if ready_row else []
-        feedback = _load_feedback_map(conn, effective_date) if ready_row else {}
+        feedback = _load_feedback_map(conn, effective_date, slots) if ready_row else {}
     finally:
         conn.close()
     send_json(
         handler,
         {
             "today": today_str,
+            "run_id": int(ready_row["id"]) if ready_row else None,
             "brief_date": effective_date if ready_row else None,
             "is_fallback": is_fallback,
             "fallback_from": effective_date if is_fallback else None,
@@ -197,11 +214,21 @@ def handle_get_briefing_today(handler: Any, qs: Dict[str, List[str]], body: Dict
 
 
 def handle_get_briefing_archive(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """GET /api/briefing/archive[?date=YYYY-MM-DD]: List available briefing dates or load one date."""
+    """GET /api/briefing/archive[?date=YYYY-MM-DD[&run_id=ID]]: List available dates or load one briefing run."""
     req_date = (qs.get("date") or [""])[0].strip()
+    raw_run_id = (qs.get("run_id") or [""])[0].strip()
     if req_date and not _valid_iso_date(req_date):
         send_problem(handler, _problem(400, "briefing_invalid_date", "Invalid archive date", f"Expected YYYY-MM-DD, got {req_date!r}", "Pass a valid ?date=YYYY-MM-DD query parameter."))
         return
+    req_run_id: Optional[int] = None
+    if raw_run_id:
+        try:
+            req_run_id = int(raw_run_id)
+            if req_run_id <= 0:
+                raise ValueError("non-positive")
+        except ValueError:
+            send_problem(handler, _problem(400, "briefing_invalid_run_id", "Invalid run_id", "run_id must be a positive integer."))
+            return
     conn = get_conn()
     try:
         date_rows = conn.execute(
@@ -209,32 +236,109 @@ def handle_get_briefing_archive(handler: Any, qs: Dict[str, List[str]], body: Di
         ).fetchall()
         available_dates = [str(r["brief_date"]) for r in date_rows]
         if not req_date:
-            send_json(handler, {"available_dates": available_dates, "brief_date": None, "slots": [], "feedback": {}})
+            send_json(handler, {"available_dates": available_dates, "brief_date": None, "run_id": None, "slots": [], "feedback": {}})
             return
-        run_row = conn.execute(
-            "SELECT * FROM briefing_runs WHERE brief_date = ? AND status = 'ready' ORDER BY id DESC LIMIT 1",
-            (req_date,),
-        ).fetchone()
+        if req_run_id is not None:
+            run_row = conn.execute(
+                "SELECT * FROM briefing_runs WHERE id = ? AND brief_date = ? AND status = 'ready'",
+                (req_run_id, req_date),
+            ).fetchone()
+        else:
+            run_row = conn.execute(
+                "SELECT * FROM briefing_runs WHERE brief_date = ? AND status = 'ready' ORDER BY id DESC LIMIT 1",
+                (req_date,),
+            ).fetchone()
         slots = _hydrate_issue_slots(conn, int(run_row["id"]), DB_PATH) if run_row else []
-        feedback = _load_feedback_map(conn, req_date) if run_row else {}
+        feedback = _load_feedback_map(conn, req_date, slots) if run_row else {}
     finally:
         conn.close()
-    send_json(handler, {"available_dates": available_dates, "brief_date": req_date if run_row else None, "slots": slots, "feedback": feedback})
+    send_json(handler, {
+        "available_dates": available_dates,
+        "brief_date": req_date if run_row else None,
+        "run_id": int(run_row["id"]) if run_row else None,
+        "slots": slots,
+        "feedback": feedback,
+    })
+
+
+def _load_history_feedback_lookup(conn: Any) -> Dict[tuple, Dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT brief_date, slot_index, topic, signal, note, updated_at FROM briefing_feedback ORDER BY id DESC LIMIT 500"
+    ).fetchall()
+    lookup: Dict[tuple, Dict[str, Any]] = {}
+    for row in rows:
+        key = (str(row["brief_date"]), int(row["slot_index"]), str(row["topic"] or "").strip()[:120])
+        lookup.setdefault(key, {"signal": row["signal"], "note": row["note"] or "", "updated_at": row["updated_at"]})
+    return lookup
+
+
+def handle_get_briefing_history(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """GET /api/briefing/history[?limit=60]: Return reverse-chronological history of generated topics."""
+    raw_limit = (qs.get("limit") or ["60"])[0].strip()
+    try:
+        limit = max(1, min(150, int(raw_limit)))
+    except ValueError:
+        limit = 60
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT d.id, d.run_id, d.brief_date, d.slot_index, d.slot_type, d.topic, d.payload_json, d.created_at "
+            "FROM daily_briefings d JOIN briefing_runs r ON r.id = d.run_id "
+            "WHERE r.status = 'ready' ORDER BY d.run_id DESC, d.slot_index ASC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        fb_lookup = _load_history_feedback_lookup(conn)
+        book_ids: set = set()
+        parsed_rows = []
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if payload.get("slot_status") == "empty_pool":
+                continue
+            for bk in (payload.get("books") or []):
+                if bk.get("book_id"):
+                    book_ids.add(int(bk["book_id"]))
+            parsed_rows.append((row, payload))
+        titles_by_id = _load_books_map(conn, sorted(book_ids)) if book_ids else {}
+    finally:
+        conn.close()
+    items = []
+    for row, payload in parsed_rows:
+        topic = str(row["topic"] or "").strip()
+        fb = fb_lookup.get((str(row["brief_date"]), int(row["slot_index"]), topic[:120]))
+        books = [
+            {
+                "book_id": int(bk["book_id"]),
+                "title": (titles_by_id.get(int(bk["book_id"])) or {}).get("title") or f"#{bk['book_id']}",
+                "role": str(bk.get("role") or ""),
+            }
+            for bk in (payload.get("books") or [])
+            if bk.get("book_id")
+        ]
+        items.append({
+            "id": int(row["id"]),
+            "run_id": int(row["run_id"]),
+            "brief_date": str(row["brief_date"]),
+            "created_at": str(row["created_at"] or ""),
+            "slot_index": int(row["slot_index"]),
+            "slot_type": str(row["slot_type"] or ""),
+            "topic": topic,
+            "phenomenon": str(payload.get("phenomenon") or ""),
+            "mechanism": str(payload.get("mechanism") or ""),
+            "perspectives": list(payload.get("perspectives") or []),
+            "open_question": str(payload.get("open_question") or ""),
+            "books": books,
+            "feedback": fb,
+        })
+    send_json(handler, {"items": items})
 
 
 def _execute_refresh_worker(opts: run_daily.DailyRunOptions, run_id: int, brief_date: str, model: str) -> None:
     try:
         res = run_daily._execute_stages(opts, model, brief_date)
-        store.finalize_briefing_run(
-            opts.db_path,
-            store.BriefingOutcome(
-                run_id=run_id,
-                brief_date=brief_date,
-                slots=res["slots"],
-                cost_cny=res["cost_cny"],
-                degraded_reason=res["degraded_reason"],
-            ),
-        )
+        run_daily.complete_briefing_run(opts.db_path, run_id, brief_date, res)
     except deepseek_client.DailyCapReached as exc:
         store.mark_run_cap_reached(opts.db_path, run_id, str(exc))
     except BaseException as exc:
@@ -310,8 +414,8 @@ def handle_post_briefing_feedback(handler: Any, qs: Dict[str, List[str]], body: 
     with write_tx(DB_PATH) as conn:
         conn.execute(
             "INSERT INTO briefing_feedback (brief_date, slot_index, topic, signal, note, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(brief_date, slot_index) DO UPDATE SET "
-            "topic = excluded.topic, signal = excluded.signal, note = excluded.note, updated_at = excluded.updated_at",
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(brief_date, slot_index, topic) DO UPDATE SET "
+            "signal = excluded.signal, note = excluded.note, updated_at = excluded.updated_at",
             (brief_date, slot_index, topic, signal, note, now_iso),
         )
     send_json(handler, {"ok": True, "feedback": {"brief_date": brief_date, "slot_index": slot_index, "topic": topic, "signal": signal, "note": note, "updated_at": now_iso}})

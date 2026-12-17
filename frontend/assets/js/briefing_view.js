@@ -27,7 +27,8 @@ export function buildMissingControlHtml(item, slotIdx, mIdx, syncRunning, busyWi
       ? `<button type="button" class="tag-want is-set" onclick="event.stopPropagation(); openBriefingBook(${Number(item.matched_book_id)})">✓ 已入库 · 打开 ›</button>`
       : '<span class="tag-want is-set">✓ 已入库</span>';
   } else if (item.wishlist_status === 'verified' || item.wishlist_status === 'cli_unavailable') {
-    act = `<span style="font-size:12px;color:var(--text-muted);">已加入心愿单</span><button type="button" class="btn btn-primary" style="font-size:12px;" ${syncRunning ? 'disabled' : ''} onclick="event.stopPropagation(); syncBriefingWishlist()">${syncRunning ? '后台拉取中…' : '同步拉取'}</button>`;
+    const lbl = item.exported_to_md ? '已写入待下载书单' : '已加入心愿单';
+    act = `<span style="font-size:12px;color:var(--text-muted);">${lbl}</span><button type="button" class="btn btn-primary" style="font-size:12px;" ${syncRunning ? 'disabled' : ''} onclick="event.stopPropagation(); syncBriefingWishlist()">${syncRunning ? '后台拉取中…' : '同步拉取'}</button>`;
   } else if (item.wishlist_status === 'zh_local_only') {
     act = '<span style="font-size:12px;color:var(--text-muted);">已记入心愿单（仅中文，暂不自动拉取）</span>';
   } else if (item.wishlist_status === 'not_found') {
@@ -44,8 +45,9 @@ export function buildDossierBodyHtml(issue, activeSlotIdx, syncRunning, ctx) {
   const slotIdx = Number(slot.slot_index);
   const p = slot.payload || {};
   const books = p.books || [];
+  const slotTag = `<div class="bf-dossier-slot-tag">当前联动 · §0${slotIdx + 1} · ${escapeHtml(slot.topic || '')}</div>`;
   const missingHtml = (p.missing_books || []).map((/** @type {any} */ m, /** @type {number} */ mi) => buildMissingControlHtml(m, slotIdx, mi, syncRunning, ctx.busyWish)).join('');
-  if (!books.length && !missingHtml) return `<div style="font-size:13px;color:var(--text-dim);">当前专题《${escapeHtml(slot.topic || '')}》暂无馆藏关联书目。</div>`;
+  if (!books.length && !missingHtml) return `${slotTag}<div style="font-size:13px;color:var(--text-dim);">当前专题《${escapeHtml(slot.topic || '')}》暂无馆藏关联书目。</div>`;
   const booksHtml = books.map((/** @type {any} */ b, /** @type {number} */ bi) => {
     const key = `d:${slotIdx}:${Number(bi)}`;
     const exp = ctx.expandedAnchors.has(key);
@@ -61,7 +63,7 @@ export function buildDossierBodyHtml(issue, activeSlotIdx, syncRunning, ctx) {
       <div class="res-actions"><button type="button" class="btn btn-primary" style="flex:1;font-size:13px;" onclick="openBriefingBook(${Number(b.book_id)})">打开书库详情</button><button type="button" class="btn" style="font-size:13px;" onclick="toggleBriefingBookWant(${Number(b.book_id)})">${isWant ? '✓ 已在想读' : '+ 想读'}</button></div>
     </div>`;
   }).join('');
-  return `${booksHtml}${missingHtml}`;
+  return `${slotTag}${booksHtml}${missingHtml}`;
 }
 
 /** @param {any} issue */
@@ -130,24 +132,42 @@ export function buildResonanceColHtml(slot, syncRunning, busyWish) {
   return '<div class="resonance-col"><span class="res-label">↳ 馆藏匹配</span><span class="res-why">当前馆藏暂无高置信度直连书目</span></div>';
 }
 
-/** @param {any} slot @param {any} feedback @param {boolean} syncRunning @param {{ activeSlotIdx: number, readSlots: Set<number>, noteDraftOpen: number | null, noteDrafts?: Map<number, string>, busyWish: Set<string> }} st */
-export function buildLedgerRowHtml(slot, feedback, syncRunning, st) {
-  const idx = Number(slot.slot_index), p = slot.payload || {}, isActive = idx === st.activeSlotIdx, isRead = st.readSlots.has(idx);
-  const poolBadge = `<span class="bf-pool-tag ${slot.slot_type === 'public' ? 'pool-public' : 'pool-interest'}">${slot.slot_type === 'public' ? '公共视野' : '个人交汇'}</span>`;
-  const srcHtml = (p.sources || []).map((/** @type {any} */ s) => {
-    const safe = safeHref(s.url), lbl = safe ? `${safe.host} · ${s.feed_name || ''}` : (s.feed_name || '来源');
-    return safe ? `<a href="${escapeHtml(safe.href)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(lbl)} ↗</a>` : `<span>${escapeHtml(lbl)}</span>`;
-  }).join('');
-  if (p.slot_status === 'empty_pool') {
-    return `<article class="ledger-row${isActive ? ' active' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div><div class="ledger-meta"><span>§0${idx + 1}</span>${poolBadge}</div><h3 class="ledger-title">${escapeHtml(slot.topic || '暂缺新篇')}</h3><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p><button type="button" class="btn" onclick="event.stopPropagation(); toggleBriefingDrawer(true)">检查源设置</button></div><div class="resonance-col"><span class="res-label">↳ 空窗保留</span><span class="res-why">${escapeHtml(p.mechanism || '')}</span></div></article>`;
+/** @param {any[]} sources */
+function buildDeduplicatedSourcesHtml(sources) {
+  const groups = new Map();
+  for (const src of sources || []) {
+    const safe = safeHref(src?.url), name = String(src?.feed_name || '').trim();
+    const key = safe ? `${safe.host}|${name}` : `plain|${name || '来源'}`;
+    const prev = groups.get(key);
+    if (prev) { prev.count += 1; continue; }
+    const label = safe ? `${safe.host}${name ? ` · ${name}` : ''}` : (name || '来源');
+    groups.set(key, { href: safe?.href || '', label, count: 1 });
   }
-  const fb = feedback?.[String(idx)] || null;
+  return Array.from(groups.values()).map(({ href, label, count }) => {
+    const text = count > 1 ? `${label} (${count}篇)` : label;
+    return href
+      ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(text)} ↗</a>`
+      : `<span>${escapeHtml(text)}</span>`;
+  }).join('');
+}
+
+/** @param {any} slot @param {any} feedback @param {boolean} syncRunning @param {{ activeSlotIdx: number, readSlots: Set<number>, noteDraftOpen: number | null, noteDrafts?: Map<number, string>, busyWish: Set<string> }} st @param {boolean} [isLead=false] */
+export function buildLedgerRowHtml(slot, feedback, syncRunning, st, isLead = false) {
+  const idx = Number(slot.slot_index), p = slot.payload || {}, isActive = idx === st.activeSlotIdx, isRead = st.readSlots.has(idx);
+  const tag = isLead ? 'h1' : 'h2', roleCls = isLead ? ' is-lead' : ' is-digest';
+  const poolBadge = `<span class="bf-pool-tag ${slot.slot_type === 'public' ? 'pool-public' : 'pool-interest'}">${slot.slot_type === 'public' ? '公共视野' : '个人交汇'}</span>`;
+  const srcHtml = buildDeduplicatedSourcesHtml(p.sources);
+  if (p.slot_status === 'empty_pool') {
+    return `<article class="ledger-row${roleCls}${isActive ? ' active' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div><div class="ledger-meta"><span>§0${idx + 1}</span>${poolBadge}</div><${tag} class="ledger-title">${escapeHtml(slot.topic || '暂缺新篇')}</${tag}><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p><button type="button" class="btn" onclick="event.stopPropagation(); toggleBriefingDrawer(true)">检查源设置</button></div><div class="resonance-col"><span class="res-label">↳ 空窗保留</span><span class="res-why">${escapeHtml(p.mechanism || '')}</span></div></article>`;
+  }
+  const rawFb = feedback?.[String(idx)] || null;
+  const fb = rawFb && (!rawFb.topic || rawFb.topic === String(slot.topic || '').trim().slice(0, 120)) ? rawFb : null;
   const showNote = st.noteDraftOpen === idx || ((fb?.signal === 'shallow' || fb?.signal === 'off_topic') && Boolean(fb?.note));
   const draftVal = st.noteDrafts?.has?.(idx) ? st.noteDrafts.get(idx) : (fb?.note || '');
-  return `<article class="ledger-row${isActive ? ' active' : ''}${isRead ? ' is-read' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div>
+  return `<article class="ledger-row${roleCls}${isActive ? ' active' : ''}${isRead ? ' is-read' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div>
       <div class="ledger-meta"><span>§0${idx + 1}</span>${srcHtml}${poolBadge}</div>
-      <h3 class="ledger-title">${escapeHtml(slot.topic || '')}</h3><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p>
-      <details class="bf-fold-details" ${isActive ? 'open' : ''}><summary onclick="event.stopPropagation()">机制拆解 · ${(p.perspectives || []).length} 条视角 · 开放问题</summary><div class="bf-fold-body">
+      <${tag} class="ledger-title">${escapeHtml(slot.topic || '')}</${tag}><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p>
+      <details class="bf-fold-details" ${isLead || isActive ? 'open' : ''}><summary onclick="event.stopPropagation()">机制拆解 · ${(p.perspectives || []).length} 条视角 · 开放问题</summary><div class="bf-fold-body">
         ${p.mechanism ? `<p style="margin-bottom:6px;">${escapeHtml(p.mechanism)}</p>` : ''}${(p.perspectives || []).length ? `<ul>${p.perspectives.map((/** @type {any} */ v) => `<li>${escapeHtml(v)}</li>`).join('')}</ul>` : ''}${p.open_question ? `<blockquote class="bf-question">${escapeHtml(p.open_question)}</blockquote>` : ''}
       </div></details>
       <div class="bf-row-foot" onclick="event.stopPropagation()">
@@ -166,25 +186,44 @@ export function buildNavRailHtml(issue, st) {
   ).join('');
   const tocHtml = slots.map((/** @type {any} */ s) => {
     const idx = Number(s.slot_index);
-    return `<button type="button" class="bf-tree-item${idx === st.activeSlotIdx ? ' active' : ''}" onclick="selectBriefingSlot(${idx})"><span>§0${idx + 1} ${escapeHtml(s.topic || '')}</span><span class="bf-tree-cnt">${(s.payload?.books || []).length}</span></button>`;
+    return `<button type="button" class="bf-tree-item${idx === st.activeSlotIdx ? ' active' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx}, true)"><span>§0${idx + 1} ${escapeHtml(s.topic || '')}</span><span class="bf-tree-cnt">${(s.payload?.books || []).length}</span></button>`;
   }).join('');
   return `<div class="bf-nav-group">§01 早报期次</div>${datesHtml}
     <div class="bf-nav-group">§02 本期主线</div>${tocHtml || '<span style="font-size:12px;color:var(--text-dim);padding:4px 10px;">待生成</span>'}
     <div class="bf-nav-group">§03 工作台视图</div>
     <button type="button" class="bf-tree-item${st.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')"><span>私有卷宗 Dossier</span></button>
+    <button type="button" class="bf-tree-item" onclick="openBriefingHistory()"><span>历史主题列表</span></button>
     <button type="button" class="bf-tree-item${st.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')"><span>源设置与 AI 记忆</span></button>`;
+}
+
+/** @param {HTMLElement | null} centerEl @returns {number | null} */
+export function findVisibleBriefingSlot(centerEl) {
+  const rows = centerEl?.querySelectorAll?.('.ledger-row[data-slot]');
+  if (!rows?.length || !centerEl) return null;
+  const cRect = centerEl.getBoundingClientRect();
+  if (centerEl.scrollTop + centerEl.clientHeight >= centerEl.scrollHeight - 24) {
+    return Number(rows[rows.length - 1].getAttribute('data-slot'));
+  }
+  const threshold = cRect.top + Math.max(80, cRect.height * 0.38);
+  let active = Number(rows[0].getAttribute('data-slot'));
+  rows.forEach((row) => {
+    if (row.getBoundingClientRect().top <= threshold) active = Number(row.getAttribute('data-slot'));
+  });
+  return active;
 }
 
 /** @param {HTMLElement} root */
 export function ensureWorkbenchShell(root) {
   if (root.querySelector('#bf-center-slot')) return;
   root.innerHTML = `<div class="bf-workbench"><aside class="bf-nav" id="bf-nav-slot"></aside><section class="bf-center" id="bf-center-slot"></section><div class="bf-sheet-backdrop" id="bf-backdrop" onclick="toggleBriefingDrawer(false)"></div><aside class="bf-detail is-closed-mobile" id="bf-detail-rail"><div class="bf-rail-tabs" id="bf-rail-tabs"></div><div id="bf-dossier-body"></div><div id="briefing-panel-slot" style="display:none;"></div></aside></div><footer class="bf-status" id="bf-status-bar"></footer>`;
+  root.querySelector('#bf-center-slot')?.addEventListener?.('scroll', () => { /** @type {any} */ (window).onBriefingCenterScroll?.(); }, { passive: true });
 }
 
 /** @param {any} issue @param {any} st @param {boolean} isRunning @param {boolean} isCapped @param {string} dStr @param {string} wd */
 export function buildCenterHtml(issue, st, isRunning, isCapped, dStr, wd) {
   const slots = issue?.slots || [], syncRunning = Boolean(issue?.wishlist_sync?.running);
   const leadSlot = slots.find((/** @type {any} */ s) => s.payload?.slot_status !== 'empty_pool') || slots[0];
+  const leadIdx = leadSlot ? Number(leadSlot.slot_index) : 0;
   const bodyHtml = st.offline && !issue
     ? '<div class="bf-banner is-amber"><span>当前处于离线模式，每日思想早报暂不可用（连接服务器后恢复）。</span></div>'
     : (st.loading || isRunning) && !slots.length
@@ -192,15 +231,13 @@ export function buildCenterHtml(issue, st, isRunning, isCapped, dStr, wd) {
       : st.loadError && !issue
         ? `<div class="bf-banner is-rose"><span>${escapeHtml(st.loadError)}</span><button type="button" class="btn" onclick="loadBriefingView()">重试</button></div>`
         : !slots.length
-          ? '<div class="bf-banner is-info"><span>尚未生成每日思想早报，点击右侧按钮开始首期合成。</span><button type="button" class="btn btn-primary" onclick="refreshBriefing(false)">生成第一期早报</button></div>'
-          : `<div class="bf-ledger">${slots.map((/** @type {any} */ s) => buildLedgerRowHtml(s, issue.feedback, syncRunning, st)).join('')}</div>`;
+          ? '<div class="bf-banner is-info"><span>尚未生成每日思想早报，点击下方按钮开始首期合成。</span><button type="button" class="btn btn-primary" onclick="refreshBriefing(false)">生成第一期早报</button></div>'
+          : `<div class="bf-ledger">${slots.map((/** @type {any} */ s) => buildLedgerRowHtml(s, issue.feedback, syncRunning, st, Number(s.slot_index) === leadIdx)).join('')}</div>`;
   const offInline = st.offline && issue ? '<div class="bf-banner is-amber"><span>当前处于离线模式，以下为本地缓存内容（重刷与同步已禁用）。</span></div>' : '';
   const errInline = st.loadError && issue ? `<div class="bf-banner is-rose"><span>${escapeHtml(st.loadError)}</span><button type="button" class="btn" onclick="loadBriefingView()">重试</button></div>` : '';
   const refInline = st.isRefreshing && slots.length && issue?.latest_run?.status !== 'running' ? '<div class="bf-banner is-info"><span>正在后台重新合成今日早报，完成后自动更新…</span></div>' : '';
-  const leadCopy = String(leadSlot?.payload?.phenomenon || '每天从双池 12 路深度源提炼跨界议题，关联私有馆藏与缺书心愿单。').slice(0, 400);
+  const bottomActions = `<div class="bf-bottom-actions"><button type="button" class="btn btn-primary" ${isRunning || isCapped || st.offline ? 'disabled' : ''} onclick="refreshBriefing(true)">${isRunning ? '合成中…' : '立即重刷'}</button><button type="button" class="btn" onclick="copyBriefingMarkdown()">复制 Markdown</button><button type="button" class="btn" onclick="openBriefingHistory()">历史主题列表</button><button type="button" class="btn" onclick="toggleBriefingDrawer()">历史与源设置</button></div>`;
   return `<button type="button" class="btn m-only" style="margin-bottom:10px;" onclick="switchTab('tonight')">‹ 返回今晚</button>
     <div class="bf-issue-rule${isRunning ? ' is-running' : ''}"><span>ISSUE ${escapeHtml(dStr)} · ${wd} · ${slots.length} 专题</span><span>DEEPSEEK · 今日早报 ¥${Number(issue?.spent_cny || 0).toFixed(2)} / ¥${Number(issue?.cap_cny || 0).toFixed(2)}</span></div>
-    <div class="bf-lead"><div class="bf-lead-copy"><h1>${escapeHtml(leadSlot?.topic || '每日思想早报')}</h1><p>${escapeHtml(leadCopy)}</p></div>
-      <div class="bf-lead-actions"><button type="button" class="btn btn-primary" ${isRunning || isCapped || st.offline ? 'disabled' : ''} onclick="refreshBriefing(true)">${isRunning ? '合成中…' : '立即重刷'}</button><button type="button" class="btn" onclick="copyBriefingMarkdown()">复制 Markdown</button><button type="button" class="btn" onclick="toggleBriefingDrawer()">历史与源设置</button></div></div>
-    ${offInline}${errInline}${refInline}${buildBannersHtml(issue, st.archiveDate)}${bodyHtml}`;
+    ${offInline}${errInline}${refInline}${buildBannersHtml(issue, st.archiveDate)}${bodyHtml}${bottomActions}`;
 }

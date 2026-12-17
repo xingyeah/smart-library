@@ -231,7 +231,26 @@ class BriefingUnitTests(_BriefingDBCase):
         with write_tx(self.db_path) as conn:
             conn.execute("UPDATE briefing_memory SET manual_override = '仅关注宏观与历史' WHERE id = 1")
         ctx2 = select.build_user_profile_context(self.db_path, persist_memory=True)
-        self.assertEqual(ctx2["memory_overlay"], "仅关注宏观与历史")
+        self.assertIn("仅关注宏观与历史", ctx2["memory_overlay"])
+        self.assertIn("系统缓冲", ctx2["memory_overlay"])
+
+        import datetime as _dt
+        today_str = _dt.date.today().isoformat()
+        with write_tx(self.db_path) as conn:
+            conn.execute(
+                "INSERT INTO briefing_runs (brief_date, trigger_source, status, lease_expires_at, started_at) VALUES (?, 'cli', 'ready', '2026-12-17T01:00:00Z', '2026-12-17T00:00:00Z')",
+                (today_str,),
+            )
+            rid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) VALUES (?, ?, 0, 'public', '旧版重复议题', ?, '2026-12-17T00:01:00Z')",
+                (rid, today_str, json.dumps({"sources": [{"feed_item_id": 10}]}),),
+            )
+            used_ids, prior_topics = select._collect_today_prior_context(conn, today_str)
+        self.assertIn(10, used_ids)
+        self.assertIn("旧版重复议题", prior_topics)
+        ordered = select._prefer_fresh_items([{"feed_item_id": 10}, {"feed_item_id": 20}], used_ids)
+        self.assertEqual([x["feed_item_id"] for x in ordered], [20, 10])
 
     def test_12_pool_degradation_and_all_empty_failure(self) -> None:
         conn = get_conn(self.db_path)
@@ -467,6 +486,76 @@ class BriefingRegressionTests(_BriefingDBCase):
             with mock.patch("config.load_runtime_config", return_value={"ai_briefing_cap_cny": bad}):
                 with self.assertRaises(ValueError):
                     config.get_briefing_cap_cny()
+
+    def test_24_candidate_limit_30_and_max_5_recommended_books(self) -> None:
+        self.assertEqual(ground.MAX_CANDIDATE_BOOKS, 30)
+        self.assertEqual(ground.MAX_RECOMMENDED_BOOKS, 5)
+        cand_map = {
+            i: {"book": {"id": i, "reading_status": "unread"}, "anchors": {f"B{i}.1": "anchor"}, "chapter_hint": ""}
+            for i in range(1, 7)
+        }
+        parsed = {
+            "books": [{"book_id": i, "role": "对照", "why": "w", "book_anchor_id": f"B{i}.1", "source_anchor_id": "S1"} for i in range(1, 7)],
+            "missing_books": [],
+        }
+        books, _ = ground._verify_llm_grounding(parsed, cand_map, {"S1": "src"})
+        self.assertEqual(len(books), 5)
+
+    def test_25_auto_export_missing_books_to_book_list_format_and_dedupe(self) -> None:
+        import os
+        from briefing import wishlist as wl_mod
+        from zlibfetch.booklist import parse_book_list
+
+        self._insert_book(10, "Existing Owned Book", author="Alice Smith")
+        target = self.tmp_root / "待下载书籍书名汇总_英文名版.md"
+        cfg_file = self.tmp_root / "config.json"
+        target.write_text(
+            "# 待下载书籍书名汇总（英文名版）\n\n"
+            "## 2026.11.14新书推荐\n\n"
+            "| 英文名 | 中文名（参考） | 作者 | 来源文章 | 简介 | 备注 |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| Already Listed Book | 已在列表书 | Bob | old.md | — | 备注 |\n\n"
+            "## 待确认 / 未识别\n\n",
+            encoding="utf-8",
+        )
+        cfg_file.write_text(json.dumps({"book_list_path": str(target)}), encoding="utf-8")
+        slots = [
+            {
+                "topic": "组织韧性与AI风险",
+                "payload": {
+                    "sources": [{"feed_name": "Guardian"}],
+                    "missing_books": [
+                        {"title_en": "Existing Owned Book", "title_zh": "已入库书", "author": "Alice Smith", "why": "skip owned"},
+                        {"title_en": "Already Listed Book", "title_zh": "已在列表", "author": "Bob", "why": "skip dup"},
+                        {"title_en": "", "title_zh": "纯中文跳过", "author": "X", "why": "skip zh"},
+                        {"title_en": "The Resilience Imperative", "title_zh": "韧性律令", "author": "Jane Doe", "why": "解释系统恢复边界"},
+                    ],
+                },
+            },
+            {
+                "topic": "第二议题",
+                "payload": {
+                    "sources": [{"feed_name": "MIT"}],
+                    "missing_books": [
+                        {"title_en": "Design for Failure", "title_zh": "容错设计", "author": "John Roe", "why": "组织容错框架"},
+                    ],
+                },
+            },
+        ]
+        with mock.patch.object(config, "CONFIG_PATH", cfg_file), \
+             mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LIBRARY_BRIEFING_WISHLIST_PATH", None)
+            count = wl_mod.auto_export_missing_books(self.db_path, "2026-12-17", slots)
+            self.assertEqual(count, 2)
+            self.assertEqual(wl_mod.auto_export_missing_books(self.db_path, "2026-12-17", slots), 0)
+        text = target.read_text(encoding="utf-8")
+        self.assertIn("## 2026.12.17每日早报推荐", text)
+        self.assertLess(text.index("## 2026.12.17每日早报推荐"), text.index("## 待确认 / 未识别"))
+        self.assertIn("每日思想早报/组织韧性与AI风险", text)
+        self.assertEqual(text.count("## 2026.12.17每日早报推荐"), 1)
+        parsed = parse_book_list(target)
+        titles = {e.english_title for e in parsed.entries}
+        self.assertEqual(titles, {"Already Listed Book", "The Resilience Imperative", "Design for Failure"})
 
 
 if __name__ == "__main__":

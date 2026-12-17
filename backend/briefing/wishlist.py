@@ -30,8 +30,21 @@ _add_lock = threading.Lock()
 _sync_lock = threading.Lock()
 _sync_state: Dict[str, Any] = {"running": False, "last_result": None, "last_error": ""}
 
-_TABLE_HEADER = "| 英文名 | 中文名 | 作者 | 推荐理由 | 日期 | 专题 |\n| --- | --- | --- | --- | --- | --- |"
+_TABLE_HEADER = "| 英文名 | 中文名（参考） | 作者 | 来源文章 | 简介 | 备注 |\n| --- | --- | --- | --- | --- | --- |"
 _ASCII_LETTERS_RE = re.compile(r"[A-Za-z]")
+_UNRECOGNISED_LINE_RE = re.compile(rf"(?m)^{re.escape(UNRECOGNISED_SECTION_HEADING)}.*$")
+
+
+def resolve_book_list_target() -> Path:
+    """Resolve target wishlist Markdown: explicit env override > configured book_list_path > isolated briefing wishlist."""
+    if os.environ.get("LIBRARY_BRIEFING_WISHLIST_PATH") is not None:
+        return config.get_briefing_wishlist_path()
+    raw = str(config.load_runtime_config(config.CONFIG_PATH).get("book_list_path") or "").strip()
+    if raw:
+        candidate = Path(raw).expanduser().resolve()
+        if candidate.is_file():
+            return candidate
+    return config.get_briefing_wishlist_path()
 
 
 def get_sync_status() -> Dict[str, Any]:
@@ -70,30 +83,48 @@ def _ensure_wishlist_template(path: Path) -> str:
     return initial
 
 
+def _insert_row_into_markdown(text: str, heading: str, row_line: str) -> str:
+    sec_match = re.search(rf"(?m)^{re.escape(heading)}\s*$", text)
+    if sec_match:
+        after_sec = text[sec_match.end():]
+        next_sec = re.search(r"(?m)^##\s+", after_sec)
+        insert_at = sec_match.end() + (next_sec.start() if next_sec else len(after_sec))
+        head, tail = text[:insert_at].rstrip(), text[insert_at:].lstrip("\n")
+        return f"{head}\n{row_line}\n\n{tail}" if tail else f"{head}\n{row_line}\n"
+    block = f"{heading}\n\n{_TABLE_HEADER}\n{row_line}"
+    marker = _UNRECOGNISED_LINE_RE.search(text)
+    if marker:
+        head, tail = text[:marker.start()].rstrip(), text[marker.start():]
+        return f"{head}\n\n{block}\n\n{tail}"
+    return f"{text.rstrip()}\n\n{block}\n\n{UNRECOGNISED_SECTION_HEADING}\n"
+
+
 def append_wishlist_markdown(row_data: Dict[str, Any]) -> bool:
-    """Append a sanitized 6-column book row before `## 待确认` in isolated briefing_wishlist.md."""
+    """Append a sanitized 6-column book row into the target wishlist Markdown (deduplicated by English title)."""
     title_en = sanitize_md_cell(row_data.get("title_en"))
-    if not title_en:
+    if not title_en or len(_ASCII_LETTERS_RE.findall(title_en)) < 3:
         return False
-    wl_path = config.get_briefing_wishlist_path()
+    wl_path = resolve_book_list_target()
+    brief_date = sanitize_md_cell(row_data.get("brief_date")) or "—"
+    topic = sanitize_md_cell(row_data.get("topic")) or "综合"
+    date_dot = brief_date.replace("-", ".") if re.fullmatch(r"\d{4}-\d{2}-\d{2}", brief_date) else ""
+    heading = f"## {date_dot}每日早报推荐" if date_dot else "## 每日早报推荐"
     row_line = "| " + " | ".join(
         [
             title_en,
             sanitize_md_cell(row_data.get("title_zh")) or "—",
             sanitize_md_cell(row_data.get("author")) or "—",
+            sanitize_md_cell(f"每日思想早报/{topic}"),
             sanitize_md_cell(row_data.get("why")) or "每日思想早报推荐",
-            sanitize_md_cell(row_data.get("brief_date")) or "—",
-            sanitize_md_cell(row_data.get("topic")) or "—",
+            sanitize_md_cell(f"来源：每日早报自动推荐；日期：{brief_date}"),
         ]
     ) + " |"
     with _file_lock:
         text = _ensure_wishlist_template(wl_path)
-        if UNRECOGNISED_SECTION_HEADING in text:
-            head, tail = text.split(UNRECOGNISED_SECTION_HEADING, 1)
-            new_text = f"{head.rstrip()}\n{row_line}\n\n{UNRECOGNISED_SECTION_HEADING}{tail}"
-        else:
-            new_text = f"{text.rstrip()}\n{row_line}\n\n{UNRECOGNISED_SECTION_HEADING}\n"
-        _atomic_write_text(wl_path, new_text)
+        existing_keys = {entry.key for entry in parse_book_list(wl_path).entries}
+        if norm_text(title_en) in existing_keys:
+            return False
+        _atomic_write_text(wl_path, _insert_row_into_markdown(text, heading, row_line))
     return True
 
 
@@ -185,6 +216,44 @@ def add_to_briefing_wishlist(db_path: Path, body: Dict[str, Any]) -> Dict[str, A
     status = _probe_zlib_status(title_en)
     with _add_lock:
         return _persist_wishlist_locked(db_path, body, status)
+
+
+def auto_export_missing_books(db_path: Path, brief_date: str, slots: List[Dict[str, Any]]) -> int:
+    """Auto-append eligible missing_books from a briefing run into the configured download list."""
+    raw_items: List[Dict[str, Any]] = []
+    for slot in slots or []:
+        payload = slot.get("payload") or {}
+        src_feed = str(((payload.get("sources") or [{}])[0]).get("feed_name") or "").strip()[:80]
+        for mb in payload.get("missing_books") or []:
+            title_en = str(mb.get("title_en") or "").strip()[:200]
+            if len(_ASCII_LETTERS_RE.findall(title_en)) < 3:
+                continue
+            raw_items.append({
+                "title_en": title_en,
+                "title_zh": str(mb.get("title_zh") or "").strip()[:200],
+                "author": str(mb.get("author") or "").strip()[:120],
+                "why": str(mb.get("why") or "").strip()[:240],
+                "brief_date": brief_date,
+                "topic": str(slot.get("topic") or "").strip()[:80],
+                "source_feed": src_feed,
+            })
+    if not raw_items:
+        return 0
+    conn = get_conn(db_path)
+    try:
+        lib_books = _load_candidate_library_books(conn, raw_items)
+    finally:
+        conn.close()
+    exported_count = 0
+    with _add_lock:
+        for item in raw_items:
+            entry = BookEntry(item["title_en"], item["title_zh"], split_authors(item["author"]))
+            if lib_books and find_library_match(entry, lib_books) is not None:
+                continue
+            res = _persist_wishlist_locked(db_path, item, "cli_unavailable")
+            if not res.get("already_exists") and res.get("exported_to_md"):
+                exported_count += 1
+    return exported_count
 
 
 def _item_fragments(item: Dict[str, Any]) -> List[str]:
@@ -350,7 +419,7 @@ def start_wishlist_sync(db_path: Path = DB_PATH) -> Dict[str, Any]:
     """Validate preflight configuration and launch isolated background zlibfetch+ingest sync."""
     runtime_cfg = config.load_runtime_config(config.CONFIG_PATH)
     configured_path(runtime_cfg, DOWNLOAD_DIR_KEY)
-    wl_path = config.get_briefing_wishlist_path()
+    wl_path = resolve_book_list_target()
     if not _read_wishlist_ok(wl_path):
         raise ValueError(f"briefing_wishlist_malformed: missing file or {UNRECOGNISED_SECTION_HEADING} anchor in {wl_path}")
     with _sync_lock:

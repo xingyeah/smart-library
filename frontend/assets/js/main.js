@@ -59,7 +59,7 @@ import {
   setReaderLineHeight, setReaderTheme, toggleReaderSidebar, toggleReaderWidth,
 } from './reader_prefs.js';
 import {
-  addBriefingWishlist, copyBriefingMarkdown, loadBriefingView, openBriefingBook, openBriefingDossier,
+  addBriefingWishlist, copyBriefingMarkdown, loadBriefingView, onBriefingCenterScroll, openBriefingBook, openBriefingDossier,
   refreshBriefing, selectBriefingSlot, stopBriefingPolling, submitBriefingFeedback,
   switchBriefingRailTab, syncBriefingWishlist, toggleBriefingAnchor, toggleBriefingBookWant,
   toggleBriefingDrawer, toggleBriefingRead,
@@ -68,6 +68,9 @@ import {
   briefingAddFeed, briefingBackToday, briefingDeleteFeed, briefingResetMemory, briefingSaveMemory,
   briefingSelectArchive, briefingToggleFeed,
 } from './briefing_panel.js';
+import {
+  closeBriefingHistory, openBriefingHistory, openHistoryRun, setBriefingHistoryFilter,
+} from './briefing_history.js';
 
 export function postToLibraryApp(message) {
   window.webkit.messageHandlers.library.postMessage(message);
@@ -136,10 +139,11 @@ Object.assign(window, {
   onReaderTocClick, stepReaderChapter, navigateReaderChapter, openOnlineReader, scrollToReaderAnchor,
   toggleAppOfflineCopy, libraryAppSetOffline, showAuthorBooks, exitAuthorFilter,
   loadBriefingView, refreshBriefing, toggleBriefingDrawer, copyBriefingMarkdown, openBriefingBook, openBriefingDossier,
-  selectBriefingSlot, toggleBriefingRead, switchBriefingRailTab,
+  selectBriefingSlot, onBriefingCenterScroll, toggleBriefingRead, switchBriefingRailTab,
   toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist, syncBriefingWishlist,
   toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,
   briefingToggleFeed, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory,
+  openBriefingHistory, closeBriefingHistory, setBriefingHistoryFilter, openHistoryRun,
 });
 
 // Initial boot

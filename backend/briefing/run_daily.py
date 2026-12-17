@@ -24,7 +24,7 @@ from briefing import (
     BriefingError,
     BriefingLeaseConflict,
 )
-from briefing import feeds, fetch, ground, select, store
+from briefing import feeds, fetch, ground, select, store, wishlist
 
 EXIT_OK = 0
 EXIT_UNEXPECTED = 1
@@ -119,6 +119,7 @@ def _execute_stages(opts: DailyRunOptions, model: str, brief_date: str) -> Dict[
         cooldown_days=opts.cooldown_days,
         no_llm=opts.no_llm,
         model=model,
+        memory_overlay=str((sel.get("profile") or {}).get("memory_overlay") or ""),
     )
     grounded_slots: List[Dict[str, Any]] = []
     for slot in sel["slots"]:
@@ -132,6 +133,25 @@ def _execute_stages(opts: DailyRunOptions, model: str, brief_date: str) -> Dict[
         "cost_cny": round(total_cost, 6),
         "degraded_reason": sel.get("degraded_reason") or "",
     }
+
+
+def complete_briefing_run(db_path: Path, run_id: int, brief_date: str, res: Dict[str, Any]) -> int:
+    """Persist finished briefing slots and auto-export unowned English missing_books to the download list."""
+    store.finalize_briefing_run(
+        db_path,
+        store.BriefingOutcome(
+            run_id=run_id,
+            brief_date=brief_date,
+            slots=res["slots"],
+            cost_cny=res["cost_cny"],
+            degraded_reason=res["degraded_reason"],
+        ),
+    )
+    try:
+        return wishlist.auto_export_missing_books(db_path, brief_date, res["slots"])
+    except Exception as exc:
+        logging.getLogger("briefing").warning("Auto-export missing_books failed: %s", exc)
+        return 0
 
 
 def run_daily_pipeline(opts: DailyRunOptions) -> Dict[str, Any]:
@@ -151,16 +171,7 @@ def run_daily_pipeline(opts: DailyRunOptions) -> Dict[str, Any]:
         return {"run_id": run_id, "brief_date": brief_date, "already_ready": True, "slots": []}
     try:
         res = _execute_stages(opts, model, brief_date)
-        store.finalize_briefing_run(
-            opts.db_path,
-            store.BriefingOutcome(
-                run_id=run_id,
-                brief_date=brief_date,
-                slots=res["slots"],
-                cost_cny=res["cost_cny"],
-                degraded_reason=res["degraded_reason"],
-            ),
-        )
+        res["wishlist_exported"] = complete_briefing_run(opts.db_path, run_id, brief_date, res)
         res["run_id"] = run_id
         res["already_ready"] = False
         return res

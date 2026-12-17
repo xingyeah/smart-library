@@ -220,6 +220,42 @@ class BriefingApiTests(_BriefingApiCase):
         self.assertEqual(ok1.status, 200)
         self.assertEqual(ok2.json_body()["feedback"]["signal"], "shallow")
 
+        with write_tx(self.db_path) as conn:
+            conn.execute("INSERT INTO briefing_runs (brief_date, trigger_source, status, started_at, lease_expires_at) VALUES ('2026-12-16', 'manual', 'ready', '2026-12-16T01:00:00Z', '2026-12-16T01:05:00Z')")
+            old_run_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) "
+                "VALUES (?, '2026-12-16', 0, 'public', 'T', ?, '2026-12-16T01:00:00Z')",
+                (old_run_id, json.dumps({"phenomenon": "old", "books": []})),
+            )
+            conn.execute("INSERT INTO briefing_runs (brief_date, trigger_source, status, started_at, lease_expires_at) VALUES ('2026-12-16', 'manual', 'ready', '2026-12-16T02:00:00Z', '2026-12-16T02:05:00Z')")
+            new_run_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) "
+                "VALUES (?, '2026-12-16', 0, 'public', 'Brand New Topic', ?, '2026-12-16T02:00:00Z')",
+                (new_run_id, json.dumps({"phenomenon": "new", "books": []})),
+            )
+        arch_new = self._call("GET", "/api/briefing/archive", qs={"date": ["2026-12-16"]}).json_body()
+        self.assertEqual(arch_new["feedback"], {})
+        self.assertEqual(arch_new["run_id"], new_run_id)
+        arch_old = self._call("GET", "/api/briefing/archive", qs={"date": ["2026-12-16"], "run_id": [str(old_run_id)]}).json_body()
+        self.assertEqual(arch_old["run_id"], old_run_id)
+        self.assertEqual(arch_old["feedback"]["0"]["signal"], "shallow")
+
+        hist = self._call("GET", "/api/briefing/history").json_body()
+        self.assertGreaterEqual(len(hist["items"]), 2)
+        topics = [it["topic"] for it in hist["items"]]
+        self.assertIn("Brand New Topic", topics)
+        self.assertIn("T", topics)
+
+        today_new = self._call("GET", "/api/briefing/today").json_body()
+        self.assertEqual(today_new["feedback"], {})
+        ok3 = self._call("POST", "/api/briefing/feedback", body={"brief_date": "2026-12-16", "slot_index": 0, "topic": "Brand New Topic", "signal": "useful", "note": ""})
+        self.assertEqual(ok3.status, 200)
+        with write_tx(self.db_path) as conn:
+            rows = conn.execute("SELECT topic FROM briefing_feedback WHERE brief_date = '2026-12-16' AND slot_index = 0 ORDER BY id").fetchall()
+        self.assertEqual([r["topic"] for r in rows], ["T", "Brand New Topic"])
+
     def test_06_feeds_redaction_proxy_flag_add_toggle_and_builtin_protection(self) -> None:
         with write_tx(self.db_path) as conn:
             conn.execute("UPDATE briefing_feeds SET last_error = 'err https://alice:pw@host.test/feed' WHERE id = 1")

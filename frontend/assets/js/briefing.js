@@ -2,9 +2,10 @@
 import { appState } from './state.js';
 import { escapeHtml, showMobileNotice } from './utils.js';
 import { registerBriefingHost, renderBriefingPanel } from './briefing_panel.js';
+import { registerHistoryHost } from './briefing_history.js';
 import {
   buildBriefingMarkdown, buildCenterHtml, buildDossierBodyHtml,
-  buildNavRailHtml, ensureWorkbenchShell, safeHref,
+  buildNavRailHtml, ensureWorkbenchShell, findVisibleBriefingSlot, safeHref,
 } from './briefing_view.js';
 
 export { safeHref };
@@ -20,9 +21,8 @@ const state = {
   activeSlotIdx: 0, readSlots: new Set(), expandedAnchors: new Set(), busyWish: new Set(), noteDraftOpen: null, noteDrafts: new Map(), lastRenderedDate: '',
 };
 
-let todaySeq = 0;
-let archiveSeq = 0;
-let panelLoadedKey = '';
+let todaySeq = 0, archiveSeq = 0, panelLoadedKey = '', suppressSpyUntil = 0;
+const isDrawerVp = () => window.matchMedia('(max-width: 1024px)').matches;
 
 /** @param {HTMLElement | null} el */
 function animateOrient(el) {
@@ -39,21 +39,14 @@ export function stopBriefingPolling() {
 
 function scheduleNextPoll() {
   if (state.pollTimer || state.archiveDate) return;
-  if (appState.currentTab !== 'briefing' || document.body.classList.contains('app-offline')) {
-    stopBriefingPolling(); return;
-  }
+  if (appState.currentTab !== 'briefing' || document.body.classList.contains('app-offline')) { stopBriefingPolling(); return; }
   state.pollTimer = setTimeout(async () => {
     state.pollTimer = null;
-    if (appState.currentTab !== 'briefing' || document.body.classList.contains('app-offline') || state.archiveDate) {
-      stopBriefingPolling(); return;
-    }
+    if (appState.currentTab !== 'briefing' || document.body.classList.contains('app-offline') || state.archiveDate) { stopBriefingPolling(); return; }
     state.pollTicks += 1;
     if (state.pollTicks >= MAX_POLL_TICKS) {
-      stopBriefingPolling();
-      state.isRefreshing = false;
-      state.loadError = '后台生成超时，可点击“立即重刷”重试或稍后查看';
-      renderBriefingView(false);
-      return;
+      stopBriefingPolling(); state.isRefreshing = false;
+      state.loadError = '后台生成超时，可点击“立即重刷”重试或稍后查看'; renderBriefingView(false); return;
     }
     await fetchAndRenderToday(true);
   }, POLL_INTERVAL_MS);
@@ -63,6 +56,9 @@ registerBriefingHost({
   onSelectDate: dateStr => loadBriefingArchiveDate(dateStr),
   onBackToday: () => { state.archiveDate = null; loadBriefingView(); },
 });
+registerHistoryHost({
+  onSelectRun: (dateStr, runId, slotIdx) => loadBriefingArchiveDate(dateStr, runId, slotIdx),
+});
 
 /** @param {string} url @param {any} body */
 async function postBriefingJson(url, body) {
@@ -70,27 +66,34 @@ async function postBriefingJson(url, body) {
   return { resp, data: await resp.json().catch(() => ({})) };
 }
 
-/** @param {string | null} dateStr */
-async function fetchAndRenderArchive(dateStr) {
-  const seq = ++archiveSeq;
-  state.loading = true;
-  renderBriefingView(false);
+/** @param {any} data */
+function syncIssueEpoch(data) {
+  const sig = `${data?.brief_date || ''}|${data?.run_id || ''}|${(data?.slots || []).map((/** @type {any} */ s) => `${s.slot_index}:${s.topic || ''}`).join('|')}`;
+  if (state.lastRenderedDate && state.lastRenderedDate !== sig) {
+    state.readSlots.clear(); state.noteDrafts.clear(); state.noteDraftOpen = null;
+    if (data?.slots?.length) state.activeSlotIdx = Number(data.slots[0].slot_index);
+  }
+  if (data?.brief_date || data?.slots?.length) state.lastRenderedDate = sig;
+}
+
+/** @param {string | null} dateStr @param {number | null} [runId] @param {number} [slotIdx] */
+async function fetchAndRenderArchive(dateStr, runId = null, slotIdx = 0) {
+  const seq = ++archiveSeq; state.loading = true; renderBriefingView(false);
   try {
-    const resp = await fetch(`/api/briefing/archive?date=${encodeURIComponent(dateStr || '')}`, { cache: 'no-store' });
+    const qRun = runId ? `&run_id=${encodeURIComponent(String(runId))}` : '';
+    const resp = await fetch(`/api/briefing/archive?date=${encodeURIComponent(dateStr || '')}${qRun}`, { cache: 'no-store' });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.detail || `加载历史早报失败 (${resp.status})`);
     if (seq !== archiveSeq || state.archiveDate !== dateStr) return;
-    if (data.brief_date && state.lastRenderedDate && state.lastRenderedDate !== data.brief_date) state.readSlots.clear();
-    state.lastRenderedDate = data.brief_date || state.lastRenderedDate;
+    syncIssueEpoch(data);
     state.archiveDates = data.available_dates || state.archiveDates;
     state.issue = { ...data, today: state.todayDate || data.brief_date, is_fallback: false, latest_run: null, wishlist_sync: {} };
-    state.activeSlotIdx = Number(data.slots?.[0]?.slot_index ?? 0);
+    state.activeSlotIdx = Number((data.slots || []).some((/** @type {any} */ s) => Number(s.slot_index) === slotIdx) ? slotIdx : (data.slots?.[0]?.slot_index ?? 0));
     state.loadError = '';
-  } catch (err) {
-    if (seq === archiveSeq) state.loadError = /** @type {Error} */ (err).message;
-  } finally {
-    if (seq === archiveSeq) { state.loading = false; renderBriefingView(false); }
-  }
+    const c = document.getElementById('bf-center-slot'), r = document.getElementById('bf-detail-rail');
+    if (c) c.scrollTop = 0; if (r) r.scrollTop = 0;
+  } catch (err) { if (seq === archiveSeq) state.loadError = /** @type {Error} */ (err).message; }
+  finally { if (seq === archiveSeq) { state.loading = false; renderBriefingView(false); } }
 }
 
 /** @param {boolean} [isPoll] */
@@ -108,26 +111,20 @@ async function fetchAndRenderToday(isPoll = false) {
     if (seq !== todaySeq || state.archiveDate) return;
     if (data.today) state.todayDate = data.today;
     if (archRes?.ok) { const a = await archRes.json().catch(() => ({})); state.archiveDates = a.available_dates || []; }
-    if (data.brief_date && state.lastRenderedDate && state.lastRenderedDate !== data.brief_date) state.readSlots.clear();
-    state.lastRenderedDate = data.brief_date || state.lastRenderedDate;
     const hadSlots = (state.issue?.slots || []).length > 0;
+    syncIssueEpoch(data);
     state.issue = data; state.loadError = '';
     if (!hadSlots && data.slots?.length) state.activeSlotIdx = Number(data.slots[0].slot_index);
-    const runIsRunning = data.latest_run?.status === 'running';
-    const syncRunning = Boolean(data.wishlist_sync?.running);
+    const runIsRunning = data.latest_run?.status === 'running', syncRunning = Boolean(data.wishlist_sync?.running);
     if (!runIsRunning) state.isRefreshing = false;
     stillNeedPoll = runIsRunning || syncRunning;
   } catch (err) {
     if (seq !== todaySeq) return;
-    state.loadError = /** @type {Error} */ (err).message;
-    state.isRefreshing = false;
-    stillNeedPoll = false;
+    state.loadError = /** @type {Error} */ (err).message; state.isRefreshing = false; stillNeedPoll = false;
   } finally {
     if (seq === todaySeq) {
-      state.loading = false;
-      renderBriefingView(isPoll);
-      if (stillNeedPoll && !state.archiveDate) scheduleNextPoll();
-      else stopBriefingPolling();
+      state.loading = false; renderBriefingView(isPoll);
+      if (stillNeedPoll && !state.archiveDate) scheduleNextPoll(); else stopBriefingPolling();
     }
   }
 }
@@ -139,58 +136,64 @@ export async function loadBriefingView() {
   await fetchAndRenderToday(false);
 }
 
-/** @param {string} dateStr */
-export async function loadBriefingArchiveDate(dateStr) {
+/** @param {string} dateStr @param {number | null} [runId] @param {number} [slotIdx] */
+export async function loadBriefingArchiveDate(dateStr, runId = null, slotIdx = 0) {
   stopBriefingPolling();
   panelLoadedKey = '';
-  if (state.todayDate && dateStr === state.todayDate) {
-    state.archiveDate = null; await fetchAndRenderToday(false);
-  } else {
-    state.archiveDate = dateStr; await fetchAndRenderArchive(dateStr);
-  }
-  if (window.matchMedia('(max-width: 768px)').matches) toggleBriefingDrawer(false);
+  if (!runId && state.todayDate && dateStr === state.todayDate) { state.archiveDate = null; await fetchAndRenderToday(false); }
+  else { state.archiveDate = dateStr; await fetchAndRenderArchive(dateStr, runId, slotIdx); }
+  if (isDrawerVp()) toggleBriefingDrawer(false);
 }
 
 /** @param {'dossier' | 'panel'} tab */
 export function switchBriefingRailTab(tab) {
   state.railTab = tab;
   if (tab === 'panel') panelLoadedKey = '';
-  if (window.matchMedia('(max-width: 768px)').matches) state.drawerOpen = true;
+  if (isDrawerVp()) state.drawerOpen = true;
   renderBriefingView(false);
 }
 
 /** @param {boolean} [forceOpen] */
 export function toggleBriefingDrawer(forceOpen) {
-  const isMobile = window.matchMedia('(max-width: 768px)').matches;
+  const isMobile = isDrawerVp();
   const open = typeof forceOpen === 'boolean' ? forceOpen : !(state.railTab === 'panel' && (state.drawerOpen || !isMobile));
-  state.drawerOpen = open;
-  state.railTab = open ? 'panel' : 'dossier';
+  state.drawerOpen = open; state.railTab = open ? 'panel' : 'dossier';
   if (open) panelLoadedKey = '';
   renderBriefingView(false);
 }
 
-/** @param {number} slotIdx */
-export function selectBriefingSlot(slotIdx) {
-  state.activeSlotIdx = slotIdx;
-  state.railTab = 'dossier';
-  if (window.matchMedia('(max-width: 768px)').matches) state.drawerOpen = false;
-  renderBriefingView(false);
-  animateOrient(document.getElementById('bf-dossier-body'));
+/** @param {number} slotIdx @param {boolean} [scrollRow] */
+export function selectBriefingSlot(slotIdx, scrollRow = false) {
+  suppressSpyUntil = Date.now() + 600;
+  state.activeSlotIdx = slotIdx; state.railTab = 'dossier';
+  if (isDrawerVp()) state.drawerOpen = false;
+  renderBriefingView(false); animateOrient(document.getElementById('bf-dossier-body'));
+  const rail = document.getElementById('bf-detail-rail');
+  if (rail) rail.scrollTop = 0;
+  if (scrollRow) document.querySelector(`#bf-center-slot .ledger-row[data-slot="${slotIdx}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+}
+
+export function onBriefingCenterScroll() {
+  if (Date.now() < suppressSpyUntil || state.railTab !== 'dossier' || isDrawerVp()) return;
+  const nextIdx = findVisibleBriefingSlot(document.getElementById('bf-center-slot'));
+  if (nextIdx == null || nextIdx === state.activeSlotIdx) return;
+  state.activeSlotIdx = nextIdx;
+  document.querySelectorAll('#bf-center-slot .ledger-row[data-slot], #bf-nav-slot .bf-tree-item[data-slot]')
+    .forEach(el => el.classList.toggle('active', Number(el.getAttribute('data-slot')) === nextIdx));
+  const dosEl = document.getElementById('bf-dossier-body'), rail = document.getElementById('bf-detail-rail');
+  if (dosEl) dosEl.innerHTML = buildDossierBodyHtml(state.issue, nextIdx, Boolean(state.issue?.wishlist_sync?.running), state);
+  if (rail) rail.scrollTop = 0;
 }
 
 /** @param {number} slotIdx */
 export function toggleBriefingRead(slotIdx) {
-  if (state.readSlots.has(slotIdx)) state.readSlots.delete(slotIdx);
-  else state.readSlots.add(slotIdx);
+  if (state.readSlots.has(slotIdx)) state.readSlots.delete(slotIdx); else state.readSlots.add(slotIdx);
   renderBriefingView(false);
 }
 
 /** @param {boolean} [force] */
 export async function refreshBriefing(force = true) {
-  state.archiveDate = null;
-  state.isRefreshing = true;
-  stopBriefingPolling();
-  renderBriefingView(false);
+  state.archiveDate = null; state.isRefreshing = true; stopBriefingPolling(); renderBriefingView(false);
   try {
     const { resp, data } = await postBriefingJson('/api/briefing/refresh', { force });
     if (resp.status === 409) { showMobileNotice('今日早报正在后台生成中，请稍候'); await fetchAndRenderToday(true); state.isRefreshing = false; return; }
@@ -200,9 +203,7 @@ export async function refreshBriefing(force = true) {
     showMobileNotice('已开始生成早报，完成后自动更新');
     await fetchAndRenderToday(true);
   } catch (err) {
-    state.isRefreshing = false;
-    showMobileNotice('连接服务器失败，无法触发早报生成');
-    renderBriefingView(false);
+    state.isRefreshing = false; showMobileNotice('连接服务器失败，无法触发早报生成'); renderBriefingView(false);
   }
 }
 
@@ -226,7 +227,9 @@ export async function submitBriefingFeedback(slotIdx, signal, submitNote = false
   const slot = (issue?.slots || []).find((/** @type {any} */ s) => Number(s.slot_index) === slotIdx);
   if (!issue?.brief_date || !slot) return;
   const noteEl = /** @type {HTMLInputElement | null} */ (document.getElementById(`bf-fb-note-${slotIdx}`));
-  const note = submitNote ? (noteEl?.value.trim() ?? '') : ((issue.feedback?.[String(slotIdx)]?.note) || '');
+  const rawFb = issue.feedback?.[String(slotIdx)];
+  const matchedFb = rawFb && (!rawFb.topic || rawFb.topic === String(slot.topic || '').trim().slice(0, 120)) ? rawFb : null;
+  const note = submitNote ? (noteEl?.value.trim() ?? '') : (matchedFb?.note || '');
   state.noteDraftOpen = (signal === 'shallow' || signal === 'off_topic') && !submitNote ? slotIdx : null;
   if (submitNote) state.noteDrafts.delete(slotIdx);
   else if (noteEl) state.noteDrafts.set(slotIdx, noteEl.value);
@@ -248,9 +251,8 @@ export async function addBriefingWishlist(slotIdx, missingIdx) {
   state.busyWish.add(key); renderBriefingView(false);
   try {
     const { resp, data } = await postBriefingJson('/api/briefing/wishlist', {
-      action: 'add', title_en: item.title_en || '', title_zh: item.title_zh || '', author: item.author || '',
-      why: item.why || '', brief_date: issue.today || issue.brief_date || '', topic: slot.topic || '',
-      source_feed: slot.payload?.sources?.[0]?.feed_name || '',
+      action: 'add', title_en: item.title_en || '', title_zh: item.title_zh || '', author: item.author || '', why: item.why || '',
+      brief_date: issue.today || issue.brief_date || '', topic: slot.topic || '', source_feed: slot.payload?.sources?.[0]?.feed_name || '',
     });
     if (!resp.ok) throw new Error(data.detail || '加入心愿单失败');
     const liveSlot = (state.issue?.slots || []).find((/** @type {any} */ s) => Number(s.slot_index) === slotIdx);
@@ -273,8 +275,7 @@ export async function syncBriefingWishlist() {
 
 /** @param {string} anchorKey */
 export function toggleBriefingAnchor(anchorKey) {
-  if (state.expandedAnchors.has(anchorKey)) state.expandedAnchors.delete(anchorKey);
-  else state.expandedAnchors.add(anchorKey);
+  if (state.expandedAnchors.has(anchorKey)) state.expandedAnchors.delete(anchorKey); else state.expandedAnchors.add(anchorKey);
   renderBriefingView(false);
 }
 
@@ -282,9 +283,8 @@ export async function copyBriefingMarkdown() {
   const issue = state.issue;
   if (!issue?.slots?.length) { showMobileNotice('当前没有可导出的早报内容'); return; }
   const text = buildBriefingMarkdown(issue);
-  try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); showMobileNotice('已复制 Markdown 早报笔记'); return; }
-  } catch (e) { /* Fallback to readOnly textarea for non-HTTPS origins. */ }
+  try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); showMobileNotice('已复制 Markdown 早报笔记'); return; } }
+  catch (e) { /* Fallback to readOnly textarea for non-HTTPS origins. */ }
   const ta = document.createElement('textarea');
   try {
     ta.value = text; ta.readOnly = true; ta.style.cssText = 'position:fixed;left:-9999px;top:0;';
@@ -321,7 +321,7 @@ export function renderBriefingView(isPoll = false) {
   if (railEl) railEl.classList.toggle('is-closed-mobile', !state.drawerOpen);
   if (backEl) backEl.classList.toggle('is-open', state.drawerOpen);
   const tabsEl = document.getElementById('bf-rail-tabs'), dosEl = document.getElementById('bf-dossier-body'), panEl = document.getElementById('briefing-panel-slot');
-  if (tabsEl) tabsEl.innerHTML = `<button type="button" class="bf-rail-tab${state.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')">BOOK DOSSIER · 卷宗</button><button type="button" class="bf-rail-tab${state.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')">历史与源设置</button><button type="button" class="btn m-only bf-drawer-close" style="padding:4px 8px;font-size:12px;" onclick="toggleBriefingDrawer(false)">✕</button>`;
+  if (tabsEl) tabsEl.innerHTML = `<button type="button" class="bf-rail-tab${state.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')">BOOK DOSSIER · 卷宗</button><button type="button" class="bf-rail-tab${state.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')">历史与源设置</button><button type="button" class="btn bf-drawer-close" style="padding:4px 8px;font-size:12px;" onclick="toggleBriefingDrawer(false)">✕</button>`;
   if (dosEl) { dosEl.style.display = state.railTab === 'panel' ? 'none' : ''; if (state.railTab !== 'panel') dosEl.innerHTML = buildDossierBodyHtml(issue, state.activeSlotIdx, syncRunning, state); }
   if (panEl) {
     panEl.style.display = state.railTab === 'panel' ? '' : 'none';
@@ -340,9 +340,9 @@ export function openBriefingBook(bookId) { /** @type {any} */ (window).openBookM
 
 /** @param {number} slotIdx */
 export function openBriefingDossier(slotIdx) {
-  state.activeSlotIdx = slotIdx;
-  state.railTab = 'dossier';
-  state.drawerOpen = true;
+  state.activeSlotIdx = slotIdx; state.railTab = 'dossier'; state.drawerOpen = true;
   renderBriefingView(false);
+  const rail = document.getElementById('bf-detail-rail');
+  if (rail) rail.scrollTop = 0;
   animateOrient(document.getElementById('bf-dossier-body'));
 }
