@@ -193,11 +193,13 @@ DeepSeek 相关的离线工具：
 .venv/bin/python backend/briefing/run_daily.py --force
 ```
 
-配置与错误文档见 [docs/briefing.md](docs/briefing.md)（支持 `briefing_proxy`、独立 `briefing_wishlist_path`、`06:30` 自动调度与 `scripts/install_briefing_schedule.sh` 可选开机唤醒）。
+使用教程见 [docs/briefing-guide.md](docs/briefing-guide.md)，配置、API 与错误码参考见 [docs/briefing.md](docs/briefing.md)（支持 `briefing_proxy`、独立 `briefing_wishlist_path`、`06:30` 自动调度与 `scripts/install_briefing_schedule.sh` 可选开机唤醒），设计权衡见 [ADR 0006](docs/adr/0006-daily-briefing-dual-pool-and-grounding.md)。
 
 ## 相关文档
 
-- [docs/briefing.md](docs/briefing.md)：每日思想早报 Quick Start、配置键、HTTP API 与 RFC 9457 错误锚点
+- [docs/briefing-guide.md](docs/briefing-guide.md)：每日思想早报 3 步上手教程、双池源/记忆/心愿单实操与故障排查
+- [docs/briefing.md](docs/briefing.md)：每日思想早报 CLI、配置、7 表 Schema、HTTP API 与 RFC 9457 错误参考
+- [docs/adr/0006-daily-briefing-dual-pool-and-grounding.md](docs/adr/0006-daily-briefing-dual-pool-and-grounding.md)：双池隔离、句级锚点回填与独立心愿单架构决策
 
 - [docs/架构审视与系统优化方案.md](docs/架构审视与系统优化方案.md)：最新系统架构现状、三批已落地优化复盘与第四批演进路线图
 - [GLOSSARY.md](GLOSSARY.md)：核心业务领域术语词表
