@@ -640,6 +640,29 @@ class BriefingRegressionTests(_BriefingDBCase):
         self.assertEqual(grounded["payload"]["search_lines"], ["governance feedback systems"])
         self.assertEqual(grounded["payload"]["books"][0]["book_id"], 10)
 
+        # Verify Chinese anchor/chapter fields override raw English sentences when LLM supplies them
+        verified_b, _ = ground._verify_llm_grounding(
+            {
+                "books": [
+                    {
+                        "book_id": 10,
+                        "role": "机制对照",
+                        "why": "直接解释机制",
+                        "book_anchor_id": "B1.1",
+                        "book_anchor_zh": "翻译后的中文书内证据",
+                        "source_anchor_id": "S1",
+                        "source_anchor_zh": "翻译后的中文来源证据",
+                        "chapter_hint_zh": "第一章 核物理基础",
+                    }
+                ]
+            },
+            {10: {"book": {"reading_status": "unread"}, "anchors": {"B1.1": "Raw English sentence"}, "chapter_hint": "Chapter 1 English"}},
+            {"S1": "Raw English source sentence"},
+        )
+        self.assertEqual(verified_b[0]["book_anchor"], "翻译后的中文书内证据")
+        self.assertEqual(verified_b[0]["source_anchor"], "翻译后的中文来源证据")
+        self.assertEqual(verified_b[0]["chapter_hint"], "第一章 核物理基础")
+
 
 if __name__ == "__main__":
     unittest.main()

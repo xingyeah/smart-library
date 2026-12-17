@@ -3,6 +3,19 @@ import { bookCoverImgHtml, escapeHtml } from './utils.js';
 
 const FEEDBACK_CHOICES = /** @type {const} */ ([['useful', '有启发'], ['shallow', '太浅了'], ['off_topic', '偏题了']]);
 
+/** @param {any} raw @returns {string} */
+export function zhTitle(raw) {
+  const s = String(raw || '').trim();
+  const stripped = s.replace(/\s*[（(][A-Za-z0-9\s,.:;'’"“”\-–—&/!?+#]+?[)）]\s*$/, '').trim();
+  return /[\u4e00-\u9fff]/.test(stripped) ? stripped : s;
+}
+
+/** @param {any} raw @returns {string} */
+function zhOnly(raw) {
+  const s = String(raw || '').trim();
+  return /[\u4e00-\u9fff]/.test(s) ? s : '';
+}
+
 /** @param {any} rawUrl @returns {{ href: string, host: string } | null} */
 export function safeHref(rawUrl) {
   if (!rawUrl) return null;
@@ -19,7 +32,7 @@ export function safeHref(rawUrl) {
 /** @param {any} item @param {number} slotIdx @param {number} mIdx @param {boolean} syncRunning @param {Set<string>} busyWish */
 export function buildMissingControlHtml(item, slotIdx, mIdx, syncRunning, busyWish) {
   const sIdx = Number(slotIdx), mI = Number(mIdx);
-  const title = item.title_zh ? `${item.title_zh}${item.title_en ? ` (${item.title_en})` : ''}` : (item.title_en || '未知书目');
+  const title = item.title_zh ? String(item.title_zh) : (item.title_en || '未知书目');
   const key = `${sIdx}:${mI}`;
   let act = `<button type="button" class="btn" style="font-size:12px;" ${busyWish.has(key) ? 'disabled' : ''} onclick="event.stopPropagation(); addBriefingWishlist(${sIdx}, ${mI})">${busyWish.has(key) ? '核验中…' : '+ 加入心愿单并核验'}</button>`;
   if (item.wishlist_status === 'acquired') {
@@ -55,15 +68,19 @@ export function buildDossierBodyHtml(issue, activeSlotIdx, syncRunning, ctx) {
     const key = `d:${slotIdx}:${Number(bi)}`;
     const exp = ctx.expandedAnchors.has(key);
     const isWant = Boolean(b.is_want) || b.reading_status === 'want';
-    if (Number(b.is_deleted) === 1) return `<div class="bf-anchor-box">《${escapeHtml(b.title || '')}》— 该书已从书库移除</div>`;
+    if (Number(b.is_deleted) === 1) return `<div class="bf-anchor-box">《${escapeHtml(zhTitle(b.title || ''))}》— 该书已从书库移除</div>`;
+    const chHint = zhOnly(b.chapter_hint);
+    const anchorB = zhOnly(b.book_anchor);
+    const anchorS = zhOnly(b.source_anchor);
+    const anchorJoined = [anchorB, anchorS ? `来源：${anchorS}` : ''].filter(Boolean).join(' ｜ ');
     return `<div style="display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border-soft, var(--border));">
-      <div class="dossier-head"><div class="bf-cover-thumb">${b.cover_path ? bookCoverImgHtml(b) : escapeHtml((b.title || '').slice(0, 14))}</div>
-        <div style="min-width:0;flex:1;"><h4 class="dossier-title">《${escapeHtml(b.title || '')}》</h4>
+      <div class="dossier-head"><div class="bf-cover-thumb">${b.cover_path ? bookCoverImgHtml(b) : escapeHtml(zhTitle(b.title || '').slice(0, 14))}</div>
+        <div style="min-width:0;flex:1;"><h4 class="dossier-title">《${escapeHtml(zhTitle(b.title || ''))}》</h4>
           <div class="dossier-author">${escapeHtml(b.author || '')}${b.role ? ` · ${escapeHtml(b.role)}` : ''}${b.summary_updated ? ' <span class="bf-updated-pill">馆藏简介已更新</span>' : ''}</div>
-          ${b.chapter_hint ? `<div style="font-size:12px;color:var(--accent-text);margin-top:4px;">${escapeHtml(b.chapter_hint)}</div>` : ''}</div></div>
+          ${chHint ? `<div style="font-size:12px;color:var(--accent-text);margin-top:4px;">${escapeHtml(chHint)}</div>` : ''}</div></div>
       ${b.why ? `<p class="dossier-note">${escapeHtml(b.why)}</p>` : ''}
       ${b.summary_updated ? `<details class="bf-live-summary"><summary>查看最新馆藏简介</summary><p>${escapeHtml(b.live_summary || '（暂无简介文本）')}</p></details>` : ''}
-      ${b.book_anchor || b.source_anchor ? `<div class="bf-anchor-box"><div class="bf-anchor-text${exp ? '' : ' is-clamped'}">${escapeHtml(b.book_anchor || '')}${b.source_anchor ? ` ｜ 来源：${escapeHtml(b.source_anchor)}` : ''}</div><button type="button" class="tonight-link" style="font-size:12px;padding:2px 0;" onclick="toggleBriefingAnchor('${escapeHtml(key)}')">${exp ? '收起原文证据' : '展开原文证据'}</button></div>` : ''}
+      ${anchorJoined ? `<div class="bf-anchor-box"><div class="bf-anchor-text${exp ? '' : ' is-clamped'}">${escapeHtml(anchorJoined)}</div><button type="button" class="tonight-link" style="font-size:12px;padding:2px 0;" onclick="toggleBriefingAnchor('${escapeHtml(key)}')">${exp ? '收起原文证据' : '展开原文证据'}</button></div>` : ''}
       <div class="res-actions"><button type="button" class="btn btn-primary" style="flex:1;font-size:13px;" onclick="openBriefingBook(${Number(b.book_id)})">打开书库详情</button><button type="button" class="btn" style="font-size:13px;" onclick="toggleBriefingBookWant(${Number(b.book_id)})">${isWant ? '✓ 已在想读' : '+ 想读'}</button></div>
     </div>`;
   }).join('');
@@ -112,19 +129,20 @@ export function buildResonanceColHtml(slot, syncRunning, busyWish) {
   if (primary) {
     const others = books.slice(1).filter((/** @type {any} */ b) => Number(b.is_deleted) !== 1);
     const moreLinks = others.map((/** @type {any} */ b) =>
-      `<button type="button" class="res-book-alt" onclick="event.stopPropagation(); selectBriefingSlot(${slotIdx}); openBriefingBook(${Number(b.book_id)})">↳ 《${escapeHtml(b.title || '')}》 ›</button>`
+      `<button type="button" class="res-book-alt" onclick="event.stopPropagation(); selectBriefingSlot(${slotIdx}); openBriefingBook(${Number(b.book_id)})">↳ 《${escapeHtml(zhTitle(b.title || ''))}》 ›</button>`
     ).join('');
     const totalRelated = books.length + missing.length;
     const dossierBtn = totalRelated > 1
       ? `<button type="button" class="btn bf-dossier-btn" onclick="event.stopPropagation(); openBriefingDossier(${slotIdx})">卷宗全部 (${books.length}本${missing.length ? `·${missing.length}缺` : ''}) ›</button>`
       : '';
     if (Number(primary.is_deleted) === 1) {
-      return `<div class="resonance-col"><span class="res-label">↳ 馆藏引用失效</span><span class="res-book" style="color:var(--text-dim);">${escapeHtml(primary.title || '已移除书籍')}</span><span class="res-why">该书已从书库移除</span>${moreLinks ? `<div class="res-more-books">${moreLinks}</div>` : ''}${dossierBtn ? `<div class="res-actions">${dossierBtn}</div>` : ''}</div>`;
+      return `<div class="resonance-col"><span class="res-label">↳ 馆藏引用失效</span><span class="res-book" style="color:var(--text-dim);">${escapeHtml(zhTitle(primary.title || '已移除书籍'))}</span><span class="res-why">该书已从书库移除</span>${moreLinks ? `<div class="res-more-books">${moreLinks}</div>` : ''}${dossierBtn ? `<div class="res-actions">${dossierBtn}</div>` : ''}</div>`;
     }
     const isWant = Boolean(primary.is_want) || primary.reading_status === 'want';
+    const primCh = zhOnly(primary.chapter_hint);
     return `<div class="resonance-col">
-      <span class="res-label">↳ 馆藏共鸣${primary.chapter_hint ? ` · ${escapeHtml(primary.chapter_hint.slice(0, 26))}` : (primary.role ? ` · ${escapeHtml(primary.role)}` : '')}</span>
-      <button type="button" class="res-book" onclick="event.stopPropagation(); selectBriefingSlot(${slotIdx}); openBriefingBook(${Number(primary.book_id)})">《${escapeHtml(primary.title || '')}》</button>
+      <span class="res-label">↳ 馆藏共鸣${primCh ? ` · ${escapeHtml(primCh.slice(0, 26))}` : (primary.role ? ` · ${escapeHtml(primary.role)}` : '')}</span>
+      <button type="button" class="res-book" onclick="event.stopPropagation(); selectBriefingSlot(${slotIdx}); openBriefingBook(${Number(primary.book_id)})">《${escapeHtml(zhTitle(primary.title || ''))}》</button>
       <span class="res-why">${escapeHtml((primary.why || '').slice(0, 76))}</span>
       <div class="res-actions">
         <button type="button" class="tag-want${isWant ? ' is-set' : ''}" onclick="event.stopPropagation(); toggleBriefingBookWant(${Number(primary.book_id)})">${isWant ? '✓ 已在想读' : '+ 想读'}</button>
@@ -197,7 +215,7 @@ export function buildNavRailHtml(issue, st) {
   return `<div class="bf-nav-group">§01 早报期次</div>${datesHtml}
     <div class="bf-nav-group">§02 本期主线</div>${tocHtml || '<span style="font-size:12px;color:var(--text-dim);padding:4px 10px;">待生成</span>'}
     <div class="bf-nav-group">§03 工作台视图</div>
-    <button type="button" class="bf-tree-item${st.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')"><span>私有卷宗 Dossier</span></button>
+    <button type="button" class="bf-tree-item${st.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')"><span>关联藏书卷宗</span></button>
     <button type="button" class="bf-tree-item" onclick="openBriefingHistory()"><span>历史主题列表</span></button>
     <button type="button" class="bf-tree-item${st.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')"><span>源设置与 AI 记忆</span></button>`;
 }
@@ -242,8 +260,8 @@ export function buildCenterHtml(issue, st, isRunning, isCapped, dStr, wd) {
   const offInline = st.offline && issue ? '<div class="bf-banner is-amber"><span>当前处于离线模式，以下为本地缓存内容（重刷与同步已禁用）。</span></div>' : '';
   const errInline = st.loadError && issue ? `<div class="bf-banner is-rose"><span>${escapeHtml(st.loadError)}</span><button type="button" class="btn" onclick="loadBriefingView()">重试</button></div>` : '';
   const refInline = st.isRefreshing && slots.length && issue?.latest_run?.status !== 'running' ? '<div class="bf-banner is-info"><span>正在后台重新合成今日早报，完成后自动更新…</span></div>' : '';
-  const bottomActions = `<div class="bf-bottom-actions"><button type="button" class="btn btn-primary" ${isRunning || isCapped || st.offline ? 'disabled' : ''} onclick="refreshBriefing(true)">${isRunning ? '合成中…' : '立即重刷'}</button><button type="button" class="btn" onclick="copyBriefingMarkdown()">复制 Markdown</button><button type="button" class="btn" onclick="openBriefingHistory()">历史主题列表</button><button type="button" class="btn" onclick="toggleBriefingDrawer()">历史与源设置</button></div>`;
+  const bottomActions = `<div class="bf-bottom-actions"><button type="button" class="btn btn-primary" ${isRunning || isCapped || st.offline ? 'disabled' : ''} onclick="refreshBriefing(true)">${isRunning ? '合成中…' : '立即重刷'}</button><button type="button" class="btn" onclick="copyBriefingMarkdown()">复制早报笔记</button><button type="button" class="btn" onclick="openBriefingHistory()">历史主题列表</button><button type="button" class="btn" onclick="toggleBriefingDrawer()">历史与源设置</button></div>`;
   return `<button type="button" class="btn m-only" style="margin-bottom:10px;" onclick="switchTab('tonight')">‹ 返回今晚</button>
-    <div class="bf-issue-rule${isRunning ? ' is-running' : ''}"><span>ISSUE ${escapeHtml(dStr)} · ${wd} · ${slots.length} 专题</span><span>DEEPSEEK · 今日早报 ¥${Number(issue?.spent_cny || 0).toFixed(2)} / ¥${Number(issue?.cap_cny || 0).toFixed(2)}</span></div>
+    <div class="bf-issue-rule${isRunning ? ' is-running' : ''}"><span>第 ${escapeHtml(dStr)} 期 · ${wd} · ${slots.length} 专题</span><span>深度求索 · 今日早报 ¥${Number(issue?.spent_cny || 0).toFixed(2)} / ¥${Number(issue?.cap_cny || 0).toFixed(2)}</span></div>
     ${offInline}${errInline}${refInline}${buildBannersHtml(issue, st.archiveDate)}${bodyHtml}${bottomActions}`;
 }

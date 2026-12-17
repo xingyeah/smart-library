@@ -285,14 +285,14 @@ export async function copyBriefingMarkdown() {
   const issue = state.issue;
   if (!issue?.slots?.length) { showMobileNotice('当前没有可导出的早报内容'); return; }
   const text = buildBriefingMarkdown(issue);
-  try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); showMobileNotice('已复制 Markdown 早报笔记'); return; } }
+  try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); showMobileNotice('已复制早报笔记'); return; } }
   catch (e) { /* Fallback to readOnly textarea for non-HTTPS origins. */ }
   const ta = document.createElement('textarea');
   try {
     ta.value = text; ta.readOnly = true; ta.style.cssText = 'position:fixed;left:-9999px;top:0;';
     document.body.appendChild(ta); ta.focus?.(); ta.select(); ta.setSelectionRange?.(0, text.length);
     if (!document.execCommand('copy')) throw new Error('copy_failed');
-    showMobileNotice('已复制 Markdown 早报笔记');
+    showMobileNotice('已复制早报笔记');
   } catch (e) { showMobileNotice('复制失败，请手动选中复制'); } finally { ta.remove?.(); }
 }
 
@@ -322,7 +322,7 @@ export function renderBriefingView(isPoll = false) {
   if (railEl) railEl.classList.toggle('is-closed-mobile', !state.drawerOpen);
   if (backEl) backEl.classList.toggle('is-open', state.drawerOpen);
   const tabsEl = document.getElementById('bf-rail-tabs'), dosEl = document.getElementById('bf-dossier-body'), panEl = document.getElementById('briefing-panel-slot');
-  if (tabsEl) tabsEl.innerHTML = `<button type="button" class="bf-rail-tab${state.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')">BOOK DOSSIER · 卷宗</button><button type="button" class="bf-rail-tab${state.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')">历史与源设置</button><button type="button" class="btn bf-drawer-close" style="padding:4px 8px;font-size:12px;" onclick="toggleBriefingDrawer(false)">✕</button>`;
+  if (tabsEl) tabsEl.innerHTML = `<button type="button" class="bf-rail-tab${state.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')">关联藏书卷宗</button><button type="button" class="bf-rail-tab${state.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')">历史与源设置</button><button type="button" class="btn bf-drawer-close" style="padding:4px 8px;font-size:12px;" onclick="toggleBriefingDrawer(false)">✕</button>`;
   if (dosEl) { dosEl.style.display = state.railTab === 'panel' ? 'none' : ''; if (state.railTab !== 'panel') dosEl.innerHTML = buildDossierBodyHtml(issue, state.activeSlotIdx, syncRunning, state); }
   if (panEl) {
     panEl.style.display = state.railTab === 'panel' ? '' : 'none';
@@ -333,7 +333,7 @@ export function renderBriefingView(isPoll = false) {
     }
   }
   const statusEl = document.getElementById('bf-status-bar');
-  if (statusEl) statusEl.innerHTML = `<span>ISSUE ${escapeHtml(dStr)} · 私有书房早报引擎</span><span>已读 ${state.readSlots.size} / ${slots.length} · 1px 刻度秩序</span>`;
+  if (statusEl) statusEl.innerHTML = `<span>第 ${escapeHtml(dStr)} 期 · 私有书房早报引擎</span><span>已读 ${state.readSlots.size} / ${slots.length} · 1px 刻度秩序</span>`;
 }
 
 /** @param {number} bookId */

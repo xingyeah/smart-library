@@ -1,5 +1,6 @@
 // Modal list of historically generated Daily Briefing topics across runs and dates.
 import { escapeHtml } from './utils.js';
+import { zhTitle } from './briefing_view.js';
 
 const MODAL_ID = 'bf-history-modal';
 const SIGNAL_LABELS = { useful: '有启发', shallow: '太浅了', off_topic: '偏题了' };
@@ -54,7 +55,7 @@ function renderHistoryCard(item) {
     ? `<span class="bf-hist-fb is-${escapeHtml(fb.signal)}">${escapeHtml(SIGNAL_LABELS[fb.signal] || fb.signal)}${fb.note ? `：${escapeHtml(fb.note)}` : ''}</span>`
     : '<span class="bf-hist-fb is-none">未评价</span>';
   const booksHtml = (item.books || []).length
-    ? `<div class="bf-hist-books">关联书目：${item.books.map((/** @type {any} */ b) => `《${escapeHtml(b.title)}》`).join(' · ')}</div>`
+    ? `<div class="bf-hist-books">关联书目：${item.books.map((/** @type {any} */ b) => `《${escapeHtml(zhTitle(b.title))}》`).join(' · ')}</div>`
     : '';
   const perspHtml = (item.perspectives || []).length
     ? `<ul>${item.perspectives.map((/** @type {any} */ p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>`

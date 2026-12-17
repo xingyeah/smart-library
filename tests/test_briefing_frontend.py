@@ -217,6 +217,28 @@ if (!updDos.includes('馆藏简介已更新') || !updDos.includes('Fresh summary
   console.error('missing summary_updated or busy reground badge:', updDos);
   process.exit(13);
 }
+const biIssue = {
+  ...issue,
+  slots: [
+    {
+      slot_index: 0, slot_type: 'public', topic: '中文议题',
+      payload: {
+        phenomenon: '现象描述',
+        books: [{ book_id: 9, title: '核物理入门 (Basic Nuclear Physics)', author: 'Heyde', why: '理由', chapter_hint: 'Chapter 1 English Only', book_anchor: 'Raw English anchor', source_anchor: 'Raw English source' }],
+        missing_books: [{ title_zh: '蒙特卡洛方法', title_en: 'Monte Carlo Methods', author: 'Gentle', why: '缺书理由' }],
+      },
+    },
+  ],
+};
+const biDos = m.buildDossierBodyHtml(biIssue, 0, false, { expandedAnchors: new Set(), busyWish: new Set() });
+if (biDos.includes('Basic Nuclear Physics') || biDos.includes('Monte Carlo Methods') || biDos.includes('Chapter 1 English Only') || biDos.includes('Raw English anchor')) {
+  console.error('English book title/chapter/anchor leaked into dossier:', biDos);
+  process.exit(14);
+}
+if (!biDos.includes('《核物理入门》') || !biDos.includes('蒙特卡洛方法')) {
+  console.error('Chinese stripped titles missing:', biDos);
+  process.exit(15);
+}
 const fakeCenter = {
   scrollTop: 320, clientHeight: 600, scrollHeight: 1200,
   getBoundingClientRect: () => ({ top: 64, height: 600 }),
