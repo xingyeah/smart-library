@@ -87,11 +87,19 @@ class _BriefingDBCase(unittest.TestCase):
 
 class BriefingUnitTests(_BriefingDBCase):
     def test_01_ssrf_blocks_loopback_private_and_local_hosts(self) -> None:
-        for bad in ("http://localhost/feed.xml", "http://127.0.0.1:8000/rss", "http://169.254.169.254/latest", "http://nas.local/rss", "ftp://example.com/a"):
+        for bad in ("http://localhost/feed.xml", "http://127.0.0.1:8000/rss", "http://169.254.169.254/latest", "http://nas.local/rss", "ftp://example.com/a", "http://198.18.0.130/feed.xml"):
             with self.assertRaises(ValueError):
                 feeds.validate_public_http_url(bad)
         with mock.patch("briefing.feeds.socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]):
             self.assertEqual(feeds.validate_public_http_url("https://example.com/rss.xml"), "https://example.com/rss.xml")
+        with mock.patch("briefing.feeds.socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.18.0.130", 443))]):
+            self.assertEqual(feeds.validate_public_http_url("https://example.com/fakeip.xml"), "https://example.com/fakeip.xml")
+        with mock.patch("briefing.feeds.socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.168.1.5", 443))]):
+            with self.assertRaises(ValueError):
+                feeds.validate_public_http_url("https://rebind.example/rss.xml")
+        self.assertEqual(feeds.validate_public_http_url("https://proxy-target.example/rss", skip_dns=True), "https://proxy-target.example/rss")
+        with self.assertRaises(ValueError):
+            feeds.validate_public_http_url("http://127.0.0.1/rss", skip_dns=True)
 
     def test_02_redirect_to_loopback_is_blocked_by_fetch(self) -> None:
         responses = [
@@ -249,8 +257,11 @@ class BriefingUnitTests(_BriefingDBCase):
             used_ids, prior_topics = select._collect_today_prior_context(conn, today_str)
         self.assertIn(10, used_ids)
         self.assertIn("旧版重复议题", prior_topics)
-        ordered = select._prefer_fresh_items([{"feed_item_id": 10}, {"feed_item_id": 20}], used_ids)
+        ordered = select._prefer_fresh_items([{"feed_item_id": 10, "feed_id": 1}, {"feed_item_id": 20, "feed_id": 2}], used_ids)
         self.assertEqual([x["feed_item_id"] for x in ordered], [20, 10])
+        flood = [{"feed_item_id": i, "feed_id": 1} for i in range(1, 7)] + [{"feed_item_id": 99, "feed_id": 2}]
+        rr = select._prefer_fresh_items(flood, set(), max_per_feed=3)
+        self.assertEqual([x["feed_item_id"] for x in rr], [1, 99, 2, 3])
 
     def test_12_pool_degradation_and_all_empty_failure(self) -> None:
         conn = get_conn(self.db_path)

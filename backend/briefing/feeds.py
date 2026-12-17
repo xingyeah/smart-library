@@ -10,6 +10,7 @@ from urllib.parse import urlparse, urlunparse
 VALID_POOLS = ("public", "interest")
 _USERINFO_RE = re.compile(r"(https?://)([^/@\s]+)@", re.IGNORECASE)
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+_FAKE_IP_NET = ipaddress.ip_network("198.18.0.0/15")
 
 
 @dataclass(frozen=True)
@@ -87,13 +88,15 @@ def resolve_verified_public_ip(host: str, port: int) -> str:
         if not sockaddr:
             continue
         cand_ip = str(sockaddr[0]).split("%", 1)[0]
-        if _is_forbidden_ip(cand_ip):
+        cand_addr = ipaddress.ip_address(cand_ip)
+        is_fake_ip = isinstance(cand_addr, ipaddress.IPv4Address) and cand_addr in _FAKE_IP_NET
+        if _is_forbidden_ip(cand_ip) and not is_fake_ip:
             raise ValueError(f"SSRF blocked resolved IP {cand_ip} for host {host}")
         first_ip = first_ip or cand_ip
     return first_ip
 
 
-def validate_public_http_url(raw_url: str) -> str:
+def validate_public_http_url(raw_url: str, skip_dns: bool = False) -> str:
     """Validate http/https RSS target URL and reject loopback/private/CGNAT/link-local hosts."""
     cleaned = (raw_url or "").strip()
     if not cleaned or "\r" in cleaned or "\n" in cleaned:
@@ -102,8 +105,20 @@ def validate_public_http_url(raw_url: str) -> str:
     scheme = parsed.scheme.lower()
     if scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError(f"Unsupported feed URL scheme or missing host: {redact_url_userinfo(cleaned)}")
-    port = parsed.port or (443 if scheme == "https" else 80)
-    resolve_verified_public_ip(parsed.hostname, port)
+    host = parsed.hostname.lower().rstrip(".")
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        raise ValueError(f"SSRF blocked hostname: {parsed.hostname}")
+    try:
+        ipaddress.ip_address(host.split("%", 1)[0])
+        if _is_forbidden_ip(host):
+            raise ValueError(f"SSRF blocked IP address: {parsed.hostname}")
+        return cleaned
+    except ValueError as exc:
+        if "SSRF blocked" in str(exc):
+            raise
+    if not skip_dns:
+        port = parsed.port or (443 if scheme == "https" else 80)
+        resolve_verified_public_ip(parsed.hostname, port)
     return cleaned
 
 

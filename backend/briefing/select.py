@@ -143,7 +143,7 @@ def _query_pool(conn: Any, pool: str, window_hours: int, min_chars_override: int
         "FROM feed_items fi JOIN briefing_feeds bf ON bf.id = fi.feed_id "
         "WHERE bf.is_enabled = 1 AND bf.pool = ? AND fi.published_at >= ? "
         "AND LENGTH(fi.body_text) >= CASE WHEN ? > 0 THEN ? ELSE bf.min_body_chars END "
-        "ORDER BY fi.published_at DESC LIMIT 60",
+        "ORDER BY fi.published_at DESC LIMIT 120",
         (pool, cutoff_iso, min_chars_override, min_chars_override),
     ).fetchall()
     return [dict(r) for r in rows]
@@ -173,12 +173,24 @@ def _collect_today_prior_context(conn: Any, brief_date: str) -> Tuple[Set[int], 
     return used_ids, topics[:12]
 
 
-def _prefer_fresh_items(items: List[Dict[str, Any]], used_ids: Set[int]) -> List[Dict[str, Any]]:
-    if not used_ids:
-        return items
-    fresh = [it for it in items if int(it["feed_item_id"]) not in used_ids]
-    stale = [it for it in items if int(it["feed_item_id"]) in used_ids]
-    return fresh + stale
+def _prefer_fresh_items(items: List[Dict[str, Any]], used_ids: Set[int], max_per_feed: int = 3) -> List[Dict[str, Any]]:
+    fresh = [it for it in items if int(it["feed_item_id"]) not in used_ids] if used_ids else list(items)
+    stale = [it for it in items if int(it["feed_item_id"]) in used_ids] if used_ids else []
+    buckets: Dict[int, List[Dict[str, Any]]] = {}
+    order: List[int] = []
+    for it in fresh + stale:
+        fid = int(it["feed_id"])
+        if fid not in buckets:
+            buckets[fid] = []
+            order.append(fid)
+        if len(buckets[fid]) < max_per_feed:
+            buckets[fid].append(it)
+    interleaved: List[Dict[str, Any]] = []
+    for rank in range(max_per_feed):
+        for fid in order:
+            if rank < len(buckets[fid]):
+                interleaved.append(buckets[fid][rank])
+    return interleaved
 
 
 def load_pool_candidates(

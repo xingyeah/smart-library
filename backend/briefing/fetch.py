@@ -117,10 +117,10 @@ def _read_stream_bytes(resp: httpx.Response, deadline: float) -> bytes:
     return bytes(buf)
 
 
-def _fetch_single_hop(client: httpx.Client, url: str, deadline: float) -> tuple:
+def _fetch_single_hop(client: httpx.Client, url: str, deadline: float, skip_dns: bool = False) -> tuple:
     if time.monotonic() > deadline:
         raise TimeoutError("Feed download exceeded total deadline")
-    target = feed_mod.validate_public_http_url(url)
+    target = feed_mod.validate_public_http_url(url, skip_dns=skip_dns)
     with client.stream("GET", target) as resp:
         if resp.status_code in (301, 302, 303, 307, 308):
             return False, urljoin(target, resp.headers.get("location") or "")
@@ -128,12 +128,12 @@ def _fetch_single_hop(client: httpx.Client, url: str, deadline: float) -> tuple:
         return True, _read_stream_bytes(resp, deadline)
 
 
-def _read_capped_response(client: httpx.Client, url: str) -> bytes:
+def _read_capped_response(client: httpx.Client, url: str, skip_dns: bool = False) -> bytes:
     """Follow up to MAX_REDIRECTS SSRF-checked hops within wall-clock and size limits."""
     current = url
     deadline = time.monotonic() + TOTAL_FEED_TIMEOUT_SEC
     for hop in range(MAX_REDIRECTS + 1):
-        done, payload = _fetch_single_hop(client, current, deadline)
+        done, payload = _fetch_single_hop(client, current, deadline, skip_dns=skip_dns)
         if done:
             return payload
         if not payload or hop >= MAX_REDIRECTS:
@@ -257,7 +257,7 @@ def _fetch_one_feed(feed: Dict[str, Any], proxy_url: str) -> Dict[str, Any]:
             timeout=httpx.Timeout(FETCH_TIMEOUT_SEC, connect=5.0),
             headers=headers,
         ) as client:
-            raw = _read_capped_response(client, str(feed["url"]))
+            raw = _read_capped_response(client, str(feed["url"]), skip_dns=bool(proxy_url))
         items = parse_feed_xml(raw, fetched_iso)
         return {"feed_id": feed_id, "ok": True, "items": items, "error": "", "fetched_iso": fetched_iso}
     except Exception as exc:
