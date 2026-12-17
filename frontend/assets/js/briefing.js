@@ -263,16 +263,6 @@ export async function addBriefingWishlist(slotIdx, missingIdx) {
   finally { state.busyWish.delete(key); renderBriefingView(false); }
 }
 
-export async function syncBriefingWishlist() {
-  state.archiveDate = null;
-  try {
-    const { resp, data } = await postBriefingJson('/api/briefing/wishlist', { action: 'sync' });
-    if (!resp.ok) { showMobileNotice([data.detail, data.fix].filter(Boolean).join(' · ') || '同步启动失败'); return; }
-    showMobileNotice('已启动心愿单隔离同步');
-    await fetchAndRenderToday(true);
-  } catch (err) { showMobileNotice('请求同步失败'); }
-}
-
 /** @param {string} anchorKey */
 export function toggleBriefingAnchor(anchorKey) {
   if (state.expandedAnchors.has(anchorKey)) state.expandedAnchors.delete(anchorKey); else state.expandedAnchors.add(anchorKey);

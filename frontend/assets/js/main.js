@@ -61,7 +61,7 @@ import {
 import {
   addBriefingWishlist, copyBriefingMarkdown, loadBriefingView, onBriefingCenterScroll, openBriefingBook, openBriefingDossier,
   refreshBriefing, selectBriefingSlot, stopBriefingPolling, submitBriefingFeedback,
-  switchBriefingRailTab, syncBriefingWishlist, toggleBriefingAnchor, toggleBriefingBookWant,
+  switchBriefingRailTab, toggleBriefingAnchor, toggleBriefingBookWant,
   toggleBriefingDrawer, toggleBriefingRead,
 } from './briefing.js';
 import {
@@ -140,7 +140,7 @@ Object.assign(window, {
   toggleAppOfflineCopy, libraryAppSetOffline, showAuthorBooks, exitAuthorFilter,
   loadBriefingView, refreshBriefing, toggleBriefingDrawer, copyBriefingMarkdown, openBriefingBook, openBriefingDossier,
   selectBriefingSlot, onBriefingCenterScroll, toggleBriefingRead, switchBriefingRailTab,
-  toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist, syncBriefingWishlist,
+  toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist,
   toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,
   briefingToggleFeed, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory,
   openBriefingHistory, closeBriefingHistory, setBriefingHistoryFilter, openHistoryRun,

@@ -28,7 +28,7 @@ export function buildMissingControlHtml(item, slotIdx, mIdx, syncRunning, busyWi
       : '<span class="tag-want is-set">✓ 已入库</span>';
   } else if (item.wishlist_status === 'verified' || item.wishlist_status === 'cli_unavailable') {
     const lbl = item.exported_to_md ? '已写入待下载书单' : '已加入心愿单';
-    act = `<span style="font-size:12px;color:var(--text-muted);">${lbl}</span><button type="button" class="btn btn-primary" style="font-size:12px;" ${syncRunning ? 'disabled' : ''} onclick="event.stopPropagation(); syncBriefingWishlist()">${syncRunning ? '后台拉取中…' : '同步拉取'}</button>`;
+    act = `<span style="font-size:12px;color:var(--text-muted);">${lbl}</span>`;
   } else if (item.wishlist_status === 'zh_local_only') {
     act = '<span style="font-size:12px;color:var(--text-muted);">已记入心愿单（仅中文，暂不自动拉取）</span>';
   } else if (item.wishlist_status === 'not_found') {
