@@ -2,6 +2,21 @@
 import { bookCoverImgHtml, escapeHtml } from './utils.js';
 
 const FEEDBACK_CHOICES = /** @type {const} */ ([['useful', '有启发'], ['shallow', '太浅了'], ['off_topic', '偏题了']]);
+const DOMAIN_CLASS = /** @type {Record<string, string>} */ ({
+  '时政宏观': 'dom-politics',
+  'AI工程科技': 'dom-tech',
+  '商业战略': 'dom-biz',
+  '科学心理': 'dom-science',
+  '人文历史艺术': 'dom-humanities',
+});
+
+/** @param {any} slotOrItem @returns {string} */
+export function domainBadgeHtml(slotOrItem) {
+  const rawDom = String(slotOrItem?.payload?.domain || slotOrItem?.domain || '').trim();
+  const label = rawDom || (slotOrItem?.slot_type === 'public' ? '时政宏观' : 'AI工程科技');
+  const cls = DOMAIN_CLASS[label] || (slotOrItem?.slot_type === 'public' ? 'dom-politics' : 'dom-tech');
+  return `<span class="bf-pool-tag ${cls}">${escapeHtml(label)}</span>`;
+}
 
 /** @param {any} raw @returns {string} */
 export function zhTitle(raw) {
@@ -150,7 +165,15 @@ export function buildResonanceColHtml(slot, syncRunning, busyWish) {
       </div>${moreLinks ? `<div class="res-more-books">${moreLinks}</div>` : ''}</div>`;
   }
   const miss = missing[0];
-  if (miss) return `<div class="resonance-col"><span class="res-label">↳ 馆藏暂缺 · 心愿单</span>${buildMissingControlHtml(miss, slotIdx, 0, syncRunning, busyWish)}</div>`;
+  if (miss) {
+    const extraMiss = missing.slice(1).map((/** @type {any} */ m) =>
+      `<button type="button" class="res-book-alt" onclick="event.stopPropagation(); openBriefingDossier(${slotIdx})">↳ 《${escapeHtml(String(m.title_zh || m.title_en || '未知书目'))}》 ›</button>`
+    ).join('');
+    const missDossier = missing.length > 1
+      ? `<div class="res-actions"><button type="button" class="btn bf-dossier-btn" onclick="event.stopPropagation(); openBriefingDossier(${slotIdx})">卷宗全部 (${missing.length}缺) ›</button></div>`
+      : '';
+    return `<div class="resonance-col"><span class="res-label">↳ 馆藏暂缺 · 心愿单</span>${buildMissingControlHtml(miss, slotIdx, 0, syncRunning, busyWish)}${extraMiss ? `<div class="res-more-books">${extraMiss}</div>` : ''}${missDossier}</div>`;
+  }
   return '<div class="resonance-col"><span class="res-label">↳ 馆藏匹配</span><span class="res-why">当前馆藏暂无高置信度直连书目</span></div>';
 }
 
@@ -177,7 +200,7 @@ function buildDeduplicatedSourcesHtml(sources) {
 export function buildLedgerRowHtml(slot, feedback, syncRunning, st, isLead = false) {
   const idx = Number(slot.slot_index), p = slot.payload || {}, isActive = idx === st.activeSlotIdx, isRead = st.readSlots.has(idx);
   const tag = isLead ? 'h1' : 'h2', roleCls = isLead ? ' is-lead' : ' is-digest';
-  const poolBadge = `<span class="bf-pool-tag ${slot.slot_type === 'public' ? 'pool-public' : 'pool-interest'}">${slot.slot_type === 'public' ? '公共视野' : '个人交汇'}</span>`;
+  const poolBadge = domainBadgeHtml(slot);
   const srcHtml = buildDeduplicatedSourcesHtml(p.sources);
   if (p.slot_status === 'empty_pool') {
     return `<article class="ledger-row${roleCls}${isActive ? ' active' : ''}" data-slot="${idx}" onclick="selectBriefingSlot(${idx})"><div><div class="ledger-meta"><span>§0${idx + 1}</span>${poolBadge}</div><${tag} class="ledger-title">${escapeHtml(slot.topic || '暂缺新篇')}</${tag}><p class="ledger-summary">${escapeHtml(p.phenomenon || '')}</p><button type="button" class="btn" onclick="event.stopPropagation(); toggleBriefingDrawer(true)">检查源设置</button></div><div class="resonance-col"><span class="res-label">↳ 空窗保留</span><span class="res-why">${escapeHtml(p.mechanism || '')}</span></div></article>`;

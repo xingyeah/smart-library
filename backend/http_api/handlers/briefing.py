@@ -14,7 +14,7 @@ from database import DB_PATH, get_conn, write_tx
 import deepseek_client
 from briefing import BriefingLeaseConflict
 from briefing import feeds as feed_mod
-from briefing import fetch, ground, run_daily, select, store, wishlist
+from briefing import domains as domain_mod, fetch, ground, run_daily, select, store, wishlist
 from briefing.fetch import _utc_iso
 from http_api.responses import ProblemSpec, send_json, send_problem
 from zlibfetch.settings import SettingsError
@@ -109,6 +109,9 @@ def _hydrate_issue_slots(conn: Any, run_id: int, db_path: Path = DB_PATH) -> Lis
         if str(b.get("book_id") or "").isdigit()
     ]
     all_missing = [m for _, p in parsed_rows for m in (p.get("missing_books") or [])]
+    feed_dom_by_name: Dict[str, str] = {}
+    for fr in conn.execute("SELECT name, pool, category FROM briefing_feeds").fetchall():
+        feed_dom_by_name[str(fr["name"])] = domain_mod.resolve_feed_domain(str(fr["category"] or ""), str(fr["pool"] or "interest"))
     by_id = _load_books_map(conn, all_bids)
     hydrated_missing = wishlist.hydrate_missing_books(db_path, all_missing, conn=conn) if all_missing else []
     offset = 0
@@ -118,6 +121,10 @@ def _hydrate_issue_slots(conn: Any, run_id: int, db_path: Path = DB_PATH) -> Lis
         payload["books"] = _apply_book_map(payload.get("books") or [], by_id, str(row["created_at"] or ""))
         payload["missing_books"] = hydrated_missing[offset : offset + m_len]
         offset += m_len
+        if not payload.get("domain"):
+            srcs = payload.get("sources") or []
+            fname = str(srcs[0].get("feed_name") or "") if srcs else ""
+            payload["domain"] = feed_dom_by_name.get(fname) or ("时政宏观" if row["slot_type"] == "public" else "AI工程科技")
         slots.append(
             {
                 "slot_index": int(row["slot_index"]),
@@ -333,6 +340,7 @@ def handle_get_briefing_history(handler: Any, qs: Dict[str, List[str]], body: Di
             "created_at": str(row["created_at"] or ""),
             "slot_index": int(row["slot_index"]),
             "slot_type": str(row["slot_type"] or ""),
+            "domain": str(payload.get("domain") or ("时政宏观" if row["slot_type"] == "public" else "AI工程科技")),
             "topic": topic,
             "phenomenon": str(payload.get("phenomenon") or ""),
             "mechanism": str(payload.get("mechanism") or ""),

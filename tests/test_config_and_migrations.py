@@ -59,7 +59,7 @@ class ConfigAndMigrationsTest(unittest.TestCase):
                     apply_migrations(conn)
                     conn.commit()
                     self.assertEqual(dict(conn.execute("SELECT id, marked_at FROM books").fetchall()), expected)
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 15)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 16)
             finally:
                 conn.close()
 
@@ -70,7 +70,7 @@ class ConfigAndMigrationsTest(unittest.TestCase):
             conn = get_conn(db_file)
             try:
                 version = conn.execute("PRAGMA user_version").fetchone()[0]
-                self.assertEqual(version, 15)
+                self.assertEqual(version, 16)
                 indexes = {r["name"] for r in conn.execute("PRAGMA index_list(books)").fetchall()}
                 self.assertIn("idx_books_category_classic", indexes)
                 bf_cols = {r["name"] for r in conn.execute("PRAGMA table_info(book_files)").fetchall()}
@@ -94,11 +94,24 @@ class ConfigAndMigrationsTest(unittest.TestCase):
                     }.issubset(tables)
                 )
                 feed_count = conn.execute("SELECT COUNT(*) FROM briefing_feeds WHERE is_builtin = 1").fetchone()[0]
-                self.assertEqual(feed_count, 12)
+                self.assertEqual(feed_count, 22)
                 mem_row = conn.execute("SELECT id FROM briefing_memory WHERE id = 1").fetchone()
                 self.assertIsNotNone(mem_row)
             finally:
                 conn.close()
+
+    def test_briefing_default_cap_is_5_cny(self):
+        import os
+        from unittest import mock
+        import config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_file = Path(tmp) / "cfg.json"
+            cfg_file.write_text("{}", encoding="utf-8")
+            with mock.patch.object(config, "CONFIG_PATH", cfg_file), \
+                 mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("AI_BRIEFING_CAP_CNY", None)
+                self.assertEqual(config.get_briefing_cap_cny(), 5.0)
 
 
 if __name__ == "__main__":

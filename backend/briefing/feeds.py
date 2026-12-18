@@ -7,6 +7,8 @@ import socket
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse, urlunparse
 
+from briefing.domains import resolve_feed_domain
+
 VALID_POOLS = ("public", "interest")
 _USERINFO_RE = re.compile(r"(https?://)([^/@\s]+)@", re.IGNORECASE)
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
@@ -130,7 +132,12 @@ def list_feeds(conn: Any, only_enabled: bool = False) -> List[Dict[str, Any]]:
         f"consecutive_failures, last_fetched_at, last_error, created_at "
         f"FROM briefing_feeds {where} ORDER BY pool ASC, is_builtin DESC, id ASC"
     ).fetchall()
-    return [dict(row) for row in rows]
+    out: List[Dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        item["domain"] = resolve_feed_domain(str(item.get("category") or ""), str(item.get("pool") or "interest"))
+        out.append(item)
+    return out
 
 
 def add_feed(conn: Any, spec: FeedSpec) -> Dict[str, Any]:
@@ -148,7 +155,9 @@ def add_feed(conn: Any, spec: FeedSpec) -> Dict[str, Any]:
         (name, url, spec.pool, (spec.category or "").strip()[:40], min_chars),
     )
     row = conn.execute("SELECT * FROM briefing_feeds WHERE id = ?", (cur.lastrowid,)).fetchone()
-    return dict(row)
+    item = dict(row)
+    item["domain"] = resolve_feed_domain(str(item.get("category") or ""), str(item.get("pool") or "interest"))
+    return item
 
 
 def toggle_feed(conn: Any, feed_id: int, is_enabled: bool) -> Optional[Dict[str, Any]]:

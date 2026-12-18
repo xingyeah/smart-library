@@ -239,6 +239,37 @@ if (!biDos.includes('《核物理入门》') || !biDos.includes('蒙特卡洛方
   console.error('Chinese stripped titles missing:', biDos);
   process.exit(15);
 }
+const sciHtml = m.buildLedgerRowHtml(
+  { slot_index: 3, slot_type: 'interest', topic: '神经科学实验', payload: { domain: '科学心理', phenomenon: 'P', sources: [], books: [] } },
+  {}, false, { activeSlotIdx: 0, readSlots: new Set(), noteDraftOpen: null, busyWish: new Set() }, false
+);
+if (!sciHtml.includes('dom-science') || !sciHtml.includes('>科学心理<')) {
+  console.error('missing domain badge on card:', sciHtml);
+  process.exit(16);
+}
+const threeMissSlot = {
+  slot_index: 4, slot_type: 'interest', topic: '地铁艺术基础设施',
+  payload: {
+    domain: '人文历史艺术', phenomenon: 'P', sources: [], books: [],
+    missing_books: [
+      { title_zh: '缺书甲', title_en: 'Miss A', author: 'A', why: '理由甲' },
+      { title_zh: '缺书乙', title_en: 'Miss B', author: 'B', why: '理由乙' },
+      { title_zh: '缺书丙', title_en: 'Miss C', author: 'C', why: '理由丙' },
+    ],
+  },
+};
+const missHtml = m.buildLedgerRowHtml(
+  threeMissSlot, {}, false, { activeSlotIdx: 4, readSlots: new Set(), noteDraftOpen: null, busyWish: new Set() }, false
+);
+if (!missHtml.includes('卷宗全部 (3缺)') || !missHtml.includes('《缺书乙》') || !missHtml.includes('《缺书丙》')) {
+  console.error('multi-missing summary missing in center row:', missHtml);
+  process.exit(17);
+}
+const missDos = m.buildDossierBodyHtml({ slots: [threeMissSlot] }, 4, false, { expandedAnchors: new Set(), busyWish: new Set() });
+if (!missDos.includes('缺书甲') || !missDos.includes('缺书乙') || !missDos.includes('缺书丙')) {
+  console.error('missing books truncated in dossier:', missDos);
+  process.exit(18);
+}
 const fakeCenter = {
   scrollTop: 320, clientHeight: 600, scrollHeight: 1200,
   getBoundingClientRect: () => ({ top: 64, height: 600 }),

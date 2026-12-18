@@ -175,7 +175,7 @@ class BriefingApiTests(_BriefingApiCase):
 
     def test_04_refresh_sync_preflights_429_409_200_and_202(self) -> None:
         with mock.patch("http_api.handlers.briefing.deepseek_client.api_key", return_value="k"), \
-             mock.patch("http_api.handlers.briefing.deepseek_client.today_cost", return_value=2.0):
+             mock.patch("http_api.handlers.briefing.deepseek_client.today_cost", return_value=6.0):
             r429 = self._call("POST", "/api/briefing/refresh", body={})
             self.assertEqual(r429.status, 429)
             self.assertEqual(r429.json_body()["code"], "briefing_cap_reached")

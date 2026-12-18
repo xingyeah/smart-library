@@ -251,6 +251,19 @@ _BUILTIN_BRIEFING_FEEDS = (
     ("Farnam Street", "https://fs.blog/feed/", "interest", "思维决策", 200),
 )
 
+_MULTIDIM_BRIEFING_FEEDS = (
+    ("Works in Progress", "https://worksinprogress.substack.com/feed", "interest", "商业战略", 150),
+    ("Marginal Revolution", "https://feeds.feedburner.com/marginalrevolution/feed", "interest", "商业战略", 150),
+    ("Not Boring", "https://www.notboring.co/feed", "interest", "商业战略", 150),
+    ("PsyPost", "https://www.psypost.org/feed", "interest", "科学心理", 150),
+    ("Psyche", "https://psyche.co/feed", "interest", "科学心理", 80),
+    ("Nautilus", "https://nautil.us/feed/", "interest", "科学心理", 80),
+    ("Neuroscience News", "https://neurosciencenews.com/feed/", "interest", "科学心理", 120),
+    ("Literary Hub", "https://lithub.com/feed/", "interest", "人文历史艺术", 150),
+    ("Open Culture", "https://www.openculture.com/feed", "interest", "人文历史艺术", 150),
+    ("The Public Domain Review", "https://publicdomainreview.org/rss.xml", "interest", "人文历史艺术", 100),
+)
+
 
 _BRIEFING_DDL = (
     """
@@ -397,6 +410,16 @@ def _migrate_v15(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE briefing_feedback_v15 RENAME TO briefing_feedback")
 
 
+def _migrate_v16(conn: sqlite3.Connection) -> None:
+    """Seed verified feeds for business, science/psychology, and humanities/arts; re-enable Noema."""
+    conn.executemany(
+        "INSERT OR IGNORE INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "
+        "VALUES (?, ?, ?, ?, ?, 1)",
+        _MULTIDIM_BRIEFING_FEEDS,
+    )
+    conn.execute("UPDATE briefing_feeds SET is_enabled = 1 WHERE name = 'Noema Magazine'")
+
+
 _MIGRATIONS = [
     (1, _migrate_v1),
     (2, _migrate_v2),
@@ -413,6 +436,7 @@ _MIGRATIONS = [
     (13, _migrate_v13),
     (14, _migrate_v14),
     (15, _migrate_v15),
+    (16, _migrate_v16),
 ]
 
 

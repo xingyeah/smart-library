@@ -663,6 +663,60 @@ class BriefingRegressionTests(_BriefingDBCase):
         self.assertEqual(verified_b[0]["source_anchor"], "翻译后的中文来源证据")
         self.assertEqual(verified_b[0]["chapter_hint"], "第一章 核物理基础")
 
+    def test_28_five_domain_buckets_deep_15d_window_and_5_slots(self) -> None:
+        from briefing import domains as domain_mod
+
+        self.assertEqual(domain_mod.resolve_feed_domain("心理学与脑科学", "interest"), "科学心理")
+        self.assertEqual(domain_mod.resolve_feed_domain("商业战略", "interest"), "商业战略")
+        self.assertEqual(domain_mod.resolve_feed_domain("人文历史艺术", "interest"), "人文历史艺术")
+
+        # Insert fresh item in AI工程科技 (feed 7), plus 10-day-old deep items in 商业战略/科学心理/人文历史艺术,
+        # and a 10-day-old item in 时政宏观 (feed 4, must NOT leak into short 36h window; feed 1 has fresh item)
+        self._insert_feed_item(1, "p-fresh", "Public Macro Fresh", hours_ago=2, body_len=240)
+        self._insert_feed_item(4, "p-stale-10d", "Old Breaking News", hours_ago=240, body_len=240)
+        self._insert_feed_item(7, "ai-fresh", "AI Engineering Fresh", hours_ago=2, body_len=240)
+        with write_tx(self.db_path) as conn:
+            f_biz = conn.execute("SELECT id FROM briefing_feeds WHERE name = 'Works in Progress'").fetchone()[0]
+            f_sci = conn.execute("SELECT id FROM briefing_feeds WHERE name = 'PsyPost'").fetchone()[0]
+            f_hum = conn.execute("SELECT id FROM briefing_feeds WHERE name = 'Literary Hub'").fetchone()[0]
+        self._insert_feed_item(f_biz, "biz-10d", "Industrial History Essay", hours_ago=240, body_len=240)
+        self._insert_feed_item(f_sci, "sci-10d", "Cognitive Psychology Study", hours_ago=240, body_len=240)
+        self._insert_feed_item(f_hum, "hum-10d", "Architectural History Essay", hours_ago=240, body_len=240)
+
+        conn = get_conn(self.db_path)
+        try:
+            pub, intr, _ = select.load_pool_candidates(conn, window_hours=36)
+        finally:
+            conn.close()
+        self.assertEqual([x["title"] for x in pub], ["Public Macro Fresh"])
+        self.assertEqual({x["domain"] for x in intr}, {"AI工程科技", "商业战略", "科学心理", "人文历史艺术"})
+
+        with mock.patch("briefing.ground._execute_unified_hybrid_retrieval", return_value={"items": []}), \
+             mock.patch("briefing.ground.get_bge_engine", return_value=mock.MagicMock()):
+            res = run_daily.run_daily_pipeline(run_daily.DailyRunOptions(dry_run=True, no_llm=True, skip_fetch=True, db_path=self.db_path))
+        self.assertEqual(len(res["slots"]), 5)
+        domains = [s["payload"]["domain"] for s in res["slots"]]
+        self.assertEqual(domains, ["时政宏观", "AI工程科技", "商业战略", "科学心理", "人文历史艺术"])
+        assigned = store.assign_slot_indices(res["slots"])
+        self.assertEqual([s["slot_index"] for s in assigned], [0, 1, 2, 3, 4])
+
+    def test_29_verify_llm_grounding_caps_and_dedups_up_to_3_missing_books(self) -> None:
+        _, missing = ground._verify_llm_grounding(
+            {
+                "books": [],
+                "missing_books": [
+                    {"title_en": "Book One", "title_zh": "缺书一", "author": "A1", "why": "维度一"},
+                    {"title_en": "Book One", "title_zh": "缺书一", "author": "A1", "why": "重复忽略"},
+                    {"title_en": "Book Two", "title_zh": "缺书二", "author": "A2", "why": "维度二"},
+                    {"title_en": "Book Three", "title_zh": "缺书三", "author": "A3", "why": "维度三"},
+                    {"title_en": "Book Four", "title_zh": "缺书四", "author": "A4", "why": "超出上限"},
+                ],
+            },
+            {},
+            {},
+        )
+        self.assertEqual([m["title_zh"] for m in missing], ["缺书一", "缺书二", "缺书三"])
+
 
 if __name__ == "__main__":
     unittest.main()

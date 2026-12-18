@@ -1,6 +1,6 @@
 // Modal list of historically generated Daily Briefing topics across runs and dates.
 import { escapeHtml } from './utils.js';
-import { zhTitle } from './briefing_view.js';
+import { domainBadgeHtml, zhTitle } from './briefing_view.js';
 
 const MODAL_ID = 'bf-history-modal';
 const SIGNAL_LABELS = { useful: '有启发', shallow: '太浅了', off_topic: '偏题了' };
@@ -47,8 +47,7 @@ function filteredItems() {
 
 /** @param {any} item */
 function renderHistoryCard(item) {
-  const poolText = item.slot_type === 'public' ? '公共视野' : '个人交汇';
-  const poolCls = item.slot_type === 'public' ? 'pool-public' : 'pool-interest';
+  const domainBadge = domainBadgeHtml(item);
   const timeText = formatCreatedTime(item.created_at);
   const fb = item.feedback;
   const fbHtml = fb
@@ -63,7 +62,7 @@ function renderHistoryCard(item) {
   return `<article class="bf-hist-card">
     <div class="bf-hist-meta">
       <span>${escapeHtml(item.brief_date)} ${timeText ? `· ${escapeHtml(timeText)}` : ''} · 版次 #${Number(item.run_id)} · §0${Number(item.slot_index) + 1}</span>
-      <span class="bf-pool-tag ${poolCls}">${poolText}</span>
+      ${domainBadge}
       ${fbHtml}
     </div>
     <h3 class="bf-hist-title">${escapeHtml(item.topic || '')}</h3>

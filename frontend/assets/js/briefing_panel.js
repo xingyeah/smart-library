@@ -1,5 +1,6 @@
 // Side drawer / mobile bottom-sheet panel for Daily Briefing settings (archives, feeds, memory).
 import { escapeHtml, showMobileNotice } from './utils.js';
+import { domainBadgeHtml } from './briefing_view.js';
 export { buildBannersHtml, buildBriefingMarkdown, buildDossierBodyHtml, buildMissingControlHtml } from './briefing_view.js';
 
 /** @type {{ onSelectDate?: (dateStr: string) => void, onBackToday?: () => void, onReconciled?: () => void }} */
@@ -53,7 +54,7 @@ function feedFailureHtml(feed, proxyConfigured) {
 
 /** @param {any} feed @param {boolean} proxyConfigured */
 function feedRowHtml(feed, proxyConfigured) {
-  const poolText = feed.pool === 'public' ? '公共视野' : '个人交汇';
+  const domBadge = domainBadgeHtml(feed);
   const builtinTag = feed.is_builtin ? '<span class="badge-pill" style="font-size:11px;">内置</span>' : '';
   const delBtn = feed.is_builtin
     ? '' : `<button type="button" class="btn" style="padding:2px 8px;font-size:12px;color:var(--rose);" onclick="briefingDeleteFeed(${Number(feed.id)})">删除</button>`;
@@ -62,7 +63,7 @@ function feedRowHtml(feed, proxyConfigured) {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
       <div style="min-width:0;flex:1;">
         <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(feed.name)} ${builtinTag}</div>
-        <div style="font-size:11px;color:var(--text-dim);">${escapeHtml(poolText)} · ${escapeHtml(feed.category || '未分类')}</div>
+        <div style="font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:6px;margin-top:2px;">${domBadge}<span>${escapeHtml(feed.category || '未分类')}</span></div>
       </div>
       <div style="display:flex;gap:4px;flex:none;">
         <button type="button" class="btn" style="padding:2px 8px;font-size:12px;" onclick="briefingToggleFeed(${Number(feed.id)}, ${feed.is_enabled ? 'false' : 'true'})">${toggleLabel}</button>
@@ -78,21 +79,30 @@ function feedsBlockHtml(feeds, proxyConfigured) {
   const proxyText = proxyConfigured
     ? '已配置 briefing_proxy（local/config.json 或环境变量生效）'
     : '直连模式（若需抓取受限海外源，请在 local/config.json 配置 briefing_proxy）';
+  const domCounts = new Map();
+  feeds.filter(f => f.is_enabled).forEach(f => {
+    const d = f.domain || (f.pool === 'public' ? '时政宏观' : 'AI工程科技');
+    domCounts.set(d, (domCounts.get(d) || 0) + 1);
+  });
+  const statsHtml = ['时政宏观', 'AI工程科技', '商业战略', '科学心理', '人文历史艺术']
+    .map(d => `${domainBadgeHtml({ domain: d })} <span style="font-size:11px;color:var(--text-dim);margin-right:4px;">${domCounts.get(d) || 0}</span>`)
+    .join('');
   return `<div class="briefing-panel-block">
-    <strong style="font-size:14px;display:block;margin-bottom:4px;">双池 RSS 源（${feeds.length} 个）</strong>
+    <strong style="font-size:14px;display:block;margin-bottom:4px;">五维信息源（共 ${feeds.length} 个）</strong>
+    <div class="bf-domain-stats">${statsHtml}</div>
     <div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">${escapeHtml(proxyText)}</div>
     <div style="max-height:240px;overflow-y:auto;margin-bottom:10px;">
       ${feeds.map(f => feedRowHtml(f, proxyConfigured)).join('')}
     </div>
     <form onsubmit="briefingAddFeed(event)" style="display:flex;flex-direction:column;gap:6px;">
-      <input id="bf-feed-name" type="text" placeholder="源名称（如 Aeon Essays）" required style="padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+      <input id="bf-feed-name" type="text" placeholder="源名称（如 Psyche）" required style="padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
       <input id="bf-feed-url" type="url" placeholder="https://example.com/rss.xml" required style="padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
       <div style="display:flex;gap:6px;">
         <select id="bf-feed-pool" class="select-sm" style="flex:1;">
-          <option value="public">公共视野</option>
-          <option value="interest">个人交汇</option>
+          <option value="public">时政宏观池</option>
+          <option value="interest">多元深度池</option>
         </select>
-        <input id="bf-feed-cat" type="text" placeholder="分类" style="flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+        <input id="bf-feed-cat" type="text" placeholder="分类（如 商业战略/科学心理/人文历史艺术）" style="flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
       </div>
       <button type="submit" class="btn btn-primary" style="font-size:13px;">添加 RSS 源</button>
     </form>

@@ -71,8 +71,8 @@ def assign_slot_indices(slots: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     interest_slots = [s for s in slots if s.get("slot_type") == "interest"]
     if len(public_slots) != 1:
         raise ValueError(f"Expected exactly 1 public slot, got {len(public_slots)}")
-    if not interest_slots or len(interest_slots) > 2:
-        raise ValueError(f"Expected 1..2 interest slots, got {len(interest_slots)}")
+    if not interest_slots or len(interest_slots) > 4:
+        raise ValueError(f"Expected 1..4 interest slots, got {len(interest_slots)}")
     seen_feeds = set()
     ordered = public_slots + interest_slots
     assigned: List[Dict[str, Any]] = []

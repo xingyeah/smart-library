@@ -96,6 +96,7 @@ for d in [LIBRARY_DIR, DUPLICATES_DIR, DATA_DIR, COVERS_DIR, CALIBRE_CFG_DIR, RE
 
 
 BRIEFING_ALLOWED_MODELS = ("deepseek-flash", "deepseek-v4-pro", "claude-haiku-5-5")
+DEFAULT_BRIEFING_CAP_CNY = 5.0
 
 
 def get_briefing_proxy() -> str:
@@ -146,7 +147,7 @@ def get_briefing_cap_cny() -> float:
     """Return daily CNY spend cap isolated to the Daily Briefing feature."""
     cfg = load_runtime_config(CONFIG_PATH)
     raw = os.environ.get("AI_BRIEFING_CAP_CNY")
-    raw_val: Any = raw.strip() if raw is not None and raw.strip() else cfg.get("ai_briefing_cap_cny", 1.0)
+    raw_val: Any = raw.strip() if raw is not None and raw.strip() else cfg.get("ai_briefing_cap_cny", DEFAULT_BRIEFING_CAP_CNY)
     if raw_val is None or isinstance(raw_val, bool):
         raise ValueError(f"ai_briefing_cap_cny must be a finite number >= 0, got {raw_val!r}")
     try:
