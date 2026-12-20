@@ -706,6 +706,7 @@ class BriefingRegressionTests(_BriefingDBCase):
                 "books": [],
                 "missing_books": [
                     {"title_en": "Book One", "title_zh": "缺书一", "author": "A1", "why": "维度一"},
+                    {"title_en": "Powers of Ten", "title_zh": "十的次方", "author": "Morrison", "why": "[注：此条为示例占位，不宜采用；建议改补《想象的共同体》]"},
                     {"title_en": "Book One", "title_zh": "缺书一", "author": "A1", "why": "重复忽略"},
                     {"title_en": "Book Two", "title_zh": "缺书二", "author": "A2", "why": "维度二"},
                     {"title_en": "Book Three", "title_zh": "缺书三", "author": "A3", "why": "维度三"},
@@ -716,6 +717,41 @@ class BriefingRegressionTests(_BriefingDBCase):
             {},
         )
         self.assertEqual([m["title_zh"] for m in missing], ["缺书一", "缺书二", "缺书三"])
+
+    def test_30_cross_day_dedup_excludes_used_items_and_prevents_stale_interleave(self) -> None:
+        # Simulate single stale OpenAI item vs multiple fresh Simon Willison items
+        items = [
+            {"feed_item_id": 29224, "feed_id": 20, "feed_name": "OpenAI News"},
+            {"feed_item_id": 101, "feed_id": 19, "feed_name": "Simon Willison Weblog"},
+            {"feed_item_id": 102, "feed_id": 19, "feed_name": "Simon Willison Weblog"},
+        ]
+        ordered = select._prefer_fresh_items(items, {29224})
+        self.assertEqual([x["feed_item_id"] for x in ordered], [101, 102, 29224])
+        bucket = select._pick_domain_bucket(items, {29224}, quota=8)
+        self.assertEqual([x["feed_item_id"] for x in bucket], [101, 102])
+        # If every item in the domain is already used, fallback keeps them rather than emptying the slot
+        fallback_bucket = select._pick_domain_bucket([items[0]], {29224}, quota=8)
+        self.assertEqual([x["feed_item_id"] for x in fallback_bucket], [29224])
+
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        with write_tx(self.db_path) as conn:
+            conn.execute(
+                "INSERT INTO briefing_runs (id, brief_date, trigger_source, status, lease_expires_at, started_at) "
+                "VALUES (90, ?, 'schedule', 'ready', '2099-01-01T00:00:00Z', '2026-12-19T00:00:00Z')",
+                (yesterday,),
+            )
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) "
+                "VALUES (90, ?, 1, 'interest', '昨日已出AI议题', '{}', '2026-12-19T00:01:00Z')",
+                (yesterday,),
+            )
+            recent = select._collect_recent_prior_topics(conn, days=7)
+        self.assertIn("昨日已出AI议题", recent)
+        prompt = select._build_select_prompt(
+            {"interest_prompt": "ai", "preferred_categories": [], "excluded_categories": [], "memory_overlay": ""},
+            [], [], prior_topics=recent,
+        )
+        self.assertIn("昨日已出AI议题", prompt)
 
 
 if __name__ == "__main__":

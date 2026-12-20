@@ -195,15 +195,34 @@ def _collect_today_prior_context(conn: Any, brief_date: str) -> Tuple[Set[int], 
     return used_ids, topics[:12]
 
 
-def _prefer_fresh_items(items: List[Dict[str, Any]], used_ids: Set[int], max_per_feed: int = 3) -> List[Dict[str, Any]]:
-    def _sort_key(it: Dict[str, Any]) -> Tuple[int, int]:
-        is_used = 1 if int(it["feed_item_id"]) in used_ids else 0
-        is_high_freq = 1 if str(it.get("feed_name") or "") in domain_mod.DEPRIORITIZED_HIGH_FREQ_FEEDS else 0
-        return (is_used, is_high_freq)
+def _collect_recent_prior_topics(conn: Any, days: int = 7, limit: int = 25) -> List[str]:
+    """Collect deduplicated ready topics from recent days to prevent cross-day repeats."""
+    cutoff = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    rows = conn.execute(
+        "SELECT d.topic FROM daily_briefings d JOIN briefing_runs r ON r.id = d.run_id "
+        "WHERE d.brief_date >= ? AND r.status = 'ready' ORDER BY r.id DESC, d.slot_index ASC",
+        (cutoff,),
+    ).fetchall()
+    topics: List[str] = []
+    seen: Set[str] = set()
+    for row in rows:
+        t = str(row["topic"] or "").strip()
+        if t and t not in seen and not t.startswith("今日"):
+            seen.add(t)
+            topics.append(t)
+            if len(topics) >= limit:
+                break
+    return topics
 
+
+def _interleave_by_feed(items: List[Dict[str, Any]], max_per_feed: int = 3) -> List[Dict[str, Any]]:
+    ordered = sorted(
+        items,
+        key=lambda it: 1 if str(it.get("feed_name") or "") in domain_mod.DEPRIORITIZED_HIGH_FREQ_FEEDS else 0,
+    )
     buckets: Dict[int, List[Dict[str, Any]]] = {}
     order: List[int] = []
-    for it in sorted(items, key=_sort_key):
+    for it in ordered:
         fid = int(it["feed_id"])
         cap = 2 if str(it.get("feed_name") or "") in domain_mod.DEPRIORITIZED_HIGH_FREQ_FEEDS else max_per_feed
         if fid not in buckets:
@@ -217,6 +236,19 @@ def _prefer_fresh_items(items: List[Dict[str, Any]], used_ids: Set[int], max_per
             if rank < len(buckets[fid]):
                 interleaved.append(buckets[fid][rank])
     return interleaved
+
+
+def _prefer_fresh_items(items: List[Dict[str, Any]], used_ids: Set[int], max_per_feed: int = 3) -> List[Dict[str, Any]]:
+    fresh = [it for it in items if int(it["feed_item_id"]) not in used_ids] if used_ids else list(items)
+    stale = [it for it in items if int(it["feed_item_id"]) in used_ids] if used_ids else []
+    # Interleave fresh and stale separately so a stale single-item feed never jumps ahead of rank>=1 fresh items.
+    return _interleave_by_feed(fresh, max_per_feed) + _interleave_by_feed(stale, max_per_feed)
+
+
+def _pick_domain_bucket(items: List[Dict[str, Any]], used_ids: Set[int], quota: int) -> List[Dict[str, Any]]:
+    fresh = [it for it in items if int(it["feed_item_id"]) not in used_ids] if used_ids else list(items)
+    candidates = fresh if fresh else items
+    return _prefer_fresh_items(candidates, used_ids)[:quota]
 
 
 def _query_all_domain_candidates(conn: Any, window_hours: int) -> List[Dict[str, Any]]:
@@ -271,11 +303,10 @@ def load_pool_candidates(
         for it in _query_pool(conn, "interest", 72):
             domain_buckets.setdefault(it["domain"], []).append(it)
 
-    public_ready = _prefer_fresh_items(public_items, used)[: domain_mod.BUCKET_PROMPT_QUOTA]
+    public_ready = _pick_domain_bucket(public_items, used, domain_mod.BUCKET_PROMPT_QUOTA)
     interest_ready: List[Dict[str, Any]] = []
     for dom in domain_mod.MACRO_DOMAINS[1:]:
-        bucket = _prefer_fresh_items(domain_buckets.get(dom) or [], used)[: domain_mod.BUCKET_PROMPT_QUOTA]
-        interest_ready.extend(bucket)
+        interest_ready.extend(_pick_domain_bucket(domain_buckets.get(dom) or [], used, domain_mod.BUCKET_PROMPT_QUOTA))
 
     if not public_ready and not interest_ready:
         raise BriefingEmptyPoolError(
@@ -428,7 +459,7 @@ def _build_select_prompt(
     prior_topics: Optional[List[str]] = None,
 ) -> str:
     articles_block = _format_articles_xml(public_items, interest_items)
-    avoid_line = f"今日早先版次已出议题（重刷严禁重复同题）: {'；'.join(prior_topics)}\n" if prior_topics else ""
+    avoid_line = f"近期已出议题（严禁重复同题或同角度翻写）: {'；'.join(prior_topics)}\n" if prior_topics else ""
     return (
         "你是私人书房的「每日思想早报」主编。必须严格输出 5 维度全景矩阵 JSON 对象（json），格式为：\n"
         '{"slots": [{"slot_type": "public"|"interest", "domain": "时政宏观"|"AI工程科技"|"商业战略"|"科学心理"|"人文历史艺术", '
@@ -543,7 +574,9 @@ def select_daily_topics(req: SelectRequest) -> Dict[str, Any]:
     profile = build_user_profile_context(req.db_path, persist_memory=not req.dry_run)
     conn = get_conn(req.db_path)
     try:
-        used_item_ids, prior_topics = _collect_today_prior_context(conn, datetime.date.today().isoformat())
+        used_item_ids, today_topics = _collect_today_prior_context(conn, datetime.date.today().isoformat())
+        recent_topics = _collect_recent_prior_topics(conn, days=7, limit=25)
+        prior_topics = list(dict.fromkeys(today_topics + recent_topics))[:25]
         public_items, interest_items, degraded = load_pool_candidates(conn, req.window_hours, exclude_item_ids=used_item_ids)
     finally:
         conn.close()
