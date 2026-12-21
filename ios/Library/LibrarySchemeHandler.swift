@@ -7,8 +7,8 @@ import WebKit
 /// when the server cannot be reached `OfflineResponder` answers instead.
 ///
 /// A failed request is not proof the server is gone: the client first probes every address and retries once on
-/// the one that answers. Only when no address answers does the app go offline, and then it probes again every
-/// `recoveryInterval` until one does.
+/// the one that answers. Only when no address answers does the app go offline, and then it probes again, less often
+/// the longer it stays offline (`recoveryDelay`), until one does. A network change probes at once regardless.
 @MainActor
 final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject {
     static let scheme = "library"
@@ -20,7 +20,12 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
         guard let scheme = url.scheme?.lowercased() else { return false }
         return scheme == Self.scheme || scheme == "about"
     }
-    private static let recoveryInterval: UInt64 = 10_000_000_000
+    /// Seconds to wait before probe number `failures + 1` while offline: 10, 30, 60, then every 300.
+    private static let recoverySeconds: [UInt64] = [10, 30, 60, 300]
+
+    static func recoveryDelay(afterFailures failures: Int) -> UInt64 {
+        recoverySeconds[min(max(failures, 0), recoverySeconds.count - 1)] * 1_000_000_000
+    }
 
     @Published private(set) var isOffline = false
     /// False until the first probe has picked an address or found none; the launch screen shows this.
@@ -212,13 +217,15 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
         NSLog("No server address answered, using offline store")
         isOffline = true
         recoveryTask = Task { [weak self] in
+            var failures = 0
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: Self.recoveryInterval)
+                try? await Task.sleep(nanoseconds: Self.recoveryDelay(afterFailures: failures))
                 guard !Task.isCancelled, let self else { return }
                 if await self.client.probe() {
                     self.markOnline()
                     return
                 }
+                failures += 1
             }
         }
     }

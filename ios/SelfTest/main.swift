@@ -99,6 +99,8 @@ enum SelfTest {
         let viaTailscale = ServerConfig(baseURL: URL(string: "http://mac.tail:8765")!, token: "t")
         let office = ServerConfig(baseURL: URL(string: "http://10.0.0.9:8765")!, token: "t")
         check(home.isSameServer(as: viaTailscale) && !home.isSameServer(as: office), "same server means a shared address")
+        check([0, 1, 2, 3, 9].map { LibrarySchemeHandler.recoveryDelay(afterFailures: $0) / 1_000_000_000 } == [10, 30, 60, 300, 300],
+              "offline probes back off from 10 s to every 5 minutes")
         check(LibrarySchemeHandler.isLibraryPage(URL(string: "library://app/api/books")!), "library pages stay in the web view")
         check(["https://evil.example/x", "http://192.168.1.2/", "javascript:alert(1)", "file:///etc/passwd"]
             .allSatisfy { !LibrarySchemeHandler.isLibraryPage(URL(string: $0)!) }, "other sites never load in the web view")

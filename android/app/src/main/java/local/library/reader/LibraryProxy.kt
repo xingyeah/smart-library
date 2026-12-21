@@ -15,7 +15,10 @@ import org.json.JSONException
 import org.json.JSONObject
 
 private const val LOG_TAG = "LibraryProxy"
-private const val RECOVERY_INTERVAL_MS = 10_000L
+private val RECOVERY_DELAYS_MS = listOf(10_000L, 30_000L, 60_000L, 300_000L)
+
+/** How long to wait before probe number [failures] + 1 while offline: 10, 30, 60 seconds, then every 5 minutes. */
+internal fun recoveryDelayMs(failures: Int): Long = RECOVERY_DELAYS_MS[failures.coerceIn(0, RECOVERY_DELAYS_MS.lastIndex)]
 private const val STATUS_OK_FIRST = 200
 private const val STATUS_OK_LAST = 299
 private const val STATUS_BAD_REQUEST = 400
@@ -39,7 +42,7 @@ private val SHELL_PREFIXES = listOf("/vendor/", "/assets/")
  *
  * A failed request is not proof the server is gone: the client first probes every address and retries once on
  * the one that answers. Only when no address answers does the app go offline, and then it probes again every
- * [RECOVERY_INTERVAL_MS] until one does. [handle] blocks, so it runs on the web view's own request threads.
+ * [recoveryDelayMs] until one does. [handle] blocks, so it runs on the web view's own request threads.
  */
 class LibraryProxy(
     private val client: ServerClient,
@@ -166,12 +169,14 @@ class LibraryProxy(
             Log.i(LOG_TAG, "No server address answered, using offline store")
             offlineState.value = true
             recoveryJob = scope.launch {
+                var failures = 0
                 while (isActive) {
-                    delay(RECOVERY_INTERVAL_MS)
+                    delay(recoveryDelayMs(failures))
                     if (client.probe()) {
                         markOnline()
                         return@launch
                     }
+                    failures += 1
                 }
             }
         }
