@@ -1,30 +1,46 @@
-"""Tests for book removal, physical file relocation to removed_books, and system-wide exclusion."""
+"""Tests for book removal, physical file relocation to removed_books, and system-wide exclusion. Temp DB and folders only."""
 
-import os
 import shutil
-import sqlite3
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest import mock
 
-from config import DATA_DIR, LIBRARY_DIR, REMOVED_BOOKS_DIR
-from database import get_conn, init_db
-from book_removal_service import (
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+
+import book_removal_service  # noqa: E402
+import database  # noqa: E402
+from http_api.handlers import books as books_handlers  # noqa: E402
+from book_removal_service import (  # noqa: E402
     BookAlreadyDeletedError,
     BookNotFoundError,
     remove_book_and_relocate_files,
 )
-from archiver import upsert_enriched_book
+from archiver import upsert_enriched_book  # noqa: E402
 
 
 class BookRemovalTests(unittest.TestCase):
     def setUp(self):
         self.tmp_dir = Path(tempfile.mkdtemp(prefix="lib_removal_test_"))
+        self.addCleanup(shutil.rmtree, self.tmp_dir, ignore_errors=True)
+        db_path = self.tmp_dir / "removal.db"
+        database.init_db(db_path)
+        connect = lambda: database.get_conn(db_path)  # noqa: E731
+        self.removed_dir = self.tmp_dir / "removed_books"
+        for patcher in (
+            mock.patch.object(book_removal_service, "get_conn", connect),
+            mock.patch.object(books_handlers, "get_conn", connect),
+            mock.patch.object(book_removal_service, "REMOVED_BOOKS_DIR", self.removed_dir),
+            mock.patch.object(book_removal_service, "spawn_reindex"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.test_src_file = self.tmp_dir / "test_book.epub"
         self.test_src_file.write_bytes(b"PK\x03\x04test_epub_binary_content")
         
-        self.conn = get_conn()
+        self.conn = connect()
+        self.addCleanup(self.conn.close)
         cur = self.conn.cursor()
         cur.execute(
             """
@@ -57,20 +73,6 @@ class BookRemovalTests(unittest.TestCase):
             (self.book_id, str(self.test_src_file), len(self.test_src_file.read_bytes())),
         )
         self.conn.commit()
-
-    def tearDown(self):
-        cur = self.conn.cursor()
-        cur.execute("DELETE FROM book_files WHERE book_id = ?", (self.book_id,))
-        cur.execute("DELETE FROM books WHERE id = ?", (self.book_id,))
-        self.conn.commit()
-        self.conn.close()
-
-        if self.tmp_dir.exists():
-            shutil.rmtree(self.tmp_dir, ignore_errors=True)
-        # Cleanup removed_books test folder if created
-        target_dir = REMOVED_BOOKS_DIR / f"{self.book_id}_黑客与画家测试版"
-        if target_dir.exists():
-            shutil.rmtree(target_dir, ignore_errors=True)
 
     def test_successful_removal_and_relocation(self):
         self.assertTrue(self.test_src_file.exists())
@@ -140,18 +142,17 @@ class BookRemovalTests(unittest.TestCase):
         self.assertEqual(res.get("book_id"), self.book_id)
 
     def test_http_delete_handler_and_detail_exclusion(self):
-        from unittest.mock import MagicMock
         from http_api.handlers.books import handle_get_book_detail, handle_post_book_delete
 
-        mock_handler = MagicMock()
-        mock_handler.wfile = MagicMock()
+        mock_handler = mock.MagicMock()
+        mock_handler.wfile = mock.MagicMock()
 
         # Call delete endpoint
         handle_post_book_delete(mock_handler, {}, {}, str(self.book_id))
         mock_handler.send_response.assert_called_with(200)
 
         # Subsequent detail request must return 404
-        mock_handler_get = MagicMock()
+        mock_handler_get = mock.MagicMock()
         handle_get_book_detail(mock_handler_get, {}, {}, str(self.book_id))
         mock_handler_get.send_response.assert_called_with(404)
 
