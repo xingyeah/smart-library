@@ -127,9 +127,12 @@ class LibraryProxy(
                     "POST", "/api/books/$bookId/progress", body, mapOf("Content-Type" to "application/json"),
                 )
                 try {
+                    // Still queued when not settled: the next answer from the server replays it again
                     if (isProgressSettled(client.send(request).status)) store.clearPendingProgress(bookId, body)
+                    else retryFlushOnNextOnline()
                 } catch (error: IOException) {
                     Log.w(LOG_TAG, "Progress replay failed: bookId=$bookId", error)
+                    retryFlushOnNextOnline()
                     return
                 }
             }
@@ -139,6 +142,10 @@ class LibraryProxy(
     }
 
     // MARK: online state
+
+    private fun retryFlushOnNextOnline() {
+        synchronized(this) { hasFlushedProgress = false }
+    }
 
     private fun markOnline() {
         val shouldFlush: Boolean

@@ -53,6 +53,11 @@ enum SelfTest {
         let stamped = LibrarySchemeHandler.stampOpenedAt(Data(#"{"chapter_idx":2}"#.utf8))
         let json = (try? JSONSerialization.jsonObject(with: stamped)) as? [String: Any]
         check(json?["opened_at"] != nil && json?["chapter_idx"] as? Int == 2, "progress gets opened_at")
+        let home = ServerConfig(baseURL: URL(string: "http://192.168.1.2:8765")!, token: "t",
+                                addresses: [URL(string: "http://192.168.1.2:8765")!, URL(string: "http://mac.tail:8765")!])
+        let viaTailscale = ServerConfig(baseURL: URL(string: "http://mac.tail:8765")!, token: "t")
+        let office = ServerConfig(baseURL: URL(string: "http://10.0.0.9:8765")!, token: "t")
+        check(home.isSameServer(as: viaTailscale) && !home.isSameServer(as: office), "same server means a shared address")
         check(LibrarySchemeHandler.isLibraryPage(URL(string: "library://app/api/books")!), "library pages stay in the web view")
         check(["https://evil.example/x", "http://192.168.1.2/", "javascript:alert(1)", "file:///etc/passwd"]
             .allSatisfy { !LibrarySchemeHandler.isLibraryPage(URL(string: $0)!) }, "other sites never load in the web view")

@@ -174,9 +174,14 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
                                        body: item.body, headers: ["Content-Type": "application/json"])
             do {
                 let response = try await client.send(request)
-                if Self.isProgressSettled(status: response.status) { store.clearPendingProgress(item.bookID, ifMatching: item.body) }
+                if Self.isProgressSettled(status: response.status) {
+                    store.clearPendingProgress(item.bookID, ifMatching: item.body)
+                } else {
+                    hasFlushedProgress = false  // still queued: the next answer from the server replays it again
+                }
             } catch {
                 NSLog("Progress replay failed: bookId=%d error=%@", item.bookID, error.localizedDescription)
+                hasFlushedProgress = false
                 return
             }
         }
