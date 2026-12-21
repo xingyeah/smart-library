@@ -1,29 +1,33 @@
 import re
+from functools import lru_cache
 from typing import Any, Dict, List, Set, Tuple
 
 # Short ASCII terms ('ai', 'ui', 'r', 'c++') must match whole words: plain substring hits 'brain', 'chain', 'detailed'
 _SHORT_ASCII_TERM = re.compile(r"[a-z0-9][a-z0-9+#.]{0,3}")
 _ENGLISH_WORD = re.compile(r"[a-z]{5,}")  # longer than the short-term rule below; plain English words
-_TERM_RE_CACHE: Dict[str, Any] = {}
+# Query terms come from users, so the compiled patterns are kept in bounded caches, not in a dict that only grows
+TERM_PATTERN_CACHE_SIZE = 2048
+
+
+@lru_cache(maxsize=TERM_PATTERN_CACHE_SIZE)
+def _english_word_pattern(term_low: str) -> "re.Pattern[str]":
+    """Whole word, singular or plural: 'cryptocurrency' finds 'cryptocurrencies', 'startup' finds 'startups'."""
+    stem = term_low[:-1] if term_low.endswith("y") else term_low
+    tail = "(?:y|ies)" if term_low.endswith("y") else "(?:s|es)?"
+    return re.compile(rf"(?<![a-z0-9]){re.escape(stem)}{tail}(?![a-z0-9])")
+
+
+@lru_cache(maxsize=TERM_PATTERN_CACHE_SIZE)
+def _whole_term_pattern(term_low: str) -> "re.Pattern[str]":
+    return re.compile(rf"(?<![a-z0-9]){re.escape(term_low)}(?![a-z0-9])")
 
 
 def _has_term(term_low: str, text_low: str) -> bool:
     if _ENGLISH_WORD.fullmatch(term_low):
-        # Whole word, singular or plural: 'cryptocurrency' finds 'cryptocurrencies', 'startup' finds 'startups'
-        pat = _TERM_RE_CACHE.get(term_low)
-        if pat is None:
-            stem = term_low[:-1] if term_low.endswith("y") else term_low
-            tail = "(?:y|ies)" if term_low.endswith("y") else "(?:s|es)?"
-            pat = re.compile(rf"(?<![a-z0-9]){re.escape(stem)}{tail}(?![a-z0-9])")
-            _TERM_RE_CACHE[term_low] = pat
-        return pat.search(text_low) is not None
+        return _english_word_pattern(term_low).search(text_low) is not None
     if not _SHORT_ASCII_TERM.fullmatch(term_low):
         return term_low in text_low
-    pat = _TERM_RE_CACHE.get(term_low)
-    if pat is None:
-        pat = re.compile(rf"(?<![a-z0-9]){re.escape(term_low)}(?![a-z0-9])")
-        _TERM_RE_CACHE[term_low] = pat
-    return pat.search(text_low) is not None
+    return _whole_term_pattern(term_low).search(text_low) is not None
 
 
 # Kinds a non-technical framing comes from, and the query words that make that kind the topic itself

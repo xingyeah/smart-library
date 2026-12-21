@@ -112,5 +112,19 @@ class AppleTimeoutTest(unittest.TestCase):
         self.assertEqual(seen, [8, 60])
 
 
+class TermPatternCacheTest(unittest.TestCase):
+    def test_the_pattern_caches_stay_bounded(self):
+        from search import lexicon
+
+        lexicon._english_word_pattern.cache_clear()
+        letters = "abcdefghijklmnopqrstuvwxyz"
+        for number in range(lexicon.TERM_PATTERN_CACHE_SIZE + 500):
+            word = "term" + letters[number % 26] + letters[(number // 26) % 26] + letters[number // 676]  # letters only
+            lexicon._has_term(word, "some text")
+        info = lexicon._english_word_pattern.cache_info()
+        self.assertEqual(info.currsize, lexicon.TERM_PATTERN_CACHE_SIZE)
+        self.assertTrue(lexicon._has_term("startup", "lean startups at scale"))
+
+
 if __name__ == "__main__":
     unittest.main()
