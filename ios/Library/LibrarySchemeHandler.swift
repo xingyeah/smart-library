@@ -13,6 +13,13 @@ import WebKit
 final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject {
     static let scheme = "library"
     static let startURL = URL(string: "library://app/")!
+
+    /// True for the pages this web view may show: the app's own `library://` pages and blank frames. The web view
+    /// carries the native bridge (delete offline books, start downloads), so no other site may load in it.
+    static func isLibraryPage(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return scheme == Self.scheme || scheme == "about"
+    }
     private static let recoveryInterval: UInt64 = 10_000_000_000
 
     @Published private(set) var isOffline = false

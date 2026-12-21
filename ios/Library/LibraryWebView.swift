@@ -73,6 +73,20 @@ struct LibraryWebView: UIViewRepresentable {
                 .sink { [weak self] _ in self?.installOfflineScript() }
         }
 
+        /// A link to another site (a news link in the briefing, a link inside a book) opens in the system browser: a
+        /// page loaded here would sit next to the native bridge and could drive it.
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url, !LibrarySchemeHandler.isLibraryPage(url) else {
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(.cancel)
+            guard navigationAction.targetFrame?.isMainFrame != false || navigationAction.navigationType == .linkActivated,
+                  ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
+            UIApplication.shared.open(url)
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: Self.readyFallbackDelay)
@@ -141,6 +155,12 @@ struct LibraryWebView: UIViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            // Only the library's own top page may use the bridge, never an embedded frame
+            guard message.frameInfo.isMainFrame,
+                  let pageURL = message.frameInfo.request.url, LibrarySchemeHandler.isLibraryPage(pageURL) else {
+                NSLog("Ignored page message from outside the library page")
+                return
+            }
             guard let body = message.body as? [String: Any], let action = body["action"] as? String else {
                 NSLog("Ignored page message without an action")
                 return

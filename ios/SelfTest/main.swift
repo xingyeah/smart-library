@@ -53,6 +53,9 @@ enum SelfTest {
         let stamped = LibrarySchemeHandler.stampOpenedAt(Data(#"{"chapter_idx":2}"#.utf8))
         let json = (try? JSONSerialization.jsonObject(with: stamped)) as? [String: Any]
         check(json?["opened_at"] != nil && json?["chapter_idx"] as? Int == 2, "progress gets opened_at")
+        check(LibrarySchemeHandler.isLibraryPage(URL(string: "library://app/api/books")!), "library pages stay in the web view")
+        check(["https://evil.example/x", "http://192.168.1.2/", "javascript:alert(1)", "file:///etc/passwd"]
+            .allSatisfy { !LibrarySchemeHandler.isLibraryPage(URL(string: $0)!) }, "other sites never load in the web view")
         check([200, 204, 400, 404].allSatisfy { LibrarySchemeHandler.isProgressSettled(status: $0) }, "accepted or hopeless progress leaves the queue")
         check([401, 403, 408, 429, 500, 503].allSatisfy { !LibrarySchemeHandler.isProgressSettled(status: $0) }, "403 and 5xx keep queued progress")
         let coauthored: [String: Any] = ["authors": [["name": "Marvin Karlins"], ["name": "Joe Navarro"]]]
