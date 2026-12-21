@@ -5,6 +5,7 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND_DIR) not in sys.path:
@@ -46,6 +47,16 @@ class CatalogSyncTest(unittest.TestCase):
         self.assertEqual(len(books), 3)
         self.assertNotIn("牛津通识读本.epub", by_name)
         self.assertEqual(by_name["Unique.epub"]["summary"], "丙书简介")
+
+    def test_a_failed_xlsx_write_keeps_the_old_file_and_leaves_no_temp_file(self):
+        rows = [{"电子书文件名": "a.epub"}]
+        catalog_sync.write_minimal_xlsx(rows, self.xlsx_path)
+        before = self.xlsx_path.read_bytes()
+        with mock.patch.object(catalog_sync.zipfile.ZipFile, "writestr", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                catalog_sync.write_minimal_xlsx(rows + [{"电子书文件名": "b.epub"}], self.xlsx_path)
+        self.assertEqual(self.xlsx_path.read_bytes(), before)
+        self.assertEqual([p.name for p in self.tmp_path.iterdir() if p.name.startswith(".")], [])
 
     def test_sync_updates_existing_and_appends_new_to_csv_and_xlsx(self):
         with open(self.csv_path, "w", encoding="utf-8-sig", newline="") as fp:
