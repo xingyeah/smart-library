@@ -1,9 +1,11 @@
 import abc
 import re
 import ssl
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
+from search.authors import split_authors
 from search.hanzi import to_simplified
 
 
@@ -25,6 +27,8 @@ class EnrichedBookMeta:
         return asdict(self)
 
 
+MIN_CJK_PREFIX_CHARS = 3  # a shorter Chinese title is too common to be taken as the start of a longer one
+MIN_CJK_NAME_SUBSTRING_CHARS = 3  # likewise for a Chinese name held inside a longer one
 _BILINGUAL_TITLE = re.compile(r"^[^()]*[\u4e00-\u9fff][^()]*\s\((.*[A-Za-z]{2}.*)\)\s*$")
 _UNKNOWN_AUTHORS = {"", "未知作者", "unknown", "佚名"}
 
@@ -40,25 +44,56 @@ def _norm(text: str) -> str:
     return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", to_simplified(text or "").lower())
 
 
+def _spaced(text: str) -> str:
+    """Lower case, simplified, every run of punctuation or space as one space: word and subtitle boundaries kept."""
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", " ", to_simplified(text or "").lower()).strip()
+
+
 def titles_match(candidate: str, ours: str) -> bool:
-    """Same book by title: equal after normalising, or one is the other plus a subtitle."""
+    """Same book by title: equal after normalising, or one is the other plus a subtitle that starts at a word or
+    punctuation boundary ('Lead Well' is a prefix of 'Lead Well: 5 Mindsets', but 'Tiny' is not of 'Tiny Habits')."""
     a, b = _norm(candidate), _norm(ours)
     if len(a) < 2 or len(b) < 2:
         return False
-    return a == b or a.startswith(b) or b.startswith(a)
+    if a == b:
+        return True
+    spaced_a, spaced_b = _spaced(candidate), _spaced(ours)
+    shorter, longer = sorted((spaced_a, spaced_b), key=len)
+    if longer.startswith(shorter + " "):
+        return True
+    return (a.startswith(b) or b.startswith(a)) and _is_cjk_prefix(a, b)
+
+
+def _is_cjk_prefix(a: str, b: str) -> bool:
+    """A CJK title has no spaces to mark where a subtitle starts, so a prefix counts when the shorter side is
+    CJK and at least MIN_CJK_PREFIX_CHARS long ('三体' alone is too short to be the start of '三体问题')."""
+    shorter = a if len(a) <= len(b) else b
+    return bool(re.fullmatch(r"[\u4e00-\u9fff]+", shorter)) and len(shorter) >= MIN_CJK_PREFIX_CHARS
+
+
+def _latin_words(text: str) -> set:
+    """Words of three or more letters, accents folded ('Dikötter' is 'dikotter')."""
+    folded = "".join(ch for ch in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(ch))
+    return {w for w in re.findall(r"[a-z]{3,}", folded.lower())}
+
+
+def _hanzi_names(text: str) -> set:
+    return {"".join(re.findall(r"[\u4e00-\u9fff]", to_simplified(name))) for name in split_authors(text)} - {""}
 
 
 def authors_match(candidate: str, ours: str) -> bool:
-    """True unless both authors are known and share nothing ('Davis, Paula' vs '余世维')."""
+    """True when either author is unknown, else when they are the same person: the Latin names share their words
+    (two of them, when both sides give two or more: 'John Smith' is not 'John Doe'), or the Chinese names are the
+    same after simplifying, one holding the other with at least three characters."""
     if _norm(candidate) in _UNKNOWN_AUTHORS or _norm(ours) in _UNKNOWN_AUTHORS:
         return True
-    a, b = _norm(candidate), _norm(ours)
-    if a in b or b in a:
-        return True
-    words = lambda s: {w for w in re.findall(r"[a-z]{3,}", (s or "").lower())}
-    # Two shared Chinese characters: '劉慈欣' (traditional, as Douban often lists it) is still '刘慈欣'
-    hanzi = lambda s: set(re.findall(r"[\u4e00-\u9fff]", s or ""))
-    return bool(words(candidate) & words(ours)) or len(hanzi(candidate) & hanzi(ours)) >= 2
+    words_c, words_o = _latin_words(candidate), _latin_words(ours)
+    if words_c and words_o:
+        return len(words_c & words_o) >= min(2, len(words_c), len(words_o))
+    return any(
+        x == y or (min(len(x), len(y)) >= MIN_CJK_NAME_SUBSTRING_CHARS and (x in y or y in x))
+        for x in _hanzi_names(candidate) for y in _hanzi_names(ours)
+    )
 
 
 @dataclass

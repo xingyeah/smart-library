@@ -55,6 +55,23 @@ class MatchRulesTest(unittest.TestCase):
         self.assertTrue(authors_match("劉慈欣", "刘慈欣"))  # traditional spelling on Douban
         self.assertFalse(authors_match("余世维", "Davis, Paula"))
 
+    def test_a_title_prefix_needs_a_boundary(self):
+        self.assertFalse(titles_match("Leadership Today", "Lead"))  # the prefix ends inside a word
+        self.assertFalse(titles_match("Atomic Habits Journal", "Atomic Hab"))
+        self.assertTrue(titles_match("Tiny Experiments: How to Live Freely", "Tiny Experiments"))
+        self.assertTrue(titles_match("原则：生活和工作", "原则"))  # punctuation marks where the subtitle starts
+        self.assertFalse(titles_match("三体问题", "三体"))  # two characters are too short to be a series start
+        self.assertTrue(titles_match("思考快与慢的故事", "思考快与慢"))  # five characters, a long enough start
+
+    def test_authors_need_more_than_one_shared_word_or_character(self):
+        self.assertFalse(authors_match("John Smith", "John Doe"))
+        self.assertTrue(authors_match("Paula Davis", "Davis, Paula"))
+        self.assertTrue(authors_match("J. K. Rowling", "Joanne Rowling"))
+        self.assertTrue(authors_match("Anne-Laure Le Cunff", "安蘿爾．勒坎弗（Anne-Laure Le Cunff）"))
+        self.assertFalse(authors_match("王世维", "余世维"))  # two shared characters were enough before
+        self.assertTrue(authors_match("[美] 刘慈欣", "劉慈欣"))
+        self.assertFalse(authors_match("Paula Davis", "余世维"))
+
 
 if __name__ == "__main__":
     unittest.main()
