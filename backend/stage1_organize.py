@@ -273,6 +273,11 @@ def _build_target_path(dest_dir: Path, meta: Dict[str, str], ext: str, file_hash
     candidate = target_dir / f"{stem}{ext}"
     if candidate.exists():
         candidate = target_dir / f"{stem} [{file_hash[:6]}]{ext}"
+    # Same name, category, extension and hash prefix again: shutil.move would overwrite the archived copy
+    counter = 2
+    while candidate.exists():
+        candidate = target_dir / f"{stem} [{file_hash[:6]}-{counter}]{ext}"
+        counter += 1
     return candidate
 
 

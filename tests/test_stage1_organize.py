@@ -20,6 +20,17 @@ class Stage1OrganizeTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_a_third_book_with_the_same_name_and_hash_prefix_never_overwrites_an_archived_one(self):
+        meta = {"cat_code": "07", "category": "历史与地缘政治", "clean_name": "同名书"}
+        archived = []
+        for number in range(4):
+            target = s1._build_target_path(self.root, meta, ".epub", "abcdef0123")
+            self.assertNotIn(target, archived)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(f"copy {number}".encode())
+            archived.append(target)
+        self.assertEqual([p.read_bytes() for p in archived], [f"copy {n}".encode() for n in range(4)])
+
     def test_resolve_category_variants_and_fallback(self):
         self.assertEqual(s1.resolve_category("07", ""), ("07", "历史与地缘政治"))
         self.assertEqual(s1.resolve_category("", "07_历史与地缘政治"), ("07", "历史与地缘政治"))
