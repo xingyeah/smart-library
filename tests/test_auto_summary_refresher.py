@@ -158,6 +158,28 @@ class AutoSummaryRefresherDbTest(unittest.TestCase):
             ok2 = asr._process_candidate(b2, self.db_path)
             self.assertFalse(ok2)
 
+    def test_hand_written_summary_is_never_picked_or_replaced(self):
+        conn = database.get_conn(self.db_path)
+        try:
+            manual = _insert_book(conn, "m1", "ManualFav", is_favorite=1, summary="我自己写的简介", summary_source="manual")
+            self.assertFalse(asr.needs_ai_summary_refresh(conn, manual))
+            self.assertIsNone(asr.fetch_next_missing_target_book(conn))
+        finally:
+            conn.close()
+        enriched = {"category": "人工智能与技术", "summary": "模型写的简介", "core_points": ["a"], "target_audience": "x",
+                    "clean_title": "ManualFav", "keywords": [], "level": "入门", "kind": "技术工程", "subfield": "AI"}
+        with mock.patch.object(bes, "get_conn", lambda: database.get_conn(self.db_path)), \
+             mock.patch.object(bes, "_extract_sample_content", return_value="正文"), \
+             mock.patch.object(bes, "_call_llm_enrichment", return_value=enriched):
+            with self.assertRaises(bes.SummaryProtectedError):
+                bes.refresh_book_ai_metadata(manual, feature="auto_refresh", reindex_fn=lambda _id: None)
+        conn = database.get_conn(self.db_path)
+        try:
+            kept = conn.execute("SELECT summary, summary_source FROM books WHERE id = ?", (manual,)).fetchone()
+        finally:
+            conn.close()
+        self.assertEqual((kept["summary"], kept["summary_source"]), ("我自己写的简介", "manual"))
+
     def test_enqueue_deduplicates(self):
         with asr._queued_lock:
             asr._queued_ids.clear()

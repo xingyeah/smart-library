@@ -106,6 +106,8 @@ def needs_ai_summary_refresh(conn: Any, book_id: int) -> bool:
         return False
     if (row["meta_model"] or "") == UNREADABLE_MODEL_MARKER:
         return False
+    if (row["summary_source"] or "") == "manual":
+        return False
     if (row["summary_source"] or "") != "ai_refreshed":
         return True
     if row["meta_book_id"] is None:
@@ -150,6 +152,7 @@ def fetch_next_missing_target_book(conn: Any) -> Optional[int]:
         LEFT JOIN book_ai_meta m ON b.id = m.book_id
         WHERE b.is_deleted = 0
           AND COALESCE(m.model, '') != ?
+          AND COALESCE(b.summary_source, '') != 'manual'
           AND (
               b.is_favorite = 1
               OR b.reading_status IN ('want', 'reading')
@@ -219,6 +222,8 @@ def _process_candidate(
         logger.info("Marked book #%s unreadable for auto-refresh", book_id)
     except bes.BookNotFoundError:
         logger.debug("Book #%s missing before auto-refresh; skipping", book_id)
+    except bes.SummaryProtectedError:
+        logger.info("Book #%s got a hand-written summary meanwhile; auto-refresh left it alone", book_id)
     except DailyCapReached as e:
         logger.info("Auto summary refresh paused: %s", e)
         return False

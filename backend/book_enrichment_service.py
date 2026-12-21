@@ -38,6 +38,10 @@ class BookNotFoundError(LookupError):
 class NoReadableTextError(ValueError):
     """The book gave no body text, so the model would only be guessing from the title."""
 
+
+class SummaryProtectedError(ValueError):
+    """The synopsis was written by hand; only the user's own 重新提炼 may replace it, never the background refresher."""
+
 LEVELS = ("入门", "普及", "进阶", "专业")
 KINDS = ("技术工程", "学术理论", "实用指南", "投资理财", "纪实调查", "传记回忆", "历史叙事", "小说文学", "随笔评论", "套装合集")
 CATEGORIES = (
@@ -250,6 +254,11 @@ def _update_books_metadata(conn, book_row: Any, enriched: Dict[str, Any]) -> Non
     )
 
 
+def _has_manual_summary(conn, book_id: int) -> bool:
+    row = conn.execute("SELECT summary_source FROM books WHERE id = ?", (book_id,)).fetchone()
+    return bool(row) and (row["summary_source"] or "") == "manual"
+
+
 def _upsert_ai_metadata(conn, book_id: int, enriched: Dict[str, Any]) -> None:
     curr_row = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
     in_hash = enrich_ai.input_hash(enrich_ai.book_input(curr_row))
@@ -351,6 +360,9 @@ def refresh_book_ai_metadata(
     if enriched["proposed_title"]:
         enriched["clean_title"] = row["title"]
     with write_tx(conn_factory=get_conn) as conn:
+        # Read again inside the transaction: the user may have written a synopsis while the model was working
+        if feature == "auto_refresh" and _has_manual_summary(conn, book_id):
+            raise SummaryProtectedError(f"book {book_id} has a hand-written summary")
         _update_books_metadata(conn, row, enriched)
         _upsert_ai_metadata(conn, book_id, enriched)
 
