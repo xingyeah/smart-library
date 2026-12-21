@@ -1,6 +1,7 @@
 """SQLite schema migrations for the library database."""
 
 import sqlite3
+from typing import Callable
 
 _MIGRATION_TRIGGER_SQL = """
 DROP TRIGGER IF EXISTS books_au;
@@ -386,6 +387,8 @@ def _migrate_v15(conn: sqlite3.Connection) -> None:
     ).fetchone()
     if not row or "UNIQUE(brief_date, slot_index, topic)" in str(row["sql"] or ""):
         return
+    # A leftover from an earlier run that stopped half way must not block the retry
+    conn.execute("DROP TABLE IF EXISTS briefing_feedback_v15")
     conn.execute(
         """
         CREATE TABLE briefing_feedback_v15 (
@@ -440,11 +443,27 @@ _MIGRATIONS = [
 ]
 
 
-def apply_migrations(conn: sqlite3.Connection) -> None:
-    """Run all pending schema migrations up to the latest target version."""
-    version = conn.execute("PRAGMA user_version").fetchone()[0]
-    for target, apply in _MIGRATIONS:
-        if version < target:
+def _apply_one_migration(conn: sqlite3.Connection, target: int, apply: Callable[[sqlite3.Connection], None]) -> None:
+    """One migration and its version bump in a single write transaction: a crash leaves the old version intact.
+
+    Python's sqlite3 runs DDL outside a transaction unless one is opened by hand, so a rebuild such as v15 used to
+    leave a half-done schema behind. The version is read again after the lock is won, because another process
+    starting at the same moment may have applied this migration while we waited.
+    """
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if conn.execute("PRAGMA user_version").fetchone()[0] < target:
             apply(conn)
             conn.execute(f"PRAGMA user_version = {target}")
-            version = target
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def apply_migrations(conn: sqlite3.Connection) -> None:
+    """Run all pending schema migrations up to the latest target version."""
+    for target, apply in _MIGRATIONS:
+        if conn.execute("PRAGMA user_version").fetchone()[0] < target:
+            _apply_one_migration(conn, target, apply)
