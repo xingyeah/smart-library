@@ -19,7 +19,7 @@ from archiver import (
     safe_hardlink_to_library,
 )
 from config import DATA_DIR, LIBRARY_DIR
-from database import backup_database, get_conn
+from database import backup_database, get_conn, write_tx
 from ebook_parser.filenames import clean_spam_text, english_title_from_path, normalize_for_dedup
 from ebook_parser.pipeline import parse_ebook
 from enricher import enrich_parsed_book
@@ -202,12 +202,20 @@ def _join_existing_book(conn, group: List[Dict[str, Any]], book_id: int, origin:
             "file_count": len(group), "needs_title": False}
 
 
-def _create_book_for_group(conn, group: List[Dict[str, Any]], origin: Tuple[int, int]) -> Dict[str, Any]:
-    """A new record for one split-off work; its largest file (the old primary if it is here) leads."""
-    run_id, original_id = origin
+def _prepare_group(group: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The slow part of splitting off one work, needing no write lock: find its lead file (the old primary if it is
+    here, else the largest), then parse and enrich it."""
     lead = max(group, key=lambda r: (r["is_primary"] or 0, r["file_size"] or 0))
     path = _existing_path(lead)
     item, needs_title = _new_book_item(lead, path)
+    return {"group": group, "lead": lead, "path": path, "item": item, "needs_title": needs_title}
+
+
+def _create_book_for_group(conn, prepared: Dict[str, Any], origin: Tuple[int, int]) -> Dict[str, Any]:
+    """A new record for one prepared split-off work."""
+    run_id, original_id = origin
+    group, lead, path = prepared["group"], prepared["lead"], prepared["path"]
+    item, needs_title = prepared["item"], prepared["needs_title"]
     holder = _same_key_record(conn, item, original_id)
     if holder:
         return _join_existing_book(conn, group, holder, origin)
@@ -278,21 +286,41 @@ def _refresh_original_book(conn, book: Mapping[str, Any], anchor: Mapping[str, A
                      (*updates.values(), book["id"]))
 
 
-def _split_in_transaction(conn, book_id: int, run_id: int) -> Dict[str, Any]:
+def _plan_split(conn, book_id: int) -> Dict[str, Any]:
+    """Read only: what to split off, every new work already parsed and enriched. Parsing a whole book takes seconds,
+    so it happens before the write transaction starts, never inside it (ADR 0001)."""
     book = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
     if not book or book["is_deleted"]:
         raise SplitError(f"Book #{book_id} not found or deleted")
     rows = _book_files(conn, book_id)
     preview = preview_book(rows, book["title"], load_decisions())
-    if not preview["new_books"]:
-        return {"ok": True, "original_book_id": book_id, "created_books": [], "message": "nothing to split"}
     by_id = {r["id"]: r for r in rows}
+    return {"file_ids": sorted(by_id), "anchor": preview.get("anchor"),
+            "prepared": [_prepare_group([by_id[i] for i in group]) for group in preview["new_books"]]}
+
+
+def _split_in_transaction(conn, book_id: int, run_id: int, plan: Dict[str, Any]) -> Dict[str, Any]:
+    """Apply a plan inside the write transaction, after checking the record is still what it was planned from."""
+    book = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+    if not book or book["is_deleted"]:
+        raise SplitError(f"Book #{book_id} not found or deleted")
+    rows = _book_files(conn, book_id)
+    by_id = {r["id"]: r for r in rows}
+    if sorted(by_id) != plan["file_ids"]:
+        raise SplitError(f"Book #{book_id} changed while it was being split; nothing was changed, try again")
+    if not plan["prepared"]:
+        return {"ok": True, "original_book_id": book_id, "created_books": [], "message": "nothing to split"}
     _log(conn, run_id, ("split_origin", book_id, _snapshot(book, rows), ""))
-    created = [_create_book_for_group(conn, [by_id[i] for i in group], (run_id, book_id))
-               for group in preview["new_books"]]
-    _refresh_original_book(conn, book, by_id[preview["anchor"]], run_id)
+    created = [_create_book_for_group(conn, _with_current_rows(prepared, by_id), (run_id, book_id))
+               for prepared in plan["prepared"]]
+    _refresh_original_book(conn, book, by_id[plan["anchor"]], run_id)
     return {"ok": True, "run_id": run_id, "original_book_id": book_id, "created_books": created,
             "affected_ids": [book_id, *(c["new_book_id"] or c["joined_book_id"] for c in created)]}
+
+
+def _with_current_rows(prepared: Dict[str, Any], by_id: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
+    """The prepared work with its file rows as they are now in the transaction, not as they were when planned."""
+    return {**prepared, "group": [by_id[r["id"]] for r in prepared["group"]], "lead": by_id[prepared["lead"]["id"]]}
 
 
 def _start_run(status: str) -> int:
@@ -307,17 +335,15 @@ def _start_run(status: str) -> int:
 
 
 def _split_and_commit(book_id: int, run_id: int) -> Dict[str, Any]:
-    """One record in one transaction: on any error nothing of it changes."""
+    """One record: parse its new works first with no lock held, then change everything in one short write transaction,
+    so on any error nothing of it changes."""
     conn = get_conn()
     try:
-        result = _split_in_transaction(conn, book_id, run_id)
-        conn.commit()
-        return result
-    except Exception:
-        conn.rollback()
-        raise
+        plan = _plan_split(conn, book_id)
     finally:
         conn.close()
+    with write_tx(conn_factory=get_conn) as write_conn:
+        return _split_in_transaction(write_conn, book_id, run_id, plan)
 
 
 def _drop_replaced_links(run_id: int) -> None:

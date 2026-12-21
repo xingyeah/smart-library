@@ -89,6 +89,43 @@ class SplitAndUndoTest(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM books").fetchone()[0], 1)
         self.assertEqual(self.conn.execute("SELECT COUNT(DISTINCT book_id) FROM book_files").fetchone()[0], 1)
 
+    def test_parsing_a_new_work_holds_no_write_lock(self):
+        bid = self._record()
+        real_new_book_item = ms._new_book_item
+        lock_free = []
+
+        def parse_while_probing(lead, path):
+            probe = database.get_conn(self.db)
+            try:
+                probe.execute("PRAGMA busy_timeout = 100")
+                probe.execute("BEGIN IMMEDIATE")  # raises "database is locked" if the split already holds the write lock
+                probe.execute("ROLLBACK")
+                lock_free.append(True)
+            finally:
+                probe.close()
+            return real_new_book_item(lead, path)
+
+        with mock.patch.object(ms, "_new_book_item", parse_while_probing):
+            res = ms.split_mismerged_book(bid)
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(lock_free, [True])
+
+    def test_a_record_that_changed_while_it_was_parsed_is_left_alone(self):
+        bid = self._record()
+        real_plan = ms._plan_split
+
+        def plan_then_lose_a_file(conn, book_id):
+            plan = real_plan(conn, book_id)
+            self.conn.execute("DELETE FROM book_files WHERE id = (SELECT MAX(id) FROM book_files)")
+            self.conn.commit()
+            return plan
+
+        with mock.patch.object(ms, "_plan_split", plan_then_lose_a_file):
+            res = ms.split_mismerged_book(bid)
+        self.assertFalse(res["ok"])
+        self.assertIn("changed while", res["error"])
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM books").fetchone()[0], 1)
+
     def test_user_decisions_are_followed(self):
         bid = self._record()
         keep = self.conn.execute("SELECT id FROM book_files WHERE original_path LIKE '%Anthony%'").fetchone()[0]
