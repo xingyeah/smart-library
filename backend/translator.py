@@ -3,23 +3,20 @@ import json
 import logging
 import os
 import re
-import subprocess
 import time
 import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import deepseek_client
 from config import CLAUDE_TRANSLATE_ENABLED
+from apple_translate import _translate_batch_via_apple  # noqa: F401  (the name tests and callers patch here)
 from database import get_conn
 
 logger = logging.getLogger("translator")
 
 CLAUDE_MODEL = "claude-haiku-5-5"
-APPLE_TRANSLATE_BIN = Path(__file__).resolve().parent / "native" / "apple_translate"
 _TARGET_NAMES = {"zh-CN": "简体中文", "zh-TW": "繁體中文", "en": "English", "ja": "日本語"}
-_APPLE_LANG = {"zh-CN": "zh-Hans", "zh-TW": "zh-Hant"}
 _LANG_CODE_RE = re.compile(r"^(?:auto|[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?)$")
 
 
@@ -267,27 +264,6 @@ def _translate_batch_via_deepseek(
         logger.warning(f"DeepSeek translate failed, pausing DeepSeek for 5 min: {e}")
         return {}
     return _parse_tagged(content, len(texts))
-
-
-def _translate_batch_via_apple(texts: List[str], source_lang: str = "auto", target_lang: str = "zh-CN") -> List[str]:
-    """On-device Apple Translation (macOS 26). Empty list when the binary or language pack is missing."""
-    if not texts or not APPLE_TRANSLATE_BIN.exists():
-        return []
-    try:
-        proc = subprocess.run(
-            [str(APPLE_TRANSLATE_BIN), source_lang, _APPLE_LANG.get(target_lang, target_lang)],
-            input=json.dumps(texts, ensure_ascii=False).encode("utf-8"),
-            capture_output=True,
-            timeout=60,
-        )
-    except Exception as e:
-        logger.debug(f"Apple translate failed: {e}")
-        return []
-    if proc.returncode != 0:
-        logger.debug(f"Apple translate unavailable: {proc.stderr.decode('utf-8', 'ignore').strip()}")
-        return []
-    out = json.loads(proc.stdout.decode("utf-8"))
-    return out if len(out) == len(texts) and all(out) else []
 
 
 def _is_lookup(text: str) -> bool:

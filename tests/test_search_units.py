@@ -84,5 +84,33 @@ class BilingualMergeKeepsRelatedBooksTest(unittest.TestCase):
         self.assertTrue(all("title_pin_bonus" not in b for b in res["items"]))
 
 
+class QueryTranslationCacheTest(unittest.TestCase):
+    def test_a_failed_translation_is_not_remembered(self):
+        se._QUERY_TRANSLATION_CACHE.clear()
+        question = "books about existentialism for beginners"
+        with mock.patch("translator._translate_batch_via_apple", side_effect=[[], ["存在主义入门书"]]) as apple:
+            self.assertEqual(se._translate_english_query(question), "")  # the helper timed out
+            self.assertEqual(se._translate_english_query(question), "存在主义入门书")  # asked again, answered
+            self.assertEqual(se._translate_english_query(question), "存在主义入门书")  # now cached
+        self.assertEqual(apple.call_count, 2)
+
+
+class AppleTimeoutTest(unittest.TestCase):
+    def test_a_query_gets_a_short_timeout_and_a_page_a_long_one(self):
+        import apple_translate
+
+        seen = []
+
+        def fake_run(command, **options):
+            seen.append(options["timeout"])
+            return mock.Mock(returncode=1, stderr=b"")
+
+        with mock.patch.object(apple_translate.subprocess, "run", fake_run), \
+                mock.patch.object(apple_translate, "APPLE_TRANSLATE_BIN", Path(__file__)):
+            apple_translate._translate_batch_via_apple(["one query"], "en", "zh-CN")
+            apple_translate._translate_batch_via_apple(["p"] * 40, "en", "zh-CN")
+        self.assertEqual(seen, [8, 60])
+
+
 if __name__ == "__main__":
     unittest.main()

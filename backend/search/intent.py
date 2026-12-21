@@ -479,6 +479,8 @@ def _translate_english_query(query: str) -> str:
 
     out = _translate_batch_via_apple([q], "en", "zh-CN")
     zh = out[0].strip() if out else ""
+    if not zh:
+        return ""  # a failed or timed-out translation must not turn this query into a single-language one for good
     if len(_QUERY_TRANSLATION_CACHE) >= _QUERY_TRANSLATION_CACHE_MAX:
         _QUERY_TRANSLATION_CACHE.clear()
     _QUERY_TRANSLATION_CACHE[q] = zh
