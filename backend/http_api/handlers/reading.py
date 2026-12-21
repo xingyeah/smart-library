@@ -190,21 +190,26 @@ MAX_CONCURRENT_SIPS = 4
 _SIPS_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_SIPS)
 
 
+def _thumbnail_is_fresh(thumb: Path, original: Path) -> bool:
+    return thumb.exists() and thumb.stat().st_mtime >= original.stat().st_mtime
+
+
 def _cover_thumbnail(original: Path, width: int) -> Path:
     """Cached JPEG `width` wide (covers are about 2:3) made with macOS sips; the original when it is already
     small or sips fails, so a cover is never lost to a thumbnail error."""
     if original.stat().st_size < COVER_THUMB_MIN_BYTES:
         return original
     thumb = COVER_THUMB_DIR / str(width) / original.name
-    if thumb.exists() and thumb.stat().st_mtime >= original.stat().st_mtime:
+    if _thumbnail_is_fresh(thumb, original):
         return thumb
     thumb.parent.mkdir(parents=True, exist_ok=True)
     tmp = thumb.with_name(f".{thumb.name}.{threading.get_ident()}.tmp")
     cmd = ["sips", "-Z", str(width * 3 // 2), "-s", "format", "jpeg", "-s", "formatOptions", "70",
            str(original), "--out", str(tmp)]
-    # A shelf page asks for ~24 covers at once; without the cap that is 24 sips processes
+    # A shelf page asks for ~24 covers at once; without the cap that is 24 sips processes. The thumbnail is put in
+    # place inside the slot too, so a request that waited for the slot finds it there instead of making it again.
     with _SIPS_SLOTS:
-        if thumb.exists():
+        if _thumbnail_is_fresh(thumb, original):
             return thumb
         try:
             result = subprocess.run(cmd, capture_output=True, timeout=SIPS_TIMEOUT_SEC)
@@ -212,10 +217,11 @@ def _cover_thumbnail(original: Path, width: int) -> Path:
             logger.warning("Cover thumbnail failed for %s: %s", original.name, error)
             tmp.unlink(missing_ok=True)
             return original
-    if result.returncode != 0 or not tmp.exists():
-        logger.warning("Cover thumbnail failed for %s: %s", original.name, result.stderr[:200])
-        return original
-    os.replace(tmp, thumb)
+        if result.returncode != 0 or not tmp.exists():
+            logger.warning("Cover thumbnail failed for %s: %s", original.name, result.stderr[:200])
+            tmp.unlink(missing_ok=True)
+            return original
+        os.replace(tmp, thumb)
     return thumb
 
 

@@ -56,5 +56,47 @@ class CoverThumbnailFailureTest(unittest.TestCase):
                 reading._SIPS_SLOTS.release()
 
 
+class CoverThumbnailConcurrencyTest(unittest.TestCase):
+    def test_requests_that_waited_for_a_slot_find_the_thumbnail_instead_of_making_it_again(self):
+        import threading
+
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(reading, "COVER_THUMB_DIR", Path(tmp) / "thumbs"):
+            cover = Path(tmp) / "big.jpg"
+            cover.write_bytes(b"\xff\xd8\xff" + b"0" * reading.COVER_THUMB_MIN_BYTES)
+            runs = []
+
+            def fake_sips(cmd, **_):
+                runs.append(cmd)
+                Path(cmd[cmd.index("--out") + 1]).write_bytes(b"thumb")
+                return mock.Mock(returncode=0, stderr=b"")
+
+            results = []
+            with mock.patch.object(reading.subprocess, "run", fake_sips), \
+                 mock.patch.object(reading, "_SIPS_SLOTS", threading.BoundedSemaphore(1)):
+                workers = [threading.Thread(target=lambda: results.append(reading._cover_thumbnail(cover, 360))) for _ in range(8)]
+                for worker in workers:
+                    worker.start()
+                for worker in workers:
+                    worker.join()
+            self.assertEqual(len(runs), 1)
+            self.assertEqual(len({str(r) for r in results}), 1)
+            self.assertEqual([p.name for p in (Path(tmp) / "thumbs" / "360").iterdir()], ["big.jpg"])  # no stray temp file
+
+    def test_a_failed_sips_leaves_no_temp_file(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(reading, "COVER_THUMB_DIR", Path(tmp) / "thumbs"):
+            cover = Path(tmp) / "big.jpg"
+            cover.write_bytes(b"\xff\xd8\xff" + b"0" * reading.COVER_THUMB_MIN_BYTES)
+
+            def half_written_then_error(cmd, **_):
+                Path(cmd[cmd.index("--out") + 1]).write_bytes(b"half")
+                return mock.Mock(returncode=1, stderr=b"bad image")
+
+            with mock.patch.object(reading.subprocess, "run", half_written_then_error):
+                self.assertEqual(reading._cover_thumbnail(cover, 360), cover)
+            self.assertEqual(list((Path(tmp) / "thumbs" / "360").iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
