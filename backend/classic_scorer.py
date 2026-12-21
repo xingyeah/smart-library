@@ -204,6 +204,32 @@ def _fetch_target_files_and_books(conn: Any, only_ids: Optional[set]) -> Tuple[D
     return files_by_book, rows
 
 
+def _external_ratings_by_book(conn: Any) -> Dict[int, List[Any]]:
+    """The rated channel answers (book_external_meta) per book, for the bonus the slow enricher gave them."""
+    by_book: Dict[int, List[Any]] = {}
+    for row in conn.execute(
+        "SELECT book_id, source, rating, votes FROM book_external_meta WHERE status = 'success' AND rating > 0"
+    ).fetchall():
+        by_book.setdefault(int(row["book_id"]), []).append(row)
+    return by_book
+
+
+def external_rating_bonus(book: Dict[str, Any], external_rows: List[Any]) -> float:
+    """What the channel enricher added to this book's classic_score, so a recomputation keeps it.
+
+    The scheduler adds each channel's bonus on top of the score; a rebuild from the signals alone would drop it. A
+    Douban answer is skipped when books.douban_rating already carries the rating (douban_bonus counts it there).
+    """
+    from enrichers.scheduler import compute_external_bonus
+
+    has_own_douban = float(book.get("douban_rating") or 0.0) > 0
+    return sum(
+        compute_external_bonus(float(row["rating"]), int(row["votes"] or 0))
+        for row in external_rows
+        if not (has_own_douban and row["source"] == "douban")
+    )
+
+
 def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dict[str, Any]:
     """
     1. Fix all books where language NOT IN ('zh-CN', 'zh-TW', 'en').
@@ -228,6 +254,7 @@ def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dic
                 author_counts[na] = author_counts.get(na, 0) + 1
 
         files_by_book, rows = _fetch_target_files_and_books(conn, only_ids)
+        external_by_book = _external_ratings_by_book(conn)
 
         lang_fixed = 0
         anthology_count = 0
@@ -263,6 +290,9 @@ def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dic
                 same_title_count=title_counts.get(nt, 1),
                 author_book_count=author_counts.get(na, 1) if na != "未知作者" else 1,
             )
+            external_bonus = external_rating_bonus(b, external_by_book.get(bid, []))
+            if external_bonus > 0:
+                c_score = round(min(99.5, max(10.0, c_score + external_bonus)), 2)
             if is_anth:
                 anthology_count += 1
             if lang != orig_lang or float(b.get("classic_score") or 0.0) != c_score or int(b.get("is_anthology") or 0) != is_anth:
