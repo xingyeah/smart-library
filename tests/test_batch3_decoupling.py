@@ -43,7 +43,9 @@ class ArchitecturalRatchetTest(unittest.TestCase):
 
     def test_no_runtime_create_table_outside_database_and_migrations(self) -> None:
         violations = []
-        allowed = {Path("database.py"), Path("migrations.py")}
+        # zlibfetch/state.py keeps its own file (data/zlib_state.sqlite), apart from library.db on purpose: the
+        # wishlist job's bookkeeping must not be able to touch the library, so its schema is not a library migration
+        allowed = {Path("database.py"), Path("migrations.py"), Path("zlibfetch/state.py")}
         for pyfile in sorted(BACKEND_DIR.rglob("*.py")):
             rel = pyfile.relative_to(BACKEND_DIR)
             if rel in allowed:
