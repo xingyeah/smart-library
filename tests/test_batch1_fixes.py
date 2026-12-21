@@ -68,6 +68,20 @@ class Batch1PubPeriodTests(unittest.TestCase):
         conn.close()
 
 
+class AncientPeriodTests(unittest.TestCase):
+    def test_a_year_that_is_not_a_number_is_not_ancient(self):
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE books (id INT, pub_year TEXT)")
+        conn.executemany(
+            "INSERT INTO books VALUES (?, ?)",
+            [(1, "1850"), (2, "1985"), (3, "1995"), (4, "2023"), (5, "n.d."), (6, "未知"), (7, "")],
+        )
+        clause = _build_pub_period_clause("ancient")
+        rows = [r[0] for r in conn.execute(f"SELECT id FROM books b WHERE {clause} ORDER BY id")]
+        conn.close()
+        self.assertEqual(rows, [1, 2])
+
+
 class ThisYearPeriodTests(unittest.TestCase):
     def test_thisyear_matches_only_the_current_year(self):
         this_year = date.today().year

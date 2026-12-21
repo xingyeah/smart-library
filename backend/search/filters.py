@@ -69,7 +69,7 @@ def build_pub_period_clause(period: str, table_alias: str = "b") -> str:
     if period == "ancient":
         return (
             f"{col} != '' AND ({col} GLOB '19[0-8][0-9]*' "
-            f"OR {col} GLOB '1[0-8][0-9][0-9]*' OR CAST({col} AS INT) < 1990)"
+            f"OR {col} GLOB '1[0-8][0-9][0-9]*' OR ({col} GLOB '[0-9]*' AND CAST({col} AS INT) < 1990))"
         )
     return ""
 
