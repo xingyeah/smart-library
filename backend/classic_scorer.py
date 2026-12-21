@@ -1,16 +1,9 @@
-import logging
-import json
 import math
 import os
 import re
-import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
-from config import COVERS_DIR
 from database import get_conn, init_db
 from parser import detect_book_language
 
@@ -313,90 +306,3 @@ def backfill_languages_and_classic_scores(only_ids: Optional[set] = None) -> Dic
         }
     finally:
         conn.close()
-
-
-# Background Slow Douban Rating Enricher Daemon
-_douban_thread: Optional[threading.Thread] = None
-_douban_stop = threading.Event()
-
-
-def _try_download_douban_cover(subject_id: str, pic_url: str) -> Optional[str]:
-    """Download official Douban cover and return relative web path."""
-    if not (subject_id and pic_url):
-        return None
-    fname = f"douban_{subject_id}.jpg"
-    dest = COVERS_DIR / fname
-    if dest.exists() and dest.stat().st_size > 0:
-        return f"/covers/{fname}"
-    try:
-        req = urllib.request.Request(pic_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=6.0) as resp:
-            content = resp.read()
-            if content.startswith((b"\xff\xd8\xff", b"\x89PNG", b"RIFF")):
-                dest.write_bytes(content)
-                return f"/covers/{fname}"
-    except Exception:
-        # Cover download failure is non-fatal, fallback to text placeholder
-        logging.getLogger(__name__).debug("cover download failed; card falls back to the text placeholder", exc_info=True)
-    return None
-
-
-def _fetch_douban_rating_for_book(title: str, author: str, isbn: str) -> Optional[Tuple[float, int, str, str]]:
-    """Query Douban via DoubanEnricher (with title/author verification) to retrieve (rating, votes, douban_id, pic_url)."""
-    from enrichers.base import BookQuery, search_title
-    from enrichers.douban import DoubanEnricher
-
-    query = BookQuery(
-        isbn=isbn or "",
-        title=search_title(title or ""),
-        author=author or "",
-    )
-    enricher = DoubanEnricher()
-    enricher.timeout_sec = 6.0
-    meta = enricher.fetch(query)
-    if not meta or meta.status != "success" or meta.rating <= 0:
-        return None
-    return (float(meta.rating), int(meta.votes or 0), str(meta.external_id), str(meta.cover_url or ""))
-
-
-def _enrich_one_douban_book(row: Any) -> bool:
-    """Fetch and update Douban score for candidate row, backfilling missing cover."""
-    bid = int(row["id"])
-    try:
-        res = _fetch_douban_rating_for_book(row["title"], row["author"], row["isbn"])
-    except OSError:
-        return False
-
-    conn = get_conn()
-    try:
-        if not res:
-            conn.execute("UPDATE books SET douban_rating = -1.0 WHERE id = ?", (bid,))
-            conn.commit()
-            return True
-
-        rating, votes, db_id, pic_url = res
-        new_cscore = round(min(99.5, max(10.0, float(row["classic_score"] or 50.0) + douban_bonus(rating, votes))), 2)
-        cpath = row["cover_path"] or ""
-        if not cpath:
-            cpath = _try_download_douban_cover(db_id, pic_url) or ""
-
-        conn.execute(
-            "UPDATE books SET douban_rating = ?, douban_votes = ?, douban_id = ?, "
-            "classic_score = ?, cover_path = ? WHERE id = ?",
-            (rating, votes, db_id, new_cscore, cpath, bid),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    return True
-
-
-def start_background_douban_enricher(interval_sec: float = 4.0) -> None:
-    """Start multi-source background slow enricher daemon (backward compatibility bridge)."""
-    from enrichers import start_background_slow_enricher
-
-    start_background_slow_enricher(interval_sec=interval_sec)
-
-
-if __name__ == "__main__":
-    print(backfill_languages_and_classic_scores())

@@ -1,4 +1,3 @@
-import struct
 import sys
 import unittest
 from pathlib import Path
@@ -22,14 +21,6 @@ class NativeBridgeFallbackTest(unittest.TestCase):
         self.assertFalse(bridge.render_pdf_page("/tmp/a.pdf", 0, 100, 0.8, "/tmp/a.jpg"))
         self.assertEqual(bridge.pdf_page_text("/tmp/missing.pdf", 0), "")
         self.assertEqual(bridge.pdf_page_lines("/tmp/missing.pdf", 0), {"ok": False})
-
-    def test_fallback_batch_cosine_scores_uses_numpy(self):
-        bridge = FallbackNativeBridge()
-        mat_bytes = struct.pack("4f", 1.0, 0.0, 0.5, 0.5)
-        scores = bridge.batch_cosine_scores([1.0, 0.0], mat_bytes, 2)
-        self.assertEqual(len(scores), 2)
-        self.assertAlmostEqual(scores[0], 1.0, places=5)
-        self.assertAlmostEqual(scores[1], 0.5, places=5)
 
 
 if __name__ == "__main__":

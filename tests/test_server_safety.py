@@ -264,22 +264,6 @@ class ArchiveLinkTest(TempDbCase):
         self.assertEqual([len(c.kwargs["ids"]) for c in run.call_args_list], [500, 500, 200])
 
 
-class DoubanFetchTest(unittest.TestCase):
-    def test_network_errors_raise_not_found_returns_none(self):
-        import urllib.error
-
-        with mock.patch.object(classic_scorer.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")):
-            with self.assertRaises(OSError):
-                classic_scorer._fetch_douban_rating_for_book("三体", "刘慈欣", "")
-        err = urllib.error.HTTPError("u", 429, "Too Many", {}, None)
-        with mock.patch.object(classic_scorer.urllib.request, "urlopen", side_effect=err):
-            with self.assertRaises(OSError):
-                classic_scorer._fetch_douban_rating_for_book("三体", "刘慈欣", "")
-        err404 = urllib.error.HTTPError("u", 404, "Not Found", {}, None)
-        with mock.patch.object(classic_scorer.urllib.request, "urlopen", side_effect=err404):
-            self.assertIsNone(classic_scorer._fetch_douban_rating_for_book("三体", "刘慈欣", ""))
-
-
 class ReaderChapterListTest(unittest.TestCase):
     def test_lengths_from_epub_count_or_html(self):
         chapters = [{"index": 0, "title": "a", "chars": 120, "file": "x"}, {"index": 1, "title": "b", "html": "<p>hello <b>world</b></p>"}]

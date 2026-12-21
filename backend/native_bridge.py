@@ -47,15 +47,6 @@ class FallbackNativeBridge:
     def pdf_page_lines(self, pdf_path: str, page_index: int) -> Dict:
         return {"ok": False}
 
-    def batch_cosine_scores(self, query_vec: List[float], matrix_bytes: bytes, num_rows: int) -> List[float]:
-        if num_rows <= 0 or not matrix_bytes:
-            return []
-        import numpy as np
-
-        mat = np.frombuffer(matrix_bytes, dtype=np.float32).reshape(num_rows, -1)
-        q = np.asarray(query_vec[: mat.shape[1]], dtype=np.float32)
-        return [float(x) for x in (mat @ q)]
-
 
 class MacNativeBridge(FallbackNativeBridge):
     is_native = True
@@ -75,12 +66,6 @@ class MacNativeBridge(FallbackNativeBridge):
 
         lib.mac_parse_pdf.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
         lib.mac_parse_pdf.restype = ctypes.c_int
-
-        lib.mac_batch_cosine_scores.argtypes = [
-            ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-            ctypes.c_int, ctypes.POINTER(ctypes.c_float),
-        ]
-        lib.mac_batch_cosine_scores.restype = ctypes.c_int
 
         lib.mac_to_pinyin.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
         lib.mac_to_pinyin.restype = ctypes.c_int
@@ -196,17 +181,6 @@ class MacNativeBridge(FallbackNativeBridge):
         buf = ctypes.create_string_buffer(PDF_LINES_BUFFER_BYTES)
         n = self.lib.mac_pdf_page_lines(pdf_path.encode("utf-8"), page_index, buf, PDF_LINES_BUFFER_BYTES)
         return json.loads(buf.value.decode("utf-8")) if n > 0 else {"ok": False}
-
-    def batch_cosine_scores(
-        self, query_vec: List[float], matrix_bytes: bytes, num_rows: int
-    ) -> List[float]:
-        if num_rows <= 0 or not matrix_bytes:
-            return []
-        q_arr = (ctypes.c_float * 300)(*query_vec[:300])
-        mat_ptr = ctypes.cast(matrix_bytes, ctypes.POINTER(ctypes.c_float))
-        out_arr = (ctypes.c_float * num_rows)()
-        self.lib.mac_batch_cosine_scores(q_arr, mat_ptr, num_rows, out_arr)
-        return [float(out_arr[i]) for i in range(num_rows)]
 
 
 _bridge_instance: Optional[FallbackNativeBridge] = None
