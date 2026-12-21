@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 from config import LIBRARY_DIR, SOURCE_DIRS, SUPPORTED_EXTENSIONS, is_path_within
 from database import get_conn
 from enricher import enrich_parsed_book
+from organize_support import _enrich_new_books, _mark_run_failed, _update_run_stats, rebuild_vector_cache  # noqa: F401
 from parser import parse_ebook_full
 from same_work import SAME, file_facts, import_item_facts, judge_same_work
 
@@ -72,47 +73,6 @@ def safe_hardlink_to_library(
         return str(dst_file)
     except Exception:
         return src_path
-
-
-def rebuild_vector_cache(reencode_ids=()) -> Dict[str, Any]:
-    """Synchronize language/classic scores and 1024-dim BGE-M3 dense vector index."""
-    from classic_scorer import backfill_languages_and_classic_scores
-    from build_bge_index import sync_bge_m3_index
-    import search_engine
-
-    only_ids = set(reencode_ids) if reencode_ids else None
-    classic_res = backfill_languages_and_classic_scores(only_ids=only_ids)
-    bge_res = sync_bge_m3_index(force_full=False, reencode_ids=set(reencode_ids))
-    search_engine.reset_corpus_caches()  # new authors / IDF counts without a restart
-    search_engine._ensure_author_lexicon()  # rebuilt here, in the reindex thread, not by the next search
-
-    conn = get_conn()
-    try:
-        conn.execute("UPDATE books SET index_status = 'SYNCED' WHERE index_status != 'SYNCED'")
-        conn.commit()
-    finally:
-        conn.close()
-    return {
-        "synced_vectors": bge_res.get("total_books", 0),
-        "encoded_new": bge_res.get("newly_encoded", 0),
-        "classic_updated": classic_res.get("total_books", 0),
-    }
-
-
-def _enrich_new_books(ids: List[int]) -> None:
-    """DeepSeek clean title + tags for books this run added; skipped without a key, never fails the run."""
-    if not ids:
-        return
-    try:
-        import deepseek_client
-        import enrich_ai
-
-        if not deepseek_client.api_key():
-            return
-        for i in range(0, len(ids), 500):  # stay under SQLite's bound-parameter limit
-            enrich_ai.cmd_run(limit=0, ids=ids[i : i + 500], category="", force=False, workers=16, reindex=False)
-    except Exception as e:
-        print(f"[organize] AI enrichment of new books skipped: {e}", flush=True)
 
 
 def discover_source_files(
@@ -363,21 +323,21 @@ def upsert_enriched_book(
     return _insert_new_book(conn, item, archived_path, run_id)
 
 
-def _update_run_stats(
-    conn, run_id: int, stats: Dict[str, Any], status: Optional[str] = None, detail_json: Optional[str] = None
-) -> None:
-    """Persist pipeline progress and completion counters to organize_runs."""
-    cols = ["scanned_files", "indexed_books", "archived_links", "duplicates_merged", "conflicts_found", "ocr_triggered", "summary_generated"]
-    clause = ", ".join(f"{c} = ?" for c in cols)
-    params = [stats[c] for c in cols]
-    if status:
-        clause += ", status = ?, finished_at = CURRENT_TIMESTAMP"
-        params.append(status)
-    if detail_json:
-        clause += ", detail_json = ?"
-        params.append(detail_json)
-    params.append(run_id)
-    conn.execute(f"UPDATE organize_runs SET {clause} WHERE id = ?", tuple(params))
+def _upsert_one_safely(conn, item: Dict[str, Any], run_id: int) -> Optional[Dict[str, Any]]:
+    """upsert_enriched_book for one file inside its own savepoint; None (and nothing written) when it fails.
+
+    Two runs scanning the same new file, or one odd file, must cost that file only: before, the exception rolled back
+    the whole batch of 200 and left the run marked 'running' for good.
+    """
+    conn.execute("SAVEPOINT organize_item")
+    try:
+        result = upsert_enriched_book(conn, item, run_id=run_id, do_archive_link=True)
+    except Exception:
+        logging.getLogger(__name__).warning("Skipped %s: could not be stored", item.get("file_path"), exc_info=True)
+        conn.execute("ROLLBACK TO organize_item")
+        result = None
+    conn.execute("RELEASE organize_item")
+    return result
 
 
 def run_organize_pipeline(
@@ -397,81 +357,88 @@ def run_organize_pipeline(
     existing_paths = {r["original_path"] for r in conn.execute("SELECT original_path FROM book_files").fetchall()}
     conn.close()
 
-    all_discovered = discover_source_files(limit_per_dir=limit_per_dir)
-    pending_files = [t for t in all_discovered if t[0] not in existing_paths]
-    stats = {
-        "run_id": run_id, "total_discovered": len(all_discovered),
-        "already_indexed": len(all_discovered) - len(pending_files),
-        "scanned_files": 0, "indexed_books": 0, "archived_links": 0,
-        "duplicates_merged": 0, "conflicts_found": 0, "ocr_triggered": 0, "summary_generated": 0,
-    }
+    try:
+        all_discovered = discover_source_files(limit_per_dir=limit_per_dir)
+        pending_files = [t for t in all_discovered if t[0] not in existing_paths]
+        stats = {
+            "run_id": run_id, "total_discovered": len(all_discovered),
+            "already_indexed": len(all_discovered) - len(pending_files),
+            "scanned_files": 0, "indexed_books": 0, "archived_links": 0,
+            "duplicates_merged": 0, "conflicts_found": 0, "ocr_triggered": 0, "summary_generated": 0, "failed_files": 0,
+        }
 
-    if not pending_files:
-        vec_info = rebuild_vector_cache() if rebuild_vectors else {}
+        if not pending_files:
+            vec_info = rebuild_vector_cache() if rebuild_vectors else {}
+            conn = get_conn()
+            _update_run_stats(conn, run_id, stats, "completed", json.dumps({**stats, **vec_info}, ensure_ascii=False))
+            conn.commit()
+            conn.close()
+            return {**stats, **vec_info, "new_ids": []}
+
+        def _worker(task: Tuple[str, str, float]) -> Optional[Dict[str, Any]]:
+            try:
+                return enrich_parsed_book(parse_ebook_full(task[0], source_name=task[1], enable_ocr=enable_ocr), trust_weight=task[2])
+            except Exception:
+                return None
+
+        batch_buffer: List[Dict[str, Any]] = []
+        new_ids: List[int] = []
+
+        def _flush_batch(items: List[Dict[str, Any]]) -> None:
+            if not items:
+                return
+            c = get_conn()
+            try:
+                for it in items:
+                    res = _upsert_one_safely(c, it, run_id)
+                    if res is None:
+                        stats["failed_files"] += 1
+                        continue
+                    stats["scanned_files"] += 1
+                    if it.get("used_ocr"):
+                        stats["ocr_triggered"] += 1
+                    if it.get("summary"):
+                        stats["summary_generated"] += 1
+                    if res["action"] == "inserted":
+                        new_ids.append(res["book_id"])
+                        stats["indexed_books"] += 1
+                        stats["archived_links"] += 1
+                        if res.get("conflict"):
+                            stats["conflicts_found"] += 1
+                    elif res["action"] in ("merged_format", "duplicate_hash"):
+                        stats["duplicates_merged"] += 1
+                _update_run_stats(c, run_id, stats)
+                c.commit()
+            finally:
+                c.close()
+            if progress_callback:
+                progress_callback(stats)
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [pool.submit(_worker, t) for t in pending_files]
+            for fut in as_completed(futures):
+                item = fut.result()
+                if item:
+                    batch_buffer.append(item)
+                    if len(batch_buffer) >= 200:
+                        _flush_batch(batch_buffer)
+                        batch_buffer.clear()
+
+        if batch_buffer:
+            _flush_batch(batch_buffer)
+            batch_buffer.clear()
+
+        if enrich_ai_books:
+            _enrich_new_books(new_ids)
+        vec_info = rebuild_vector_cache(reencode_ids=new_ids) if rebuild_vectors else {}
         conn = get_conn()
         _update_run_stats(conn, run_id, stats, "completed", json.dumps({**stats, **vec_info}, ensure_ascii=False))
         conn.commit()
         conn.close()
-        return {**stats, **vec_info, "new_ids": []}
-
-    def _worker(task: Tuple[str, str, float]) -> Optional[Dict[str, Any]]:
-        try:
-            return enrich_parsed_book(parse_ebook_full(task[0], source_name=task[1], enable_ocr=enable_ocr), trust_weight=task[2])
-        except Exception:
-            return None
-
-    batch_buffer: List[Dict[str, Any]] = []
-    new_ids: List[int] = []
-
-    def _flush_batch(items: List[Dict[str, Any]]) -> None:
-        if not items:
-            return
-        c = get_conn()
-        try:
-            for it in items:
-                res = upsert_enriched_book(c, it, run_id=run_id, do_archive_link=True)
-                stats["scanned_files"] += 1
-                if it.get("used_ocr"):
-                    stats["ocr_triggered"] += 1
-                if it.get("summary"):
-                    stats["summary_generated"] += 1
-                if res["action"] == "inserted":
-                    new_ids.append(res["book_id"])
-                    stats["indexed_books"] += 1
-                    stats["archived_links"] += 1
-                    if res.get("conflict"):
-                        stats["conflicts_found"] += 1
-                elif res["action"] in ("merged_format", "duplicate_hash"):
-                    stats["duplicates_merged"] += 1
-            _update_run_stats(c, run_id, stats)
-            c.commit()
-        finally:
-            c.close()
-        if progress_callback:
-            progress_callback(stats)
-
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = [pool.submit(_worker, t) for t in pending_files]
-        for fut in as_completed(futures):
-            item = fut.result()
-            if item:
-                batch_buffer.append(item)
-                if len(batch_buffer) >= 200:
-                    _flush_batch(batch_buffer)
-                    batch_buffer.clear()
-
-    if batch_buffer:
-        _flush_batch(batch_buffer)
-        batch_buffer.clear()
-
-    if enrich_ai_books:
-        _enrich_new_books(new_ids)
-    vec_info = rebuild_vector_cache(reencode_ids=new_ids) if rebuild_vectors else {}
-    conn = get_conn()
-    _update_run_stats(conn, run_id, stats, "completed", json.dumps({**stats, **vec_info}, ensure_ascii=False))
-    conn.commit()
-    conn.close()
-    return {**stats, **vec_info, "new_ids": new_ids}
+        return {**stats, **vec_info, "new_ids": new_ids}
+    except BaseException:
+        _mark_run_failed(run_id)
+        raise
 
 
 def rollback_organize_run(run_id: int) -> Dict[str, Any]:
