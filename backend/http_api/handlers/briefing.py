@@ -5,7 +5,6 @@ import json
 import logging
 from pathlib import Path
 import re
-import sqlite3
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -14,10 +13,9 @@ from database import DB_PATH, get_conn, write_tx
 import deepseek_client
 from briefing import BriefingLeaseConflict
 from briefing import feeds as feed_mod
-from briefing import domains as domain_mod, fetch, ground, run_daily, select, store, wishlist
+from briefing import domains as domain_mod, fetch, run_daily, store, wishlist
 from briefing.fetch import _utc_iso
 from http_api.responses import ProblemSpec, send_json, send_problem
-from zlibfetch.settings import SettingsError
 
 logger = logging.getLogger("http_api.briefing")
 
@@ -288,74 +286,77 @@ def _load_history_feedback_lookup(conn: Any) -> Dict[tuple, Dict[str, Any]]:
     return lookup
 
 
-def handle_get_briefing_history(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """GET /api/briefing/history[?limit=60]: Return reverse-chronological history of generated topics."""
+def _history_limit(qs: Dict[str, List[str]]) -> int:
     raw_limit = (qs.get("limit") or ["60"])[0].strip()
     try:
-        limit = max(1, min(150, int(raw_limit)))
+        return max(1, min(150, int(raw_limit)))
     except ValueError:
-        limit = 60
+        return 60
+
+
+def _history_payload(row: Any) -> Optional[Dict[str, Any]]:
+    """The slot's payload when it has content to list; None for a corrupt payload or an empty pool."""
+    try:
+        payload = json.loads(row["payload_json"] or "{}")
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+    return None if payload.get("slot_status") == "empty_pool" else payload
+
+
+def _history_item(row: Any, payload: Dict[str, Any], lookups: Tuple[Dict[tuple, Dict[str, Any]], Dict[int, Dict[str, Any]]]) -> Dict[str, Any]:
+    """One topic of the history list; `lookups` is (feedback by slot, book rows by id)."""
+    fb_lookup, titles_by_id = lookups
+    topic = str(row["topic"] or "").strip()
+    books = [
+        {
+            "book_id": int(bk["book_id"]),
+            "title": (titles_by_id.get(int(bk["book_id"])) or {}).get("title") or f"#{bk['book_id']}",
+            "role": str(bk.get("role") or ""),
+        }
+        for bk in (payload.get("books") or [])
+        if bk.get("book_id")
+    ]
+    return {
+        "id": int(row["id"]),
+        "run_id": int(row["run_id"]),
+        "brief_date": str(row["brief_date"]),
+        "created_at": str(row["created_at"] or ""),
+        "slot_index": int(row["slot_index"]),
+        "slot_type": str(row["slot_type"] or ""),
+        "domain": str(payload.get("domain") or ("时政宏观" if row["slot_type"] == "public" else "AI工程科技")),
+        "topic": topic,
+        "phenomenon": str(payload.get("phenomenon") or ""),
+        "mechanism": str(payload.get("mechanism") or ""),
+        "perspectives": list(payload.get("perspectives") or []),
+        "open_question": str(payload.get("open_question") or ""),
+        "books": books,
+        "feedback": fb_lookup.get((str(row["brief_date"]), int(row["slot_index"]), topic[:120])),
+    }
+
+
+def handle_get_briefing_history(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """GET /api/briefing/history[?limit=60]: Return reverse-chronological history of generated topics."""
     conn = get_conn()
     try:
         rows = conn.execute(
             "SELECT d.id, d.run_id, d.brief_date, d.slot_index, d.slot_type, d.topic, d.payload_json, d.created_at "
             "FROM daily_briefings d JOIN briefing_runs r ON r.id = d.run_id "
             "WHERE r.status = 'ready' ORDER BY d.run_id DESC, d.slot_index ASC LIMIT ?",
-            (limit,),
+            (_history_limit(qs),),
         ).fetchall()
         fb_lookup = _load_history_feedback_lookup(conn)
-        book_ids: set = set()
-        parsed_rows = []
-        for row in rows:
-            try:
-                payload = json.loads(row["payload_json"] or "{}")
-            except (TypeError, ValueError, json.JSONDecodeError):
-                continue
-            if payload.get("slot_status") == "empty_pool":
-                continue
-            for bk in (payload.get("books") or []):
-                if bk.get("book_id"):
-                    book_ids.add(int(bk["book_id"]))
-            parsed_rows.append((row, payload))
-        titles_by_id = _load_books_map(conn, sorted(book_ids)) if book_ids else {}
+        listed = [(row, payload) for row in rows if (payload := _history_payload(row)) is not None]
+        book_ids = sorted({int(bk["book_id"]) for _, payload in listed for bk in (payload.get("books") or []) if bk.get("book_id")})
+        titles_by_id = _load_books_map(conn, book_ids) if book_ids else {}
     finally:
         conn.close()
-    items = []
-    for row, payload in parsed_rows:
-        topic = str(row["topic"] or "").strip()
-        fb = fb_lookup.get((str(row["brief_date"]), int(row["slot_index"]), topic[:120]))
-        books = [
-            {
-                "book_id": int(bk["book_id"]),
-                "title": (titles_by_id.get(int(bk["book_id"])) or {}).get("title") or f"#{bk['book_id']}",
-                "role": str(bk.get("role") or ""),
-            }
-            for bk in (payload.get("books") or [])
-            if bk.get("book_id")
-        ]
-        items.append({
-            "id": int(row["id"]),
-            "run_id": int(row["run_id"]),
-            "brief_date": str(row["brief_date"]),
-            "created_at": str(row["created_at"] or ""),
-            "slot_index": int(row["slot_index"]),
-            "slot_type": str(row["slot_type"] or ""),
-            "domain": str(payload.get("domain") or ("时政宏观" if row["slot_type"] == "public" else "AI工程科技")),
-            "topic": topic,
-            "phenomenon": str(payload.get("phenomenon") or ""),
-            "mechanism": str(payload.get("mechanism") or ""),
-            "perspectives": list(payload.get("perspectives") or []),
-            "open_question": str(payload.get("open_question") or ""),
-            "books": books,
-            "feedback": fb,
-        })
-    send_json(handler, {"items": items})
+    send_json(handler, {"items": [_history_item(row, payload, (fb_lookup, titles_by_id)) for row, payload in listed]})
 
 
 def _execute_refresh_worker(opts: run_daily.DailyRunOptions, run_id: int, brief_date: str, model: str) -> None:
     try:
         res = run_daily._execute_stages(opts, model, brief_date)
-        run_daily.complete_briefing_run(opts.db_path, run_id, brief_date, res)
+        run_daily.complete_briefing_run(opts.db_path, run_id, res)
     except deepseek_client.DailyCapReached as exc:
         store.mark_run_cap_reached(opts.db_path, run_id, str(exc))
     except BaseException as exc:
@@ -436,306 +437,3 @@ def handle_post_briefing_feedback(handler: Any, qs: Dict[str, List[str]], body: 
             (brief_date, slot_index, topic, signal, note, now_iso),
         )
     send_json(handler, {"ok": True, "feedback": {"brief_date": brief_date, "slot_index": slot_index, "topic": topic, "signal": signal, "note": note, "updated_at": now_iso}})
-
-
-def _redact_feed(item: Dict[str, Any]) -> Dict[str, Any]:
-    cleaned = dict(item)
-    cleaned["url"] = feed_mod.redact_url_userinfo(cleaned.get("url"))
-    cleaned["last_error"] = feed_mod.redact_url_userinfo(cleaned.get("last_error"))
-    return cleaned
-
-
-def handle_get_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """GET /api/briefing/feeds: List feeds with redacted URL/diagnostics and proxy_configured flag."""
-    conn = get_conn()
-    try:
-        items = feed_mod.list_feeds(conn)
-    finally:
-        conn.close()
-    send_json(handler, {"feeds": [_redact_feed(item) for item in items], "proxy_configured": bool(config.get_briefing_proxy())})
-
-
-def _feed_action_add(handler: Any, body: Dict[str, Any]) -> None:
-    try:
-        min_chars = int(body.get("min_body_chars") or 150)
-    except (TypeError, ValueError):
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid min_body_chars", "min_body_chars must be an integer."))
-        return
-    spec = feed_mod.FeedSpec(
-        name=str(body.get("name") or ""),
-        url=str(body.get("url") or ""),
-        pool=str(body.get("pool") or "interest"),
-        category=str(body.get("category") or ""),
-        min_body_chars=min_chars,
-    )
-    try:
-        with write_tx(DB_PATH) as conn:
-            created = feed_mod.add_feed(conn, spec)
-    except sqlite3.IntegrityError:
-        send_problem(handler, _problem(400, "briefing_duplicate_feed", "Duplicate feed URL", "This RSS/Atom URL already exists."))
-        return
-    except (ValueError, OSError) as exc:
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed parameters", str(exc)))
-        return
-    send_json(handler, {"ok": True, "feed": _redact_feed(created)})
-
-
-def handle_post_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """POST /api/briefing/feeds: Add, toggle, or delete RSS feeds with built-in protection."""
-    action = str(body.get("action") or "add").strip()
-    if action == "add":
-        _feed_action_add(handler, body)
-        return
-    if action not in ("toggle", "delete"):
-        send_problem(handler, _problem(400, "briefing_invalid_feed_action", "Unknown feed action", f"Unsupported action={action!r}."))
-        return
-    raw_id = body.get("id")
-    if isinstance(raw_id, bool):
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
-        return
-    try:
-        feed_id = int(raw_id)
-    except (TypeError, ValueError):
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
-        return
-    if feed_id <= 0:
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
-        return
-    if action == "toggle":
-        with write_tx(DB_PATH) as conn:
-            updated = feed_mod.toggle_feed(conn, feed_id, bool(body.get("is_enabled", True)))
-        if not updated:
-            send_problem(handler, _problem(404, "briefing_feed_not_found", "Feed not found", f"No feed with id={feed_id}."))
-            return
-        send_json(handler, {"ok": True, "feed": _redact_feed(updated)})
-        return
-    try:
-        with write_tx(DB_PATH) as conn:
-            deleted = feed_mod.delete_feed(conn, feed_id)
-    except ValueError as exc:
-        send_problem(handler, _problem(400, "builtin_protected", "Built-in feed protected", str(exc), "Disable built-in feeds instead of deleting them."))
-        return
-    if not deleted:
-        send_problem(handler, _problem(404, "briefing_feed_not_found", "Feed not found", f"No feed with id={feed_id}."))
-        return
-    send_json(handler, {"ok": True, "deleted_id": feed_id})
-
-
-def _memory_payload(row: Any) -> Dict[str, Any]:
-    summary = str((row["summary_text"] if row else "") or "")
-    override = str((row["manual_override"] if row else "") or "")
-    return {
-        "summary_text": summary,
-        "manual_override": override,
-        "last_distilled_at": str((row["last_distilled_at"] if row else "") or ""),
-        "active_source": "manual" if override.strip() else "auto",
-    }
-
-
-def handle_get_briefing_memory(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """GET /api/briefing/memory: Read auto-distilled summary and optional manual override."""
-    conn = get_conn()
-    try:
-        row = conn.execute("SELECT * FROM briefing_memory WHERE id = 1").fetchone()
-    finally:
-        conn.close()
-    send_json(handler, {"memory": _memory_payload(row)})
-
-
-def _apply_memory_action(conn: Any, action: str, body: Dict[str, Any], now_iso: str) -> None:
-    if action == "save":
-        override = str(body.get("manual_override") or "").strip()[:2000]
-        conn.execute("UPDATE briefing_memory SET manual_override = ?, updated_at = ? WHERE id = 1", (override, now_iso))
-        return
-    scope = str(body.get("scope") or "override").strip()
-    conn.execute("UPDATE briefing_memory SET manual_override = '', updated_at = ? WHERE id = 1", (now_iso,))
-    if scope == "all":
-        conn.execute("UPDATE briefing_memory SET summary_text = '', last_distilled_at = '', updated_at = ? WHERE id = 1", (now_iso,))
-    else:
-        select.distill_briefing_memory(conn, persist=True)
-
-
-def handle_post_briefing_memory(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """POST /api/briefing/memory: Save manual override or reset override/all with zero-LLM re-distill."""
-    action = str(body.get("action") or "save").strip()
-    if action not in ("save", "reset"):
-        send_problem(handler, _problem(400, "briefing_invalid_memory_action", "Unknown memory action", f"Unsupported action={action!r}."))
-        return
-    if action == "reset":
-        scope = str(body.get("scope") or "override").strip()
-        if scope not in ("override", "all"):
-            send_problem(handler, _problem(400, "briefing_invalid_memory_scope", "Invalid memory reset scope", f"Unsupported scope={scope!r}.", "Pass scope='override' or 'all'."))
-            return
-    with write_tx(DB_PATH) as conn:
-        _apply_memory_action(conn, action, body, _utc_iso())
-        row = conn.execute("SELECT * FROM briefing_memory WHERE id = 1").fetchone()
-    send_json(handler, {"ok": True, "memory": _memory_payload(row)})
-
-
-def handle_post_briefing_wishlist(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """POST /api/briefing/wishlist: Add & probe missing book or launch isolated background sync."""
-    action = str(body.get("action") or "add").strip()
-    if action == "add":
-        try:
-            res = wishlist.add_to_briefing_wishlist(DB_PATH, body)
-        except ValueError as exc:
-            send_problem(handler, _problem(400, "briefing_invalid_wishlist", "Invalid wishlist request", str(exc)))
-            return
-        send_json(handler, res)
-        return
-    if action == "reconcile":
-        send_json(handler, {"ok": True, **wishlist.reconcile_all_wishlist(DB_PATH)})
-        return
-    if action == "sync":
-        try:
-            res = wishlist.start_wishlist_sync(DB_PATH)
-        except SettingsError as exc:
-            send_problem(handler, _problem(400, "briefing_wishlist_not_configured", "Zlib download folder not configured", str(exc), "Set zlib_download_dir in local/config.json."))
-            return
-        except ValueError as exc:
-            send_problem(handler, _problem(400, "briefing_wishlist_malformed", "Briefing wishlist file invalid", str(exc), "Ensure briefing wishlist file exists with `## 待确认` heading."))
-            return
-        except RuntimeError:
-            send_problem(handler, _problem(409, "briefing_sync_conflict", "Wishlist sync already running", "Another wishlist sync job is currently active."))
-            return
-        send_json(handler, res, 202)
-        return
-    send_problem(handler, _problem(400, "briefing_invalid_wishlist_action", "Unknown wishlist action", f"Unsupported action={action!r}."))
-
-
-def _parse_slot_target(body: Dict[str, Any]) -> Tuple[Optional[int], Optional[int], str, Optional[ProblemSpec]]:
-    raw_idx = body.get("slot_index")
-    if raw_idx is None or isinstance(raw_idx, bool):
-        return None, None, "", _problem(400, "briefing_invalid_slot", "Invalid slot_index", "slot_index must be a non-negative integer.")
-    try:
-        slot_index = int(raw_idx)
-    except (TypeError, ValueError):
-        return None, None, "", _problem(400, "briefing_invalid_slot", "Invalid slot_index", "slot_index must be an integer.")
-    if slot_index < 0:
-        return None, None, "", _problem(400, "briefing_invalid_slot", "Invalid slot_index", "slot_index must be >= 0.")
-    raw_run = body.get("run_id")
-    run_id: Optional[int] = None
-    if raw_run is not None and raw_run != "":
-        if isinstance(raw_run, bool):
-            return None, None, "", _problem(400, "briefing_invalid_run_id", "Invalid run_id", "run_id must be a positive integer.")
-        try:
-            run_id = int(raw_run)
-        except (TypeError, ValueError):
-            return None, None, "", _problem(400, "briefing_invalid_run_id", "Invalid run_id", "run_id must be a positive integer.")
-        if run_id <= 0:
-            return None, None, "", _problem(400, "briefing_invalid_run_id", "Invalid run_id", "run_id must be > 0.")
-    brief_date = str(body.get("brief_date") or "").strip()
-    if brief_date and not _valid_iso_date(brief_date):
-        return None, None, "", _problem(400, "briefing_invalid_date", "Invalid brief_date", f"Expected YYYY-MM-DD, got {brief_date!r}.")
-    return slot_index, run_id, brief_date, None
-
-
-def _load_target_slot_row(conn: Any, slot_index: int, run_id: Optional[int], brief_date: str) -> Optional[Any]:
-    if run_id is not None:
-        return conn.execute(
-            "SELECT * FROM daily_briefings WHERE run_id = ? AND slot_index = ?",
-            (run_id, slot_index),
-        ).fetchone()
-    if brief_date:
-        run_row = conn.execute(
-            "SELECT id FROM briefing_runs WHERE brief_date = ? AND status = 'ready' ORDER BY id DESC LIMIT 1",
-            (brief_date,),
-        ).fetchone()
-    else:
-        run_row = conn.execute(
-            "SELECT id FROM briefing_runs WHERE status = 'ready' ORDER BY brief_date DESC, id DESC LIMIT 1"
-        ).fetchone()
-    if not run_row:
-        return None
-    return conn.execute(
-        "SELECT * FROM daily_briefings WHERE run_id = ? AND slot_index = ?",
-        (int(run_row["id"]), slot_index),
-    ).fetchone()
-
-
-def handle_post_briefing_reground(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """POST /api/briefing/reground: Re-run book grounding for one slot in place using latest book summaries."""
-    slot_index, run_id, brief_date, err = _parse_slot_target(body)
-    if err or slot_index is None:
-        send_problem(handler, err or _problem(400, "briefing_invalid_slot", "Invalid slot_index", "Missing slot_index."))
-        return
-    no_llm = bool(body.get("no_llm"))
-    try:
-        model = config.get_briefing_model()
-        cap_cny = config.get_briefing_cap_cny()
-    except ValueError as exc:
-        send_problem(handler, _problem(400, "briefing_invalid_config", "Invalid briefing configuration", str(exc)))
-        return
-    if not no_llm and not deepseek_client.api_key():
-        send_problem(handler, _problem(400, "briefing_api_key_missing", "DeepSeek API key missing", "Configure DEEPSEEK_API_KEY or pass no_llm=true."))
-        return
-    if not no_llm and deepseek_client.today_cost(("briefing",)) >= cap_cny:
-        send_problem(handler, _problem(429, "briefing_cap_reached", "Daily briefing spend cap reached", f"Spent >= CNY {cap_cny:.2f} today."))
-        return
-    conn = get_conn()
-    try:
-        row = _load_target_slot_row(conn, slot_index, run_id, brief_date)
-    finally:
-        conn.close()
-    if not row:
-        send_problem(handler, _problem(404, "briefing_slot_not_found", "Briefing slot not found", "No matching briefing slot exists for re-grounding."))
-        return
-    payload = json.loads(row["payload_json"] or "{}")
-    if payload.get("slot_status") == "empty_pool":
-        send_problem(handler, _problem(409, "briefing_empty_slot", "Empty slot cannot re-ground", "No RSS sources exist on this slot."))
-        return
-    search_lines = list(payload.get("search_lines") or []) or select._normalize_search_lines(
-        [str(row["topic"] or ""), str(payload.get("phenomenon") or "")[:60]],
-        str(row["topic"] or ""),
-    )
-    exempt_ids = tuple(int(b["book_id"]) for b in (payload.get("books") or []) if str(b.get("book_id") or "").isdigit())
-    profile = select.build_user_profile_context(DB_PATH, persist_memory=False)
-    slot_in = {"slot_type": row["slot_type"], "topic": row["topic"], "search_lines": search_lines, "payload": payload}
-    gctx = ground.GroundContext(
-        db_path=DB_PATH,
-        no_llm=no_llm,
-        model=model,
-        memory_overlay=profile["memory_overlay"],
-        exempt_book_ids=exempt_ids,
-    )
-    try:
-        grounded, slot_cost = ground.ground_slot(slot_in, gctx, profile["excluded_categories"])
-    except deepseek_client.DailyCapReached as exc:
-        send_problem(handler, _problem(429, "briefing_cap_reached", "Daily briefing spend cap reached", str(exc)))
-        return
-    except Exception as exc:
-        logger.exception("Single-slot briefing reground failed row_id=%s", row["id"])
-        send_problem(handler, _problem(502, "briefing_reground_failed", "Single-slot re-ground failed", str(exc)))
-        return
-    now_iso = _utc_iso()
-    with write_tx(DB_PATH) as wconn:
-        wconn.execute(
-            "UPDATE daily_briefings SET payload_json = ?, created_at = ? WHERE id = ?",
-            (json.dumps(grounded["payload"], ensure_ascii=False), now_iso, int(row["id"])),
-        )
-        wconn.execute(
-            "UPDATE briefing_runs SET cost_cny = ROUND(COALESCE(cost_cny, 0) + ?, 6) WHERE id = ?",
-            (float(slot_cost), int(row["run_id"])),
-        )
-    try:
-        wishlist.auto_export_missing_books(DB_PATH, str(row["brief_date"]), [grounded])
-    except Exception as exc:
-        logger.warning("Auto-export after reground failed: %s", exc)
-    hconn = get_conn()
-    try:
-        hydrated_slots = _hydrate_issue_slots(hconn, int(row["run_id"]), DB_PATH)
-    finally:
-        hconn.close()
-    target_slot = next((s for s in hydrated_slots if int(s["slot_index"]) == slot_index), None)
-    send_json(
-        handler,
-        {
-            "ok": True,
-            "run_id": int(row["run_id"]),
-            "brief_date": str(row["brief_date"]),
-            "slot": target_slot,
-            "slot_cost_cny": round(float(slot_cost), 6),
-            "spent_cny": round(deepseek_client.today_cost(("briefing",)), 4),
-            "cap_cny": cap_cny,
-        },
-    )

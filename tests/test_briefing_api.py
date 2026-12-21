@@ -20,6 +20,7 @@ from database import get_conn, init_db, write_tx  # noqa: E402
 import deepseek_client as ds  # noqa: E402
 from http_api import background  # noqa: E402
 from http_api.handlers import briefing as briefing_h  # noqa: E402
+from http_api.handlers import briefing_feeds as briefing_feeds_h, briefing_reground as briefing_reground_h  # noqa: E402
 from http_api.routes import build_default_router  # noqa: E402
 from briefing import run_daily, wishlist  # noqa: E402
 from zlibfetch.settings import load_settings  # noqa: E402
@@ -66,8 +67,12 @@ class _BriefingApiCase(unittest.TestCase):
             mock.patch.object(config, "DB_PATH", self.db_path),
             mock.patch.object(config, "CONFIG_PATH", self.cfg_path),
             mock.patch.object(briefing_h, "DB_PATH", self.db_path),
+            mock.patch.object(briefing_feeds_h, "DB_PATH", self.db_path),
+            mock.patch.object(briefing_reground_h, "DB_PATH", self.db_path),
             mock.patch.object(background, "DB_PATH", self.db_path),
             mock.patch.object(briefing_h, "get_conn", lambda: get_conn(self.db_path)),
+            mock.patch.object(briefing_feeds_h, "get_conn", lambda: get_conn(self.db_path)),
+            mock.patch.object(briefing_reground_h, "get_conn", lambda: get_conn(self.db_path)),
             mock.patch.object(background, "get_conn", lambda: get_conn(self.db_path)),
             mock.patch.object(ds, "get_conn", lambda: get_conn(self.db_path)),
             mock.patch.object(wishlist, "get_conn", lambda p=None: get_conn(self.db_path)),

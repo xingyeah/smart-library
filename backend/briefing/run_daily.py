@@ -135,8 +135,9 @@ def _execute_stages(opts: DailyRunOptions, model: str, brief_date: str) -> Dict[
     }
 
 
-def complete_briefing_run(db_path: Path, run_id: int, brief_date: str, res: Dict[str, Any]) -> int:
-    """Persist finished briefing slots and auto-export unowned English missing_books to the download list."""
+def complete_briefing_run(db_path: Path, run_id: int, res: Dict[str, Any]) -> int:
+    """Persist finished briefing slots (res, as _execute_stages returns it) and auto-export unowned English missing_books."""
+    brief_date = res["brief_date"]
     store.finalize_briefing_run(
         db_path,
         store.BriefingOutcome(
@@ -171,7 +172,7 @@ def run_daily_pipeline(opts: DailyRunOptions) -> Dict[str, Any]:
         return {"run_id": run_id, "brief_date": brief_date, "already_ready": True, "slots": []}
     try:
         res = _execute_stages(opts, model, brief_date)
-        res["wishlist_exported"] = complete_briefing_run(opts.db_path, run_id, brief_date, res)
+        res["wishlist_exported"] = complete_briefing_run(opts.db_path, run_id, res)
         res["run_id"] = run_id
         res["already_ready"] = False
         return res

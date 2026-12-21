@@ -1,4 +1,7 @@
-from http_api.handlers import books, briefing, connection, marks, organize, pdf_pages, reading, recommend, search_history, tonight, translate
+from http_api.handlers import (
+    books, briefing, briefing_feeds, briefing_reground, connection, marks, organize, pdf_pages, reading, recommend,
+    search_history, tonight, translate,
+)
 from http_api.router import Router
 
 
@@ -30,8 +33,8 @@ def _add_get_routes(router: Router) -> None:
     router.add("GET", r"/api/briefing/today", briefing.handle_get_briefing_today)
     router.add("GET", r"/api/briefing/archive", briefing.handle_get_briefing_archive)
     router.add("GET", r"/api/briefing/history", briefing.handle_get_briefing_history)
-    router.add("GET", r"/api/briefing/feeds", briefing.handle_get_briefing_feeds)
-    router.add("GET", r"/api/briefing/memory", briefing.handle_get_briefing_memory)
+    router.add("GET", r"/api/briefing/feeds", briefing_feeds.handle_get_briefing_feeds)
+    router.add("GET", r"/api/briefing/memory", briefing_feeds.handle_get_briefing_memory)
     router.add("GET", r"/api/search_history", search_history.handle_get_search_history)
     router.add("GET", r"/api/conflicts", organize.handle_get_conflicts)
     router.add("GET", r"/api/organize/mismerged", organize.handle_get_mismerged_books)
@@ -68,7 +71,7 @@ def _add_post_routes(router: Router) -> None:
     router.add("POST", r"/api/organize/rollback", organize.handle_post_organize_rollback)
     router.add("POST", r"/api/briefing/refresh", briefing.handle_post_briefing_refresh)
     router.add("POST", r"/api/briefing/feedback", briefing.handle_post_briefing_feedback)
-    router.add("POST", r"/api/briefing/feeds", briefing.handle_post_briefing_feeds)
-    router.add("POST", r"/api/briefing/memory", briefing.handle_post_briefing_memory)
-    router.add("POST", r"/api/briefing/wishlist", briefing.handle_post_briefing_wishlist)
-    router.add("POST", r"/api/briefing/reground", briefing.handle_post_briefing_reground)
+    router.add("POST", r"/api/briefing/feeds", briefing_feeds.handle_post_briefing_feeds)
+    router.add("POST", r"/api/briefing/memory", briefing_feeds.handle_post_briefing_memory)
+    router.add("POST", r"/api/briefing/wishlist", briefing_feeds.handle_post_briefing_wishlist)
+    router.add("POST", r"/api/briefing/reground", briefing_reground.handle_post_briefing_reground)
