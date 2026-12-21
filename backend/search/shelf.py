@@ -171,25 +171,31 @@ def apply_shelf_sort(items: List[Dict[str, Any]], sort_by: str) -> None:
         )
 
 
+def _ext_rating_order() -> Tuple[str, str]:
+    """(join, ORDER BY) giving the same per-book score as ratings.composite_rating over _rating_sources: the external
+    rows, plus the Douban rating kept on the book row unless a Douban row already stands for it."""
+    prior_sum = RATING_PRIOR * RATING_PRIOR_VOTES
+    join_sql = (
+        "LEFT JOIN ("
+        "SELECT book_id, SUM(rating * MAX(1, COALESCE(votes, 0))) AS r_sum, "
+        "SUM(MAX(1, COALESCE(votes, 0))) AS v_sum, MAX(source = 'douban') AS has_douban "
+        "FROM book_external_meta WHERE status = 'success' AND rating > 0 GROUP BY book_id"
+        ") ext_r ON ext_r.book_id = b.id"
+    )
+    own_weight = (
+        "CASE WHEN COALESCE(b.douban_rating, 0) > 0 AND COALESCE(ext_r.has_douban, 0) = 0 "
+        "THEN MAX(1, COALESCE(b.douban_votes, 0)) ELSE 0 END"
+    )
+    total_votes = f"(COALESCE(ext_r.v_sum, 0) + {own_weight})"
+    total_sum = f"(COALESCE(ext_r.r_sum, 0) + COALESCE(b.douban_rating, 0) * {own_weight})"
+    raw_expr = f"CASE WHEN {total_votes} > 0 THEN ({total_sum} + {prior_sum}) / ({total_votes} + {RATING_PRIOR_VOTES}) ELSE 0 END"
+    return join_sql, f"ROUND({raw_expr}, 1) DESC, ({raw_expr}) DESC, b.classic_score DESC, b.id DESC"
+
+
 def _empty_shelf_order(sort_by: str) -> Tuple[str, str]:
     """Return (extra_join_sql, order_by_clause) for faceted shelf browsing."""
     if sort_by == "ext_rating":
-        prior_sum = RATING_PRIOR * RATING_PRIOR_VOTES
-        join_sql = (
-            "LEFT JOIN ("
-            "SELECT book_id, SUM(rating * MAX(1, COALESCE(votes, 0))) AS r_sum, "
-            "SUM(MAX(1, COALESCE(votes, 0))) AS v_sum "
-            "FROM book_external_meta WHERE status = 'success' AND rating > 0 GROUP BY book_id"
-            ") ext_r ON ext_r.book_id = b.id"
-        )
-        raw_expr = (
-            f"CASE WHEN COALESCE(ext_r.v_sum, 0) > 0 "
-            f"THEN (ext_r.r_sum + {prior_sum}) / (ext_r.v_sum + {RATING_PRIOR_VOTES}) "
-            f"WHEN COALESCE(b.douban_rating, 0) > 0 "
-            f"THEN (b.douban_rating * MAX(1, COALESCE(b.douban_votes, 0)) + {prior_sum}) / (MAX(1, COALESCE(b.douban_votes, 0)) + {RATING_PRIOR_VOTES}) "
-            f"ELSE 0 END"
-        )
-        return join_sql, f"ROUND({raw_expr}, 1) DESC, ({raw_expr}) DESC, b.classic_score DESC, b.id DESC"
+        return _ext_rating_order()
 
     order_map = {
         "relevance": "b.classic_score DESC, b.quality_score DESC, b.id DESC",
