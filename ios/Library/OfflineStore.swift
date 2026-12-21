@@ -9,7 +9,7 @@ import Foundation
 ///   cache/<id>/             what was read online of a book that is not downloaded: responses, `book.json`;
 ///                           whole books are evicted, least recently used first, above `readThroughLimit`
 ///   pending-progress/<id>   latest progress POST body not yet accepted by the server
-final class OfflineStore {
+final class OfflineStore: @unchecked Sendable {  // every access goes through `ioQueue`
     static let shared = OfflineStore()
     static let readThroughLimit: Int64 = 500 * 1024 * 1024
     /// Summing the cache folder costs a directory walk, so the limit is checked every this many writes.
@@ -43,6 +43,13 @@ final class OfflineStore {
 
     func put(_ response: ProxyResponse, key: String, bookID: Int?) {
         ioQueue.sync { _put(response, key: key, bookID: bookID) }
+    }
+
+    /// Resolves once every write queued before it has reached the disk.
+    func drain() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            ioQueue.async { done.resume() }
+        }
     }
 
     func putAsync(_ response: ProxyResponse, key: String, bookID: Int?) {

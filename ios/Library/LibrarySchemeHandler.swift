@@ -74,7 +74,14 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
     }
 
     func respond(to request: ProxyRequest) async -> ProxyResponse {
-        await respondCore(to: request) ?? OfflineResponder.respond(to: request, store: store)
+        if let response = await respondCore(to: request) { return response }
+        return await offlineResponse(to: request)
+    }
+
+    /// The offline answer is read from disk, which must not block the main thread the page's requests arrive on.
+    private func offlineResponse(to request: ProxyRequest) async -> ProxyResponse {
+        let store = store
+        return await Task.detached(priority: .userInitiated) { OfflineResponder.respond(to: request, store: store) }.value
     }
 
     private func respondIfActive(to request: ProxyRequest) async -> ProxyResponse? {
@@ -88,12 +95,12 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
         }
         await startupCheck?.value
         guard !Task.isCancelled else { return nil }
-        if isOffline { return OfflineResponder.respond(to: request, store: store) }
+        if isOffline { return await offlineResponse(to: request) }
         switch await sendWithRetry(request) {
         case .cancelled:
             return nil
         case .offlineFallback:
-            return OfflineResponder.respond(to: request, store: store)
+            return await offlineResponse(to: request)
         case let .response(response):
             remember(response, for: request)
             return response

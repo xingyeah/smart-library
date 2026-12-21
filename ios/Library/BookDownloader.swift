@@ -46,6 +46,8 @@ final class BookDownloader: ObservableObject {
             status?.title = detail.json["title"] as? String ?? "第 \(bookID) 本书"
             try await downloadCovers(detail.json, bookID: bookID)
             try await downloadContent(bookID: bookID)
+            // The pages were written off the main thread; the book counts as downloaded only once all are on disk
+            await store.drain()
             store.saveDetail(detail.raw, bookID: bookID)
             store.markComplete(bookID)
             status = nil
@@ -94,7 +96,7 @@ final class BookDownloader: ObservableObject {
             return
         }
         let layoutRequest = ProxyRequest(method: "GET", pathAndQuery: "/api/books/\(bookID)/pdf_layout")
-        store.put(layoutResponse, key: OfflineStore.key(for: layoutRequest), bookID: bookID)
+        store.putAsync(layoutResponse, key: OfflineStore.key(for: layoutRequest), bookID: bookID)
         status?.total = pageCount * 2 + 2
         for page in 1...max(pageCount, 1) {
             try await fetch("/api/books/\(bookID)/pdf_page/\(page)", bookID: bookID)
@@ -130,7 +132,7 @@ final class BookDownloader: ObservableObject {
         let request = ProxyRequest(method: "GET", pathAndQuery: path)
         let response = try await client.send(request)
         guard response.status == 200 else { throw DownloadError.http(status: response.status, path: path) }
-        store.put(response, key: OfflineStore.key(for: request), bookID: bookID)
+        store.putAsync(response, key: OfflineStore.key(for: request), bookID: bookID)
         status?.done += 1
         return response
     }
