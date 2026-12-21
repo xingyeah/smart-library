@@ -1,0 +1,8 @@
+# What the code uses directly. requirements.txt is the full pinned set these expand to (pip install -r that one);
+# tests/test_requirements.py keeps the two in step: every pin here appears unchanged there.
+anthropic==0.125.0
+httpx==0.28.1
+huggingface_hub==1.8.0  # install.sh downloads the models with it
+numpy==2.0.2
+onnxruntime==1.19.2
+tokenizers==0.22.2

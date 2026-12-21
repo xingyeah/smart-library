@@ -1,3 +1,5 @@
+# Full pinned set (what install.sh installs). The packages the code imports directly are listed in requirements.in;
+# the rest are their dependencies.
 annotated-doc==0.0.5
 anthropic==0.125.0
 anyio==4.12.1
