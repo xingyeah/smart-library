@@ -108,6 +108,24 @@ class OfflineStoreTest {
     }
 
     @Test
+    fun aFailedDownloadKeepsTheReadingPositionAndAFinishedOneStays() {
+        store.saveLastProgress("""{"chapter_idx":4}""".toByteArray(), 9)
+        store.saveDetail("{}".toByteArray(), 9)
+        store.saveLastProgress("""{"chapter_idx":4}""".toByteArray(), 10)
+        store.saveDetail("{}".toByteArray(), 10)
+        store.markComplete(10)
+
+        store.discardIncompleteBooks()
+
+        assertEquals(4, store.lastProgress(9)!!.getInt("chapter_idx"))
+        assertEquals(listOf(10), store.downloadedBookIds())
+        store.saveDetail("{}".toByteArray(), 9)
+        store.discardPartialBook(9)
+        assertNotNull(store.lastProgress(9))
+        assertEquals(listOf(10), store.downloadedBookIds())
+    }
+
+    @Test
     fun lastProgressRoundTrips() {
         store.saveLastProgress("""{"chapter_idx":3}""".toByteArray(), 5)
 

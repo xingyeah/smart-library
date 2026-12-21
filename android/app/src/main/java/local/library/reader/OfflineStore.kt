@@ -176,6 +176,29 @@ class OfflineStore(private val root: File) {
         onIoThread { remove(bookDir(bookId)) }
     }
 
+    /**
+     * Throws away what a failed or cancelled download left in the book's folder, keeping `progress.json`: the
+     * reading position lives in the same folder and has nothing to do with the download.
+     */
+    fun discardPartialBook(bookId: Int) {
+        onIoThread { discardPartial(bookDir(bookId)) }
+    }
+
+    /**
+     * Clears the folders of downloads that never finished (the app was killed mid-download): without the
+     * `complete` marker they show nowhere and cannot be deleted from the app.
+     */
+    fun discardIncompleteBooks() {
+        onIoThread {
+            booksRoot.list().orEmpty().mapNotNull { it.toIntOrNull() }.filterNot(::isDownloadedOnIo)
+                .forEach { discardPartial(bookDir(it)) }
+        }
+    }
+
+    private fun discardPartial(dir: File) {
+        dir.listFiles().orEmpty().filter { it.name != PROGRESS_FILE }.forEach { remove(it) }
+    }
+
     fun saveDetail(json: ByteArray, bookId: Int) {
         onIoThread { write(File(bookDir(bookId), DETAIL_FILE), json) }
     }

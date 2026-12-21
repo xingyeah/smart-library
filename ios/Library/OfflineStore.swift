@@ -187,6 +187,28 @@ final class OfflineStore {
         ioQueue.sync { _remove(bookDir(bookID)) }
     }
 
+    /// Throws away what a failed or cancelled download left in the book's folder, keeping `progress.json`: the
+    /// reading position lives in the same folder and has nothing to do with the download.
+    func discardPartialBook(_ bookID: Int) {
+        ioQueue.sync { _discardPartial(bookDir(bookID)) }
+    }
+
+    /// Clears the folders of downloads that never finished (the app was killed mid-download): without the
+    /// `complete` marker they show nowhere and cannot be deleted from the app.
+    func discardIncompleteBooks() {
+        ioQueue.sync {
+            for id in ((try? fm.contentsOfDirectory(atPath: booksRoot.path)) ?? []).compactMap(Int.init) where !_isDownloaded(id) {
+                _discardPartial(bookDir(id))
+            }
+        }
+    }
+
+    private func _discardPartial(_ dir: URL) {
+        for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name != "progress.json" {
+            _remove(dir.appendingPathComponent(name))
+        }
+    }
+
     func saveDetail(_ json: Data, bookID: Int) {
         ioQueue.sync { _write(json, to: bookDir(bookID).appendingPathComponent("book.json")) }
     }

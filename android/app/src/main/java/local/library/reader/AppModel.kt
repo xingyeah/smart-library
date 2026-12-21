@@ -47,6 +47,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
+        store.discardIncompleteBooks()
         configStore.load()?.let(::connect)
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
     }

@@ -30,6 +30,7 @@ final class AppModel: ObservableObject {
     private let pathMonitor = NWPathMonitor()
 
     init() {
+        store.discardIncompleteBooks()
         if let config = ServerConfigStore.load() { connect(config) }
         // Wi-Fi ↔ cellular changes which address works, so the server is probed again on every network change
         pathMonitor.pathUpdateHandler = { [weak self] _ in

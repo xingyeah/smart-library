@@ -52,7 +52,7 @@ final class BookDownloader: ObservableObject {
             onLibraryChange?()
         } catch {
             NSLog("Offline download failed: bookId=%d error=%@", bookID, error.localizedDescription)
-            store.removeBook(bookID)
+            store.discardPartialBook(bookID)
             status?.error = "下载失败：\(error.localizedDescription)"
         }
     }

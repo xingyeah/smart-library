@@ -43,6 +43,20 @@ enum SelfTest {
         check(ServerConfig.address(fromTyped: " 192.168.1.8:9000 ")?.absoluteString == "http://192.168.1.8:9000", "typed port is kept")
         check(ServerConfig.address(fromTyped: "http://100.78.44.4:8765/")?.absoluteString == "http://100.78.44.4:8765", "typed URL loses its slash")
         check(ServerConfig.address(fromTyped: "") == nil && ServerConfig.address(fromTyped: "192.168.1.8/x?token=a") == nil, "typed address rejects empty, path and token")
+        let scratchRoot = FileManager.default.temporaryDirectory.appendingPathComponent("library-selftest-partial-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratchRoot) }
+        let scratch = OfflineStore(root: scratchRoot)
+        let position = Data(#"{"chapter_idx":4}"#.utf8)
+        scratch.saveLastProgress(position, bookID: 9)  // read online, then a download that never finished
+        scratch.saveDetail(Data("{}".utf8), bookID: 9)
+        scratch.saveLastProgress(position, bookID: 10)  // a finished download
+        scratch.saveDetail(Data("{}".utf8), bookID: 10)
+        scratch.markComplete(10)
+        scratch.discardIncompleteBooks()
+        check(scratch.lastProgress(9)?["chapter_idx"] as? Int == 4 && scratch.details().count == 1, "a failed download keeps the reading position, a finished one stays")
+        scratch.saveDetail(Data("{}".utf8), bookID: 9)
+        scratch.discardPartialBook(9)
+        check(scratch.lastProgress(9) != nil && scratch.downloadedBookIDs() == [10], "discarding a partial book keeps progress.json")
         let withV = ProxyRequest(method: "GET", pathAndQuery: "/api/books/1/pdf_page/3?v=abc")
         let without = ProxyRequest(method: "GET", pathAndQuery: "/api/books/1/pdf_page/3")
         check(OfflineStore.key(for: withV) == OfflineStore.key(for: without), "cache key ignores v")

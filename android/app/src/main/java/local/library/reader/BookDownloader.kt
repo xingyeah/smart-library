@@ -48,7 +48,7 @@ class BookDownloader(private val client: ServerClient, private val store: Offlin
             statusState.value = null
             onLibraryChange?.invoke()
         } catch (error: CancellationException) {
-            store.removeBook(bookId)
+            store.discardPartialBook(bookId)
             throw error
         } catch (error: IOException) {
             fail(bookId, error)
@@ -68,7 +68,7 @@ class BookDownloader(private val client: ServerClient, private val store: Offlin
 
     private fun fail(bookId: Int, error: Exception) {
         Log.w(LOG_TAG, "Offline download failed: bookId=$bookId", error)
-        store.removeBook(bookId)
+        store.discardPartialBook(bookId)
         statusState.update { it?.copy(error = "下载失败：${error.message}") }
     }
 
