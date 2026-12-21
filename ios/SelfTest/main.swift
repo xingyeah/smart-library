@@ -3,6 +3,32 @@
 // It downloads two books into a temporary store, then answers requests with the server unreachable.
 import Foundation
 
+/// A server that answers `/api/ping` and takes progress POSTs with whatever status the test sets.
+final class StubServer: URLProtocol {
+    nonisolated(unsafe) static var progressStatus = 403
+    nonisolated(unsafe) static var progressPosts = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        var status = 200
+        var body = Data()
+        if path == "/api/ping" {
+            body = Data(#"{"app":"smart-library"}"#.utf8)
+        } else if path.hasSuffix("/progress") {
+            status = Self.progressStatus
+            Self.progressPosts += 1
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 @main
 @MainActor
 enum SelfTest {
@@ -25,6 +51,7 @@ enum SelfTest {
         await checkDownloads(store: store, bookIDs: [epubID, pdfID])
         await checkOffline(store: store, epubID: epubID, pdfID: pdfID)
         await checkProgressReplay(store: store)
+        await checkProgressKeptWhenRejected()
         await checkAddressFailover()
         await checkReadThrough(pdfID: pdfID)
         print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
@@ -195,6 +222,27 @@ enum SelfTest {
         check((await get("/api/books/\(pdfID)/pdf_page/3")).status == 503, "offline page never read → 503")
         store.evictReadThrough(limit: 0)
         check(store.partialDetails().isEmpty && store.readThroughSize() == 0, "eviction removes cached books")
+    }
+
+    /// A rejected replay (403 after the token was replaced) must keep the queue and be tried again, not drop it.
+    static func checkProgressKeptWhenRejected() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("library-selftest-reject-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = OfflineStore(root: root)
+        store.queueProgress(Data(#"{"chapter_idx":3,"opened_at":1000}"#.utf8), bookID: 5)
+        StubServer.progressStatus = 403
+        StubServer.progressPosts = 0
+        let client = ServerClient(config: ServerConfig(baseURL: URL(string: "http://stub.invalid")!, token: "old"),
+                                  protocolClasses: [StubServer.self])
+        let handler = LibrarySchemeHandler(client: client, store: store)
+        _ = await handler.respond(to: ProxyRequest(method: "GET", pathAndQuery: "/api/stats"))
+        for _ in 0..<50 where StubServer.progressPosts == 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        check(StubServer.progressPosts >= 1 && !store.pendingProgress().isEmpty, "a 403 keeps the queued progress")
+        StubServer.progressStatus = 200
+        _ = await handler.respond(to: ProxyRequest(method: "GET", pathAndQuery: "/api/stats"))
+        for _ in 0..<50 where !store.pendingProgress().isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
+        check(store.pendingProgress().isEmpty, "the next answer from the server replays it once it is accepted")
     }
 
     /// Replays a queued save for a book id that does not exist, so the server accepts it and changes nothing.

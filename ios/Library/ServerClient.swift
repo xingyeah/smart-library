@@ -76,7 +76,8 @@ final class ServerClient {
     private let session: URLSession
     private var runningProbe: Task<Bool, Never>?
 
-    init(config: ServerConfig) {
+    /// `protocolClasses` lets the self-test stand in for the network.
+    init(config: ServerConfig, protocolClasses: [AnyClass] = []) {
         self.config = config
         activeBaseURL = config.addresses.first ?? config.baseURL
         let conf = URLSessionConfiguration.ephemeral
@@ -84,6 +85,7 @@ final class ServerClient {
         conf.httpShouldSetCookies = false
         conf.httpCookieStorage = nil
         conf.urlCache = nil
+        conf.protocolClasses = protocolClasses + (conf.protocolClasses ?? [])
         session = URLSession(configuration: conf)
     }
 
