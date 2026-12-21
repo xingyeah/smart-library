@@ -68,19 +68,29 @@ def _cleanup_empty_parent_dirs(path_str: str, stop_dir: Path) -> None:
         logger.debug("Failed pruning empty parent directory %s: %s", path_str, e)
 
 
-def _remove_library_hardlink(link_path: str) -> bool:
-    """Unlink a normalized Library hardlink and prune empty author directory."""
+def _take_out_of_library(link_path: str, dest_dir: Path) -> Tuple[bool, Optional[str]]:
+    """(was_removed, rescued_path): take a Library file out and prune the empty author directory.
+
+    When the source folder was cleaned up, the Library link is the only copy of the book (nlink 1): unlinking it
+    would destroy the content, so it is moved into `dest_dir` instead and its new path returned.
+    """
     if not (link_path and os.path.exists(link_path)):
-        return False
+        return False, None
     if not is_path_within(link_path, LIBRARY_DIR):
-        return False
+        return False, None
     try:
+        if os.stat(link_path).st_nlink <= 1:
+            rescued = _relocate_single_file(link_path, dest_dir)
+            if not rescued:
+                return False, None
+            _cleanup_empty_parent_dirs(link_path, LIBRARY_DIR)
+            return True, rescued
         os.unlink(link_path)
         _cleanup_empty_parent_dirs(link_path, LIBRARY_DIR)
-        return True
+        return True, None
     except OSError as e:
-        logger.warning("Failed unlinking library file %s: %s", link_path, e)
-        return False
+        logger.warning("Failed removing library file %s: %s", link_path, e)
+        return False, None
 
 
 def _unique_dest_path(dest_dir: Path, filename: str) -> Path:
@@ -206,10 +216,18 @@ def remove_book_and_relocate_files(book_id: int, confirmed_file_ids: Optional[Li
     with write_tx(conn_factory=get_conn) as conn:
         conn.execute("UPDATE books SET is_deleted = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (book_id,))
 
-    removed_links = [hl for hl in hardlinks if _remove_library_hardlink(hl)]
     dest_dir = REMOVED_BOOKS_DIR / f"{book_id}_{_sanitize_folder_name(title)}"
     dest_dir.mkdir(parents=True, exist_ok=True)
+    removed_links: List[str] = []
+    rescued_paths: List[str] = []
+    for link in hardlinks:
+        was_removed, rescued = _take_out_of_library(link, dest_dir)
+        if was_removed:
+            removed_links.append(link)
+        if rescued:
+            rescued_paths.append(rescued)
     moved_paths, file_id_map = _process_file_relocation(file_rows, dest_dir)
+    moved_paths.extend(rescued_paths)
     try:
         with write_tx(conn_factory=get_conn) as conn:
             _persist_removal_records(conn, book_id, moved_paths, file_id_map)

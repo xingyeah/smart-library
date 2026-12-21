@@ -1,5 +1,6 @@
 """Deleting a book with several files: nothing moves until the caller confirms the exact file list. Temp DB only."""
 
+import os
 import sys
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ import book_removal_service as removal  # noqa: E402
 import database  # noqa: E402
 
 
-class DeleteConfirmationTest(unittest.TestCase):
+class TempLibraryCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -46,6 +47,8 @@ class DeleteConfirmationTest(unittest.TestCase):
         self.conn.commit()
         return bid, ids, paths
 
+
+class DeleteConfirmationTest(TempLibraryCase):
     def test_multi_file_delete_waits_for_the_exact_list(self):
         bid, ids, paths = self._book([
             "Hackers and Painters (Paul Graham).epub",
@@ -67,6 +70,50 @@ class DeleteConfirmationTest(unittest.TestCase):
         bid, _, paths = self._book(["Thinking, Fast and Slow (Daniel Kahneman).epub"])
         self.assertTrue(removal.remove_book_and_relocate_files(bid)["ok"])
         self.assertFalse(paths[0].exists())
+
+
+class LibraryLinkTest(TempLibraryCase):
+    """The Library link is a hardlink of the source file; when the source is gone it is the only copy."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(removal, "LIBRARY_DIR", self.root / "Library")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def _linked_book(self, source_exists):
+        source = self.root / "source" / "book.epub"
+        link = self.root / "Library" / "Author" / "book.epub"
+        source.parent.mkdir()
+        link.parent.mkdir(parents=True)
+        source.write_bytes(b"the only content")
+        os.link(source, link)
+        if not source_exists:
+            source.unlink()
+        cur = self.conn.execute(
+            "INSERT INTO books (dedup_key, title, norm_title, primary_format, primary_path, archived_path) "
+            "VALUES ('k', 't', 't', 'epub', ?, ?)", (str(source), str(link)))
+        self.conn.execute(
+            "INSERT INTO book_files (book_id, original_path, archived_path, format, is_primary) VALUES (?, ?, ?, 'epub', 1)",
+            (cur.lastrowid, str(source), str(link)))
+        self.conn.commit()
+        return cur.lastrowid, source, link
+
+    def _removed_contents(self):
+        return [p.read_bytes() for p in (self.root / "removed").rglob("*.epub")]
+
+    def test_last_copy_in_the_library_is_moved_not_destroyed(self):
+        bid, _, link = self._linked_book(source_exists=False)
+        res = removal.remove_book_and_relocate_files(bid)
+        self.assertFalse(link.exists())
+        self.assertEqual(self._removed_contents(), [b"the only content"])
+        self.assertEqual(len(res["moved_files"]), 1)
+
+    def test_a_second_link_is_just_unlinked(self):
+        bid, source, link = self._linked_book(source_exists=True)
+        removal.remove_book_and_relocate_files(bid)
+        self.assertFalse(link.exists() or source.exists())
+        self.assertEqual(self._removed_contents(), [b"the only content"])
 
 
 if __name__ == "__main__":
