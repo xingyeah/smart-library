@@ -107,6 +107,12 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(judge(row("Psychology A Very Short Introduction (Gillian Butler).pdf"),
                                row("Infinity A Very Short Introduction (Ian Stewart).epub")), DIFFERENT)
 
+    def test_a_tool_or_account_name_in_the_author_field_is_not_a_known_author(self):
+        # Two scripts, no shared title: only a real shared author may call them one work
+        for fake in ("calibre", "admin", "Administrator", "user"):
+            self.assertEqual(judge(row("活着.epub", embedded_author=fake), row("Brothers.epub", embedded_author=fake)),
+                             UNCERTAIN, fake)
+
     def test_cases_from_the_first_preview_review(self):
         # 118: the Chinese edition by the same author stays
         self.assertEqual(judge(row("清醒思考的艺术（精编图文版） - Rolf Dobelli, PhD,.mobi"),

@@ -19,7 +19,8 @@ SHORT_CJK_TITLE_CHARS = 3  # '原则', '思考': too common to merge on title al
 SHORT_LATIN_TITLE_WORDS = 1
 MIN_SUBTITLE_PREFIX_CHARS = 4  # 'C++: …', 'AI: …' keep their whole title
 MIN_TITLE_CHARS = 2
-_UNKNOWN_AUTHORS = {"", "未知", "未知作者", "佚名", "unknown", "anonymous"}
+# Metadata tools and accounts that fill the author field: not a person, so two files "by calibre" say nothing
+_UNKNOWN_AUTHORS = {"", "未知", "未知作者", "佚名", "unknown", "anonymous", "calibre", "admin", "administrator", "user"}
 _PLACEHOLDER_TITLES = {"未知", "未知书名", "untitled", "unknown", "无标题"}
 _PLACEHOLDER_PREFIX = "microsoft word -"
 _FILE_ARTIFACT = re.compile(r"::|\.(?:docx?|pdf|indd|qxd|tex|dvi|rtf|pptx?)\b", re.I)  # '::ODMAPCDOCS…', 'x.doc'
