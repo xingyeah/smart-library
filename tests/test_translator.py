@@ -16,6 +16,7 @@ class EngineChainTest(unittest.TestCase):
         patches = [
             mock.patch.object(tr, "get_cached_translation", return_value=None),
             mock.patch.object(tr, "save_cached_translation"),
+            mock.patch.object(tr, "save_cached_translations"),
             mock.patch.object(tr, "_claude", return_value=object()),
             mock.patch.object(tr, "_deepseek_key", return_value=None),
             mock.patch.object(tr, "_translate_via_mymemory", return_value=None),
@@ -23,6 +24,16 @@ class EngineChainTest(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
+
+    def test_a_page_is_cached_in_one_write_per_engine_answer(self):
+        paras = ["Para one is here.", "Para two is here.", "Para three is here."]
+        with mock.patch.object(tr, "_translate_batch_via_claude", return_value={0: "一", 1: "二", 2: "三"}):
+            tr.batch_translate_paragraphs(paras, context={"title": "T"})
+        saved = tr.save_cached_translations
+        self.assertEqual(saved.call_count, 1)
+        self.assertEqual(saved.call_args.args[0], [(paras[0], "一"), (paras[1], "二"), (paras[2], "三")])
+        tr.save_cached_translation.assert_not_called()
+
 
     def test_lookup_routing(self):
         self.assertTrue(tr._is_lookup("serendipity"))
@@ -121,6 +132,25 @@ class DeepSeekTest(unittest.TestCase):
         with mock.patch.object(tr, "_deepseek_paused_until", 0.0), \
                 mock.patch.object(tr.deepseek_client, "api_key", return_value="saved-in-settings"):
             self.assertEqual(tr._deepseek_key(), "saved-in-settings")
+
+
+class CacheWriteTest(unittest.TestCase):
+    def test_pairs_land_in_the_cache_table_together(self):
+        import tempfile
+        import database
+
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = Path(folder) / "t.db"
+            database.init_db(db_path)
+            with mock.patch.object(tr, "get_conn", lambda: database.get_conn(db_path)):
+                tr.save_cached_translations([("one", "一"), ("two", "二")], ("auto", "zh-CN"), "claude")
+                tr.save_cached_translations([], ("auto", "zh-CN"), "claude")
+            conn = database.get_conn(db_path)
+            try:
+                rows = conn.execute("SELECT original_text, translated_text, engine FROM translation_cache ORDER BY original_text").fetchall()
+            finally:
+                conn.close()
+        self.assertEqual([tuple(r) for r in rows], [("one", "一", "claude"), ("two", "二", "claude")])
 
 
 if __name__ == "__main__":

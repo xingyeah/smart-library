@@ -8,7 +8,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import deepseek_client
 from config import CLAUDE_TRANSLATE_ENABLED
@@ -78,6 +78,30 @@ def get_cached_translation(text: str, source_lang: str = "auto", target_lang: st
     return None
 
 
+_CACHE_INSERT_SQL = "INSERT OR REPLACE INTO translation_cache (text_hash, source_lang, target_lang, original_text, translated_text, phonetic, dict_json, engine) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+
+
+def _cache_row(
+    text: str, translation: str, source_lang: str, target_lang: str,
+    phonetic: str = "", dict_entries: Optional[List[Dict[str, Any]]] = None, engine: str = "google",
+) -> tuple:
+    dict_json = json.dumps(dict_entries, ensure_ascii=False) if dict_entries else ""
+    return (_calc_hash(text, target_lang), source_lang, target_lang, text.strip(), translation.strip(), phonetic.strip(), dict_json, engine)
+
+
+def _write_cache_rows(rows: List[tuple]) -> None:
+    """All rows in one transaction: one commit for a page of paragraphs instead of one per paragraph."""
+    conn = get_conn()
+    try:
+        conn.executemany(_CACHE_INSERT_SQL, rows)
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        logger.warning(f"Failed to save translation cache: {e}")
+    finally:
+        conn.close()
+
+
 def save_cached_translation(
     text: str,
     translation: str,
@@ -87,32 +111,13 @@ def save_cached_translation(
     dict_entries: Optional[List[Dict[str, Any]]] = None,
     engine: str = "google",
 ) -> None:
-    thash = _calc_hash(text, target_lang)
-    conn = get_conn()
-    try:
-        dict_json = json.dumps(dict_entries or [], ensure_ascii=False) if dict_entries else ""
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO translation_cache 
-            (text_hash, source_lang, target_lang, original_text, translated_text, phonetic, dict_json, engine)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                thash,
-                source_lang,
-                target_lang,
-                text.strip(),
-                translation.strip(),
-                phonetic.strip(),
-                dict_json,
-                engine,
-            ),
-        )
-        conn.commit()
-    except Exception as e:
-        logger.warning(f"Failed to save translation cache: {e}")
-    finally:
-        conn.close()
+    _write_cache_rows([_cache_row(text, translation, source_lang, target_lang, phonetic, dict_entries, engine)])
+
+
+def save_cached_translations(pairs: List[Tuple[str, str]], langs: Tuple[str, str], engine: str) -> None:
+    """(text, translation) pairs from one engine answer, stored together; `langs` is (source, target)."""
+    if pairs:
+        _write_cache_rows([_cache_row(text, translated, *langs, engine=engine) for text, translated in pairs])
 
 
 def _translate_via_google(text: str, source_lang: str = "auto", target_lang: str = "zh-CN") -> Optional[Dict[str, Any]]:
@@ -451,13 +456,15 @@ def batch_translate_paragraphs(
 
     def fill(idx_list: List[int], translations: Dict[int, str], engine: str) -> List[int]:
         left = []
+        fresh: List[Tuple[str, str]] = []
         for k, i in enumerate(idx_list):
             t = translations.get(k)
             if t:
                 results[i].update(translation=t, engine=engine)
-                save_cached_translation(paragraphs[i].strip(), t, source_lang, target_lang, engine=engine)
+                fresh.append((paragraphs[i].strip(), t))
             else:
                 left.append(i)
+        save_cached_translations(fresh, (source_lang, target_lang), engine)
         return left
 
     for eng in _engine_order(engine, lookup=False):
