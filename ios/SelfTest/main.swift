@@ -53,6 +53,8 @@ enum SelfTest {
         let stamped = LibrarySchemeHandler.stampOpenedAt(Data(#"{"chapter_idx":2}"#.utf8))
         let json = (try? JSONSerialization.jsonObject(with: stamped)) as? [String: Any]
         check(json?["opened_at"] != nil && json?["chapter_idx"] as? Int == 2, "progress gets opened_at")
+        check([200, 204, 400, 404].allSatisfy { LibrarySchemeHandler.isProgressSettled(status: $0) }, "accepted or hopeless progress leaves the queue")
+        check([401, 403, 408, 429, 500, 503].allSatisfy { !LibrarySchemeHandler.isProgressSettled(status: $0) }, "403 and 5xx keep queued progress")
         let coauthored: [String: Any] = ["authors": [["name": "Marvin Karlins"], ["name": "Joe Navarro"]]]
         check(OfflineResponder.names(coauthored, author: "joe  navarro"), "offline author filter matches a co-author")
         check(!OfflineResponder.names(["author": "Joe Navarrow"], author: "Navarro Joe"), "offline author filter rejects others")

@@ -135,9 +135,19 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
         store.saveLastProgress(body, bookID: bookID)
         let stamped = ProxyRequest(method: "POST", pathAndQuery: request.pathAndQuery, body: body, headers: request.headers)
         await startupCheck?.value
-        if !isOffline, case let .response(response) = await sendWithRetry(stamped) { return response }
+        if !isOffline, case let .response(response) = await sendWithRetry(stamped) {
+            // A 401/403 (token replaced) or 5xx did not take the progress: keep it for the next replay
+            if !Self.isProgressSettled(status: response.status) { store.queueProgress(body, bookID: bookID) }
+            return response
+        }
         store.queueProgress(body, bookID: bookID)
         return .json(["ok": true, "queued": true])
+    }
+
+    /// True when the server took the progress (2xx) or will never take it (400 bad body, 404 book gone). Any other
+    /// answer, such as 403 after the token was replaced, only means "not now", so the queued progress must stay.
+    static func isProgressSettled(status: Int) -> Bool {
+        (200..<300).contains(status) || status == 400 || status == 404
     }
 
     /// The server keeps the newest progress by `opened_at`, so a queued save replayed later must carry the time
@@ -157,8 +167,7 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
                                        body: item.body, headers: ["Content-Type": "application/json"])
             do {
                 let response = try await client.send(request)
-                // A 4xx body will never be accepted; dropping it keeps the queue from sticking
-                if response.status < 500 { store.clearPendingProgress(item.bookID, ifMatching: item.body) }
+                if Self.isProgressSettled(status: response.status) { store.clearPendingProgress(item.bookID, ifMatching: item.body) }
             } catch {
                 NSLog("Progress replay failed: bookId=%d error=%@", item.bookID, error.localizedDescription)
                 return

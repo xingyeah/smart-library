@@ -16,7 +16,18 @@ import org.json.JSONObject
 
 private const val LOG_TAG = "LibraryProxy"
 private const val RECOVERY_INTERVAL_MS = 10_000L
-private const val STATUS_SERVER_ERROR = 500
+private const val STATUS_OK_FIRST = 200
+private const val STATUS_OK_LAST = 299
+private const val STATUS_BAD_REQUEST = 400
+private const val STATUS_NOT_FOUND = 404
+
+/**
+ * True when the server took the progress (2xx) or will never take it (400 bad body, 404 book gone). Any other answer,
+ * such as 403 after the token was replaced, only means "not now", so the queued progress must stay.
+ */
+internal fun isProgressSettled(status: Int): Boolean =
+    status in STATUS_OK_FIRST..STATUS_OK_LAST || status == STATUS_BAD_REQUEST || status == STATUS_NOT_FOUND
+
 /** Whole book files are too big to keep as a side effect of reading; progress is stored separately. */
 private val UNCACHED_BOOK_SUFFIXES = listOf("/stream", "/download", "/progress")
 private val SHELL_PREFIXES = listOf("/vendor/", "/assets/")
@@ -97,7 +108,13 @@ class LibraryProxy(
         store.saveLastProgress(body, bookId)
         val stamped = ProxyRequest("POST", request.pathAndQuery, body, request.headers)
         runBlocking { startupCheck.join() }
-        if (!offlineState.value) sendWithRetry(stamped)?.let { return it }
+        if (!offlineState.value) {
+            sendWithRetry(stamped)?.let { response ->
+                // A 401/403 (token replaced) or 5xx did not take the progress: keep it for the next replay
+                if (!isProgressSettled(response.status)) store.queueProgress(body, bookId)
+                return response
+            }
+        }
         store.queueProgress(body, bookId)
         return ProxyResponse.json(JSONObject().put("ok", true).put("queued", true))
     }
@@ -110,8 +127,7 @@ class LibraryProxy(
                     "POST", "/api/books/$bookId/progress", body, mapOf("Content-Type" to "application/json"),
                 )
                 try {
-                    // A 4xx body will never be accepted; dropping it keeps the queue from sticking
-                    if (client.send(request).status < STATUS_SERVER_ERROR) store.clearPendingProgress(bookId, body)
+                    if (isProgressSettled(client.send(request).status)) store.clearPendingProgress(bookId, body)
                 } catch (error: IOException) {
                     Log.w(LOG_TAG, "Progress replay failed: bookId=$bookId", error)
                     return
