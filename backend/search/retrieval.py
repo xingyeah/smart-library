@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from database import get_conn
 from search.authors import register_author_sql
 from search.filters import build_book_facet_where, split_facet_values
-from search.finalize import finalize_ranked_pool, _finalize_ranked_pool, rerank_and_fuse_candidates
+from search.finalize import drop_title_pin_bonus, finalize_ranked_pool, _finalize_ranked_pool, rerank_and_fuse_candidates
 from search.intent import analyze_query_intent, _translate_english_query
 from search.recall import build_allowed_ids, execute_dual_path_recall
 from search.scoring import pre_score_candidates
@@ -26,6 +26,7 @@ def _execute_unified_hybrid_retrieval(raw_query: str, **options: Any) -> Dict[st
     res = _retrieve_one_language(raw_query, **options)
     zh_query = _translate_english_query(raw_query or "")
     if not zh_query:
+        drop_title_pin_bonus(res["items"])
         return res
     zh_res = _retrieve_one_language(zh_query, **options)
     best: Dict[int, Dict[str, Any]] = {}
@@ -33,7 +34,8 @@ def _execute_unified_hybrid_retrieval(raw_query: str, **options: Any) -> Dict[st
         kept = best.get(int(item["id"]))
         if kept is None or item["raw_rank_score"] > kept["raw_rank_score"]:
             best[int(item["id"])] = item
-    res["items"] = _finalize_ranked_pool(list(best.values()), int(options.get("max_results", 120)))
+    # The pin bonus stays on the items until this second cut, which leaves it out of its basis like the first one
+    res["items"] = drop_title_pin_bonus(_finalize_ranked_pool(list(best.values()), int(options.get("max_results", 120))))
     res["total"] = len(res["items"])
     res["elapsed_ms"] = round(res["elapsed_ms"] + zh_res["elapsed_ms"], 2)
     res["translated_query"] = zh_query

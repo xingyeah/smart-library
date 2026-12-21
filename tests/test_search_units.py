@@ -62,5 +62,27 @@ class EnglishQueryTest(unittest.TestCase):
         self.assertEqual(res["translated_query"], "存在主义入门")
 
 
+class BilingualMergeKeepsRelatedBooksTest(unittest.TestCase):
+    def test_an_exact_title_does_not_cut_the_related_books_at_the_second_cut(self):
+        def with_pin(book_id, title, score, pin=0.0):
+            return dict(_book(book_id, title, score), title_pin_bonus=pin)
+
+        runs = {
+            "Thinking Fast and Slow": [with_pin(1, "Thinking, Fast and Slow", 600, pin=480.0),
+                                       with_pin(2, "Noise", 130), with_pin(3, "Nudge", 125)],
+            "思考快与慢": [with_pin(2, "Noise", 140), with_pin(4, "怪诞行为学", 120)],
+        }
+
+        def per_language(query, **_):  # what _retrieve_one_language hands back: the first cut already applied
+            return {"items": se._finalize_ranked_pool([dict(b) for b in runs[query]], 120), "total": 0,
+                    "elapsed_ms": 1.0, "inferred_categories": []}
+
+        with mock.patch.object(retrieval, "_retrieve_one_language", side_effect=per_language), \
+                mock.patch.object(retrieval, "_translate_english_query", return_value="思考快与慢"):
+            res = se._execute_unified_hybrid_retrieval("Thinking Fast and Slow", max_results=50)
+        self.assertEqual(sorted(b["id"] for b in res["items"]), [1, 2, 3, 4])
+        self.assertTrue(all("title_pin_bonus" not in b for b in res["items"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,8 +25,6 @@ def _finalize_ranked_pool(pool: List[Dict[str, Any]], max_results: int) -> List[
         basis = max(x["raw_rank_score"] - x.get("title_pin_bonus", 0.0) for x in unique_pool)
         min_cut = max(22.0, basis * 0.28)
         unique_pool = [x for x in unique_pool if x["raw_rank_score"] >= min_cut][:max_results]
-    for x in unique_pool:
-        x.pop("title_pin_bonus", None)
 
     max_raw = max((x["raw_rank_score"] for x in unique_pool), default=1.0)
     for idx_r, x in enumerate(unique_pool):
@@ -39,6 +37,13 @@ def _finalize_ranked_pool(pool: List[Dict[str, Any]], max_results: int) -> List[
 
 # Public and backward-compatible alias
 finalize_ranked_pool = _finalize_ranked_pool
+
+
+def drop_title_pin_bonus(pool: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Removes the scoring-only title_pin_bonus from `pool` once no further cut will read it."""
+    for item in pool:
+        item.pop("title_pin_bonus", None)
+    return pool
 
 
 # Describe p50: Top-12 @160 tokens 1940 ms, Top-8 @128 992 ms; Top-8 still beats V1 nDCG with no class significantly worse
