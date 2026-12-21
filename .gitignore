@@ -27,7 +27,6 @@ skills-lock.json
 
 # Library Books & Duplicates (Large media files ~81GB)
 Library/
-.duplicates/
 *.epub
 *.pdf
 *.azw3

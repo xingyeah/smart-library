@@ -122,7 +122,7 @@ flowchart LR
 | `source_dirs` | 要扫描的来源目录，每个带 `path`、`name`、可信度权重 `trust_weight` 和优先级 `priority`。不配时只扫描 `books/inbox/` |
 | `index_csv_paths` | 额外的分类索引 CSV（文件名、分类、简介），先于仓库根目录的 `电子书分类索引与简介目录.csv` 读取 |
 | `library_dir`、`db_path`、`covers_dir` | 归档目录、书库数据库、封面目录，默认 `Library/`、`data/library.db`、`data/covers/` |
-| `duplicates_dir`、`removed_books_dir`、`calibre_cfg_dir` | 重复文件、删除的书、Calibre 配置的存放位置 |
+| `removed_books_dir`、`calibre_cfg_dir` | 删除的书、Calibre 配置的存放位置 |
 | `google_books_api_key` | 同上面的环境变量，环境变量优先 |
 | `claude_translate` | 设为 `false` 时不调用 Claude 翻译（比如账户没有余额时） |
 

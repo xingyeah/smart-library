@@ -57,7 +57,6 @@ def is_path_within(candidate: Any, base_dir: Path) -> bool:
 _RUNTIME_CFG = load_runtime_config(CONFIG_PATH)
 
 LIBRARY_DIR = _resolve_dir(_RUNTIME_CFG.get("library_dir"), BASE_DIR / "Library")
-DUPLICATES_DIR = _resolve_dir(_RUNTIME_CFG.get("duplicates_dir"), BASE_DIR / ".duplicates")
 COVERS_DIR = _resolve_dir(_RUNTIME_CFG.get("covers_dir"), DATA_DIR / "covers")
 CALIBRE_CFG_DIR = _resolve_dir(_RUNTIME_CFG.get("calibre_cfg_dir"), DATA_DIR / "calibre_cfg")
 REMOVED_BOOKS_DIR = _resolve_dir(_RUNTIME_CFG.get("removed_books_dir"), DATA_DIR / "removed_books")
@@ -91,7 +90,7 @@ SUPPORTED_EXTENSIONS = {
     ".txt": 30,
 }
 
-for d in [LIBRARY_DIR, DUPLICATES_DIR, DATA_DIR, COVERS_DIR, CALIBRE_CFG_DIR, REMOVED_BOOKS_DIR]:
+for d in [LIBRARY_DIR, DATA_DIR, COVERS_DIR, CALIBRE_CFG_DIR, REMOVED_BOOKS_DIR]:
     d.mkdir(parents=True, exist_ok=True)
 
 
