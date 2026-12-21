@@ -3,12 +3,20 @@ import logging
 import os
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from config import GOOGLE_BOOKS_API_KEY
-from enrichers.base import BaseBookEnricher, BookQuery, EnrichedBookMeta
+from enrichers.base import BaseBookEnricher, BookQuery, EnrichedBookMeta, authors_match, search_title, titles_match
 
 logger = logging.getLogger("enrichers.google_books")
+
+VOLUMES_CHECKED = 5
+
+
+def _valid_isbn(isbn: str) -> str:
+    """The digits of a 10 or 13 character ISBN, else ''."""
+    clean = "".join(ch for ch in isbn if ch.isdigit() or ch.upper() == "X")
+    return clean if len(clean) in (10, 13) else ""
 
 
 class GoogleBooksEnricher(BaseBookEnricher):
@@ -17,8 +25,8 @@ class GoogleBooksEnricher(BaseBookEnricher):
     source_name: str = "google_books"
 
     def _build_query_url(self, isbn: str, title: str, author: str) -> str:
-        clean_isbn = "".join(ch for ch in isbn if ch.isdigit() or ch.upper() == "X")
-        if len(clean_isbn) in (10, 13):
+        clean_isbn = _valid_isbn(isbn)
+        if clean_isbn:
             q = f"isbn:{clean_isbn}"
         else:
             q_parts = []
@@ -35,7 +43,7 @@ class GoogleBooksEnricher(BaseBookEnricher):
             or ""
         )
         key_param = f"&key={api_key}" if api_key else ""
-        return f"https://www.googleapis.com/books/v1/volumes?q={encoded}&maxResults=1{key_param}"
+        return f"https://www.googleapis.com/books/v1/volumes?q={encoded}&maxResults={VOLUMES_CHECKED}{key_param}"
 
     def _parse_volume(self, item: Dict[str, Any]) -> EnrichedBookMeta:
         vid = str(item.get("id") or "")
@@ -58,8 +66,24 @@ class GoogleBooksEnricher(BaseBookEnricher):
             description=desc,
             reviews=[],
             cover_url=cover_url,
-            status="success",
+            # An unrated volume tells nothing the rating ranking needs; "success" would also stop every other channel
+            # from ever being tried for this book
+            status="success" if norm_rate > 0 else "not_found",
         )
+
+    def _pick_volume(self, items: List[Dict[str, Any]], query: BookQuery) -> Optional[Dict[str, Any]]:
+        """The first volume that is this book: any hit of an ISBN search, else one whose title and author agree."""
+        if _valid_isbn(query.isbn):
+            return items[0] if items else None
+        ours = {query.title, search_title(query.title)}
+        for item in items[:VOLUMES_CHECKED]:
+            info = item.get("volumeInfo") or {}
+            title = str(info.get("title") or "")
+            with_subtitle = f"{title} {info.get('subtitle') or ''}".strip()
+            authors = ", ".join(str(a) for a in (info.get("authors") or []))
+            if any(titles_match(c, o) for c in (title, with_subtitle) for o in ours) and authors_match(authors, query.author):
+                return item
+        return None
 
     def fetch(self, query: BookQuery) -> Optional[EnrichedBookMeta]:
         url = self._build_query_url(query.isbn, query.title, query.author)
@@ -72,9 +96,8 @@ class GoogleBooksEnricher(BaseBookEnricher):
             with urllib.request.urlopen(req, timeout=self.timeout_sec, context=self._get_ssl_context()) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="ignore"))
                 items = data.get("items") or []
-                if not items:
-                    return None
-                return self._parse_volume(items[0])
+                volume = self._pick_volume(items, query)
+                return self._parse_volume(volume) if volume else None
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None

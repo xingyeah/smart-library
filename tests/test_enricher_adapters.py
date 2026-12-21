@@ -61,6 +61,40 @@ class TestEnricherAdapters(unittest.TestCase):
         self.assertTrue(res.description.startswith("Break the cycle"))
         self.assertEqual(res.status, "success")
 
+    def _google_fetch(self, volumes, query):
+        import json
+        from enrichers.google_books import GoogleBooksEnricher
+
+        cm = mock.MagicMock()
+        cm.__enter__.return_value.read.return_value = json.dumps({"items": volumes}).encode("utf-8")
+        with mock.patch("urllib.request.urlopen", return_value=cm):
+            return GoogleBooksEnricher(timeout_sec=5.0).fetch(query)
+
+    def test_google_books_title_search_skips_other_books_and_takes_the_matching_volume(self):
+        from enrichers.base import BookQuery
+
+        volumes = [
+            {"id": "wrong", "volumeInfo": {"title": "Experiments in Love", "authors": ["Someone Else"], "averageRating": 5}},
+            {"id": "right", "volumeInfo": {"title": "Tiny Experiments", "subtitle": "How to Live Freely",
+                                           "authors": ["Anne-Laure Le Cunff"], "averageRating": 4.0, "ratingsCount": 90}},
+        ]
+        res = self._google_fetch(volumes, BookQuery(title="微型实验 (Tiny Experiments: How to Live Freely)", author="Anne-Laure Le Cunff"))
+        self.assertEqual((res.external_id, res.status), ("right", "success"))
+
+    def test_google_books_title_search_without_a_matching_volume_finds_nothing(self):
+        from enrichers.base import BookQuery
+
+        volumes = [{"id": "wrong", "volumeInfo": {"title": "Other Book", "authors": ["Other Author"], "averageRating": 5}}]
+        self.assertIsNone(self._google_fetch(volumes, BookQuery(title="Tiny Experiments", author="Anne-Laure Le Cunff")))
+
+    def test_google_books_unrated_volume_is_not_a_success(self):
+        from enrichers.base import BookQuery
+
+        volumes = [{"id": "v", "volumeInfo": {"title": "Tiny Experiments", "authors": ["Anne-Laure Le Cunff"],
+                                              "description": "A long enough description of the book."}}]
+        res = self._google_fetch(volumes, BookQuery(title="Tiny Experiments", author="Anne-Laure Le Cunff"))
+        self.assertEqual(res.status, "not_found")
+
     @mock.patch("urllib.request.urlopen")
     def test_douban_enricher_fetch_with_reviews(self, mock_urlopen):
         from enrichers.douban import DoubanEnricher
