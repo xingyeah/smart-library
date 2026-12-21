@@ -240,6 +240,15 @@ final class OfflineStore {
         }
     }
 
+    /// Reading progress queued for a server that is no longer the one connected: book ids mean other books there.
+    func clearAllPendingProgress() {
+        ioQueue.sync {
+            for name in (try? fm.contentsOfDirectory(atPath: pendingDir.path)) ?? [] {
+                _remove(pendingDir.appendingPathComponent(name))
+            }
+        }
+    }
+
     func clearPendingProgress(_ bookID: Int) {
         ioQueue.sync { _remove(pendingDir.appendingPathComponent(String(bookID))) }
     }

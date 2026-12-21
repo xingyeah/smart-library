@@ -16,6 +16,11 @@ struct ServerConfig: Equatable {
         self.addresses = addresses.isEmpty ? [baseURL] : addresses
     }
 
+    /// True when the two configs share an address: one server reached by Wi-Fi and by Tailscale lists both.
+    func isSameServer(as other: ServerConfig) -> Bool {
+        !Set(addresses).isDisjoint(with: other.addresses)
+    }
+
     /// Appends the addresses not already known; a sync never drops one the server left out this time.
     func adding(_ urls: [URL]) -> ServerConfig {
         var merged = addresses

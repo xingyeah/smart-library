@@ -57,6 +57,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun connect(config: ServerConfig) {
+        // Queued progress is keyed by book id, and the same id is another book on another server
+        val previous = replacedConfigState.value ?: connectionState.value?.config
+        if (previous != null && !previous.isSameServer(config)) store.clearAllPendingProgress()
         configStore.save(config)
         replacedConfigState.value = null
         connectionState.value?.close()

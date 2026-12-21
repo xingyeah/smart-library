@@ -1,7 +1,9 @@
 package local.library.reader
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerConfigTest {
@@ -12,6 +14,16 @@ class ServerConfigTest {
         assertEquals("http://192.168.1.5:8765", config.baseUrl)
         assertEquals("abc def", config.token)
         assertEquals(listOf("http://192.168.1.5:8765"), config.addresses)
+    }
+
+    @Test
+    fun serversAreTheSameWhenTheyShareAnAddress() {
+        val home = ServerConfig("http://192.168.1.2:8765", "t", listOf("http://192.168.1.2:8765", "http://mac.tail:8765"))
+        val viaTailscale = ServerConfig.parse("http://mac.tail:8765")
+        val office = ServerConfig.parse("http://10.0.0.9:8765")
+
+        assertTrue(home.isSameServer(viaTailscale))
+        assertFalse(home.isSameServer(office))
     }
 
     @Test

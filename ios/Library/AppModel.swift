@@ -41,6 +41,10 @@ final class AppModel: ObservableObject {
     deinit { pathMonitor.cancel() }
 
     func connect(_ config: ServerConfig) {
+        // Queued progress is keyed by book id, and the same id is another book on another server
+        if let previous = replacedConfig ?? connection?.client.config, !previous.isSameServer(as: config) {
+            store.clearAllPendingProgress()
+        }
         ServerConfigStore.save(config)
         replacedConfig = nil
         connection = Connection(config: config, store: store)

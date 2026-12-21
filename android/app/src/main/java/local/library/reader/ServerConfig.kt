@@ -21,6 +21,9 @@ data class ServerConfig(val baseUrl: String, val token: String, val addresses: L
         require(addresses.isNotEmpty()) { "A server config needs at least one address: baseUrl=$baseUrl" }
     }
 
+    /** True when the two configs share an address: one server reached by Wi-Fi and by Tailscale lists both. */
+    fun isSameServer(other: ServerConfig): Boolean = addresses.any { it in other.addresses }
+
     /** Appends the addresses not already known; a sync never drops one the server left out this time. */
     fun adding(urls: List<String>): ServerConfig {
         val merged = addresses.toMutableList()

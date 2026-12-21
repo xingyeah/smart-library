@@ -208,6 +208,11 @@ class OfflineStore(private val root: File) {
         }
     }
 
+    /** Progress queued for a server that is no longer the one connected: book ids mean other books there. */
+    fun clearAllPendingProgress() {
+        onIoThread { pendingDir.listFiles().orEmpty().forEach { remove(it) } }
+    }
+
     /** Clears the queued save only if it is still the one that was sent, so a newer save is not lost. */
     fun clearPendingProgress(bookId: Int, ifMatching: ByteArray) {
         onIoThread {
