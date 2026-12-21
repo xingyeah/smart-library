@@ -148,5 +148,26 @@ class ImportPerfOptimizationTests(unittest.TestCase):
         self.assertEqual(res["newly_encoded"], 0)
 
 
+class CrossProcessSyncLockTest(unittest.TestCase):
+    def test_a_sync_waits_while_another_process_holds_the_index_lock(self):
+        import fcntl
+        import tempfile
+        import threading
+
+        with tempfile.TemporaryDirectory() as folder:
+            meta_path = Path(folder) / "bge_m3_meta.json"
+            finished = threading.Event()
+            with mock.patch.object(build_bge_index, "BGE_VEC_META_PATH", meta_path), \
+                    mock.patch.object(build_bge_index, "_sync_bge_m3_index", return_value={"ok": True}):
+                with open(meta_path.with_suffix(".lock"), "w") as other_process:
+                    fcntl.flock(other_process.fileno(), fcntl.LOCK_EX)
+                    worker = threading.Thread(target=lambda: (build_bge_index.sync_bge_m3_index(), finished.set()))
+                    worker.start()
+                    self.assertFalse(finished.wait(0.4), "the sync must wait for the lock holder")
+                    fcntl.flock(other_process.fileno(), fcntl.LOCK_UN)
+                worker.join(timeout=5)
+            self.assertTrue(finished.is_set())
+
+
 if __name__ == "__main__":
     unittest.main()

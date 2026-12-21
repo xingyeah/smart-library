@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
@@ -10,7 +11,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterator, List, Tuple
 
 import numpy as np
 import onnxruntime as ort
@@ -229,9 +230,23 @@ def sync_bge_m3_index(force_full: bool = False, batch_size: int = 48, reencode_i
     Build or incrementally update the 1024-dim BAAI/bge-m3 dense vector index for all books.
     reencode_ids: books whose text changed (metadata edit), encoded again even if cached.
     """
-    # An organize run and a metadata save can rebuild at once; both write the same .tmp.npy and meta file
-    with _sync_lock:
+    # An organize run and a metadata save can rebuild at once, and so can the server and a command-line run in
+    # another process: the whole read-encode-write cycle is one critical section, not just the final file swap
+    with _sync_lock, _cross_process_lock():
         return _sync_bge_m3_index(force_full, batch_size, reencode_ids)
+
+
+@contextmanager
+def _cross_process_lock() -> Iterator[None]:
+    """Exclusive flock on bge_m3_meta.lock, so a second process waits for the first and then finds nothing to do."""
+    lock_path = BGE_VEC_META_PATH.with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "w", encoding="utf-8") as lock_fp:
+        fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_fp.fileno(), fcntl.LOCK_UN)
 
 
 def _load_existing_bge_cache(force_full: bool) -> Tuple[Dict[int, np.ndarray], Dict[int, str], List[int]]:
@@ -259,38 +274,25 @@ def _load_existing_bge_cache(force_full: bool) -> Tuple[Dict[int, np.ndarray], D
 
 
 def _write_bge_outputs(final_mat: np.ndarray, all_ids: List[int], all_hashes: List[str]) -> None:
+    """Called with the cross-process lock held by sync_bge_m3_index."""
     tmp_npy = BGE_VEC_NPY_PATH.with_name(f".{BGE_VEC_NPY_PATH.name}.{os.getpid()}.tmp.npy")
     tmp_meta = BGE_VEC_META_PATH.with_name(f".{BGE_VEC_META_PATH.name}.{os.getpid()}.tmp.json")
-    lock_path = BGE_VEC_META_PATH.with_suffix(".lock")
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "w", encoding="utf-8") as lock_fp:
-        fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX)
-        try:
-            np.save(str(tmp_npy), final_mat)
-            vectors_stamp = vector_file_stamp(tmp_npy.stat())  # a rename keeps size and mtime
-            tmp_npy.replace(BGE_VEC_NPY_PATH)
-            with open(tmp_meta, "w", encoding="utf-8") as mf:
-                json.dump(
-                    {
-                        "count": len(all_ids),
-                        "dim": EMBED_DIM,
-                        "max_length": EMBED_MAX_LENGTH,
-                        "passage_version": PASSAGE_SCHEMA_VERSION,
-                        "model": "BAAI/bge-m3",
-                        "book_ids": all_ids,
-                        "passage_hashes": all_hashes,
-                        "updated_at": time.time(),
-                        "vectors_stamp": vectors_stamp,
-                    },
-                    mf,
-                )
-            tmp_meta.replace(BGE_VEC_META_PATH)
-        except BaseException:
-            tmp_npy.unlink(missing_ok=True)
-            tmp_meta.unlink(missing_ok=True)
-            raise
-        finally:
-            fcntl.flock(lock_fp.fileno(), fcntl.LOCK_UN)
+    try:
+        np.save(str(tmp_npy), final_mat)
+        vectors_stamp = vector_file_stamp(tmp_npy.stat())  # a rename keeps size and mtime
+        tmp_npy.replace(BGE_VEC_NPY_PATH)
+        meta = {
+            "count": len(all_ids), "dim": EMBED_DIM, "max_length": EMBED_MAX_LENGTH,
+            "passage_version": PASSAGE_SCHEMA_VERSION, "model": "BAAI/bge-m3", "book_ids": all_ids,
+            "passage_hashes": all_hashes, "updated_at": time.time(), "vectors_stamp": vectors_stamp,
+        }
+        with open(tmp_meta, "w", encoding="utf-8") as mf:
+            json.dump(meta, mf)
+        tmp_meta.replace(BGE_VEC_META_PATH)
+    except BaseException:
+        tmp_npy.unlink(missing_ok=True)
+        tmp_meta.unlink(missing_ok=True)
+        raise
 
 
 def _sync_bge_m3_index(force_full: bool, batch_size: int, reencode_ids) -> Dict[str, Any]:
