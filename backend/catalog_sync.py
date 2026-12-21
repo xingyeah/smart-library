@@ -12,7 +12,7 @@ import re
 import threading
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from xml.sax.saxutils import escape as xml_escape
 
 from config import BASE_DIR, DB_PATH
@@ -141,6 +141,15 @@ def _collect_book_filenames(conn: Any) -> Dict[int, List[str]]:
     return names_by_book
 
 
+def _index_names(
+    by_name: Dict[str, Dict[str, Any]], ambiguous: Set[str], item: Dict[str, Any], names: List[str]
+) -> None:
+    """Index a book under its file names; a name already held by another book is marked ambiguous."""
+    for key in (variant for name in names for variant in (name, name.lower())):
+        if by_name.setdefault(key, item)["id"] != item["id"]:
+            ambiguous.add(key)
+
+
 def _load_protected_books(conn: Any) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
     names_by_book = _collect_book_filenames(conn)
     ph = ",".join("?" for _ in PROTECTED_SUMMARY_SOURCES)
@@ -159,6 +168,7 @@ def _load_protected_books(conn: Any) -> Tuple[List[Dict[str, Any]], Dict[str, Di
 
     books_list: List[Dict[str, Any]] = []
     by_name: Dict[str, Dict[str, Any]] = {}
+    ambiguous: Set[str] = set()
     for r in book_rows:
         bid = int(r["id"])
         candidates = list(names_by_book.get(bid, [])) + [
@@ -179,9 +189,10 @@ def _load_protected_books(conn: Any) -> Tuple[List[Dict[str, Any]], Dict[str, Di
             "primary_name": dedup_names[0],
         }
         books_list.append(item)
-        for name in dedup_names:
-            by_name.setdefault(name, item)
-            by_name.setdefault(name.lower(), item)
+        _index_names(by_name, ambiguous, item, dedup_names)
+    # A bare file name held by several different books ("牛津通识读本.epub" x12) cannot say whose row it is
+    for key in ambiguous:
+        del by_name[key]
     return books_list, by_name
 
 

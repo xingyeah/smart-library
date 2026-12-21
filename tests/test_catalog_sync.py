@@ -27,6 +27,26 @@ class CatalogSyncTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_a_file_name_shared_by_different_books_matches_none_of_them(self):
+        conn = database.get_conn(self.db_path)
+        try:
+            conn.execute(
+                """
+                INSERT INTO books (dedup_key, title, norm_title, author, norm_author, category, primary_format, source_dir,
+                                   summary, summary_source, primary_path, archived_path) VALUES
+                    ('k1', '甲', 'jia', 'A', 'a', '哲学宗教与通识', 'epub', 's', '甲书简介', 'manual', '/x/牛津通识读本.epub', ''),
+                    ('k2', '乙', 'yi', 'B', 'b', '哲学宗教与通识', 'epub', 's', '乙书简介', 'manual', '/y/牛津通识读本.epub', ''),
+                    ('k3', '丙', 'bing', 'C', 'c', '哲学宗教与通识', 'epub', 's', '丙书简介', 'manual', '/z/Unique.epub', '')
+                """
+            )
+            conn.commit()
+            books, by_name = catalog_sync._load_protected_books(conn)
+        finally:
+            conn.close()
+        self.assertEqual(len(books), 3)
+        self.assertNotIn("牛津通识读本.epub", by_name)
+        self.assertEqual(by_name["Unique.epub"]["summary"], "丙书简介")
+
     def test_sync_updates_existing_and_appends_new_to_csv_and_xlsx(self):
         with open(self.csv_path, "w", encoding="utf-8-sig", newline="") as fp:
             writer = csv.writer(fp)
