@@ -55,14 +55,17 @@ function feedFailureHtml(feed, proxyConfigured) {
 /** @param {any} feed @param {boolean} proxyConfigured */
 function feedRowHtml(feed, proxyConfigured) {
   const domBadge = domainBadgeHtml(feed);
-  const builtinTag = feed.is_builtin ? '<span class="badge-pill" style="font-size:11px;">内置</span>' : '';
+  const isGmail = String(feed.url || '').startsWith('gmail://');
+  const kindTag = isGmail
+    ? '<span class="badge-pill" style="font-size:11px;">邮件</span>'
+    : (feed.is_builtin ? '<span class="badge-pill" style="font-size:11px;">内置</span>' : '');
   const delBtn = feed.is_builtin
     ? '' : `<button type="button" class="btn" style="padding:2px 8px;font-size:12px;color:var(--rose);" onclick="briefingDeleteFeed(${Number(feed.id)})">删除</button>`;
   const toggleLabel = feed.is_enabled ? '停用' : '启用';
   return `<div class="briefing-feed-item">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
       <div style="min-width:0;flex:1;">
-        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(feed.name)} ${builtinTag}</div>
+        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(feed.name)} ${kindTag}</div>
         <div style="font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:6px;margin-top:2px;">${domBadge}<span>${escapeHtml(feed.category || '未分类')}</span></div>
       </div>
       <div style="display:flex;gap:4px;flex:none;">
@@ -74,6 +77,31 @@ function feedRowHtml(feed, proxyConfigured) {
   </div>`;
 }
 
+/** @param {{ configured: boolean, emailMasked: string }} gmail */
+function gmailBlockHtml(gmail) {
+  const status = gmail.configured
+    ? `<div style="font-size:12px;color:var(--emerald);margin-bottom:6px;">已配置：${escapeHtml(gmail.emailMasked)}（严格只读 IMAP）</div>`
+    : '<div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">未配置（请在 local/.env 填入 GMAIL_IMAP_EMAIL / GMAIL_IMAP_APP_PASSWORD）</div>';
+  const domOpts = ['时政宏观', 'AI工程科技', '商业战略', '科学心理', '人文历史艺术']
+    .map(d => `<option value="${d}">${d}</option>`).join('');
+  return `<div class="briefing-panel-block">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <strong style="font-size:14px;">Gmail 邮件订阅</strong>
+      <button type="button" class="btn" style="padding:2px 8px;font-size:12px;" onclick="briefingTestGmail()">测试拉取</button>
+    </div>${status}
+    <form onsubmit="briefingAddGmail(event)" style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;gap:6px;">
+        <select id="bf-gmail-kind" class="select-sm" style="width:92px;"><option value="label">标签源</option><option value="sender">发件人</option></select>
+        <input id="bf-gmail-val" type="text" placeholder="Newsletter 或 news@example.com" required style="flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input id="bf-gmail-name" type="text" placeholder="显示名称（可选）" style="flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+        <select id="bf-gmail-dom" class="select-sm" style="width:110px;">${domOpts}</select>
+      </div>
+      <button type="submit" class="btn" style="font-size:13px;">添加 Gmail 规则</button>
+    </form>
+  </div>`;
+}
 /** @param {any[]} feeds @param {boolean} proxyConfigured */
 function feedsBlockHtml(feeds, proxyConfigured) {
   const proxyText = proxyConfigured
@@ -156,6 +184,7 @@ export async function renderBriefingPanel(activeDate, targetId = 'briefing-panel
     if (!body) return;
     body.innerHTML = archiveBlockHtml(arch.available_dates || [], activeDate)
       + feedsBlockHtml(feeds.feeds || [], Boolean(feeds.proxy_configured))
+      + gmailBlockHtml({ configured: Boolean(feeds.gmail_configured), emailMasked: String(feeds.gmail_email_masked || '') })
       + memoryBlockHtml(mem.memory);
   } catch (err) {
     if (seq !== panelSeq) return;
@@ -272,5 +301,41 @@ export async function briefingReconcileWishlist() {
     if (res.acquired > 0 && panelHost.onReconciled) panelHost.onReconciled();
   } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); }
   finally { panelBusy = false; }
+}
+
+/** @param {SubmitEvent} event */
+export async function briefingAddGmail(event) {
+  event.preventDefault();
+  if (panelBusy) return;
+  const kindEl = /** @type {HTMLSelectElement | null} */ (document.getElementById('bf-gmail-kind'));
+  const valEl = /** @type {HTMLInputElement | null} */ (document.getElementById('bf-gmail-val'));
+  const nameEl = /** @type {HTMLInputElement | null} */ (document.getElementById('bf-gmail-name'));
+  const domEl = /** @type {HTMLSelectElement | null} */ (document.getElementById('bf-gmail-dom'));
+  if (!kindEl || !valEl || !domEl) return;
+  const val = valEl.value.trim(), dom = domEl.value;
+  const name = nameEl?.value.trim() || (kindEl.value === 'label' ? `邮件 · ${val}` : val);
+  panelBusy = true;
+  try {
+    await readApiJson(await fetch('/api/briefing/feeds', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'add', name, url: `gmail://${kindEl.value}/${val}`, pool: dom === '时政宏观' ? 'public' : 'interest', category: dom, min_body_chars: 120 }),
+    }));
+    showMobileNotice('已添加 Gmail 订阅规则，下次抓取生效');
+    await renderBriefingPanel(currentPanelDate);
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); } finally { panelBusy = false; }
+}
+
+export async function briefingTestGmail() {
+  if (panelBusy) return;
+  const valEl = /** @type {HTMLInputElement | null} */ (document.getElementById('bf-gmail-val'));
+  const kindEl = /** @type {HTMLSelectElement | null} */ (document.getElementById('bf-gmail-kind'));
+  const label = kindEl?.value === 'label' && valEl?.value.trim() ? valEl.value.trim() : 'Newsletter';
+  panelBusy = true;
+  try {
+    const res = await readApiJson(await fetch('/api/briefing/feeds', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'test_gmail', label }),
+    }));
+    showMobileNotice(res.ok ? `连接成功（${res.label}）：近15天 ${res.recent_count} 封邮件` : `测试失败：${res.error || '未知错误'}`);
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); } finally { panelBusy = false; }
 }
 

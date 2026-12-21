@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 import config
 from database import DB_PATH, get_conn, write_tx
 from briefing import feeds as feed_mod
-from briefing import select, wishlist
+from briefing import fetch as fetch_mod, gmail_imap, select, wishlist
 from briefing.fetch import _utc_iso
 from http_api.handlers.briefing import _problem
 from http_api.responses import send_json, send_problem
@@ -21,13 +21,22 @@ def _redact_feed(item: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_get_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """GET /api/briefing/feeds: List feeds with redacted URL/diagnostics and proxy_configured flag."""
+    """GET /api/briefing/feeds: List feeds with redacted URL/diagnostics and proxy/Gmail status."""
     conn = get_conn()
     try:
         items = feed_mod.list_feeds(conn)
     finally:
         conn.close()
-    send_json(handler, {"feeds": [_redact_feed(item) for item in items], "proxy_configured": bool(config.get_briefing_proxy())})
+    email_addr, app_pwd = gmail_imap.load_gmail_credentials()
+    send_json(
+        handler,
+        {
+            "feeds": [_redact_feed(item) for item in items],
+            "proxy_configured": bool(config.get_briefing_proxy()),
+            "gmail_configured": bool(email_addr and app_pwd),
+            "gmail_email_masked": gmail_imap.mask_email(email_addr) if email_addr else "",
+        },
+    )
 
 
 def _feed_action_add(handler: Any, body: Dict[str, Any]) -> None:
@@ -60,6 +69,15 @@ def handle_post_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dic
     action = str(body.get("action") or "add").strip()
     if action == "add":
         _feed_action_add(handler, body)
+        return
+    if action == "test_gmail":
+        try:
+            proxy_url = fetch_mod.validate_proxy_url(config.get_briefing_proxy())
+        except ValueError as exc:
+            send_problem(handler, _problem(400, "briefing_invalid_config", "Invalid briefing proxy", str(exc)))
+            return
+        label = str(body.get("label") or "Newsletter").strip()
+        send_json(handler, gmail_imap.test_gmail_connection(label=label, proxy_url=proxy_url))
         return
     if action not in ("toggle", "delete"):
         send_problem(handler, _problem(400, "briefing_invalid_feed_action", "Unknown feed action", f"Unsupported action={action!r}."))

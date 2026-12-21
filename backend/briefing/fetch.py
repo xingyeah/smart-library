@@ -315,9 +315,16 @@ def fetch_all_enabled_feeds(db_path: Path = DB_PATH) -> Dict[str, int]:
         conn.close()
     if not enabled:
         return {"feeds_total": 0, "feeds_ok": 0, "feeds_failed": 0, "items_inserted": 0}
+    from briefing import gmail_imap
+
+    gmail_feeds = [f for f in enabled if gmail_imap.is_gmail_uri(f.get("url"))]
+    http_feeds = [f for f in enabled if not gmail_imap.is_gmail_uri(f.get("url"))]
     results: List[Dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        futures = [pool.submit(_fetch_one_feed, feed, proxy_url) for feed in enabled]
-        for fut in as_completed(futures):
-            results.append(fut.result())
+    if http_feeds:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = [pool.submit(_fetch_one_feed, feed, proxy_url) for feed in http_feeds]
+            for fut in as_completed(futures):
+                results.append(fut.result())
+    if gmail_feeds:
+        results.extend(gmail_imap.fetch_gmail_feeds(gmail_feeds, proxy_url))
     return _persist_fetch_results(db_path, results)

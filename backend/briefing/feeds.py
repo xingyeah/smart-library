@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse, urlunparse
 
 from briefing.domains import resolve_feed_domain
+from briefing.gmail_imap import is_gmail_uri, validate_gmail_uri
 
 VALID_POOLS = ("public", "interest")
 _USERINFO_RE = re.compile(r"(https?://)([^/@\s]+)@", re.IGNORECASE)
@@ -147,7 +148,8 @@ def add_feed(conn: Any, spec: FeedSpec) -> Dict[str, Any]:
         raise ValueError("Feed name must be 1..80 characters")
     if spec.pool not in VALID_POOLS:
         raise ValueError(f"pool must be one of {VALID_POOLS}")
-    url = redact_url_userinfo(validate_public_http_url(spec.url))
+    raw_url = (spec.url or "").strip()
+    url = validate_gmail_uri(raw_url) if is_gmail_uri(raw_url) else redact_url_userinfo(validate_public_http_url(raw_url))
     min_chars = max(60, min(2000, int(spec.min_body_chars)))
     cur = conn.execute(
         "INSERT INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "
