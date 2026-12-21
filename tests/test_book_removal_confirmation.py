@@ -115,6 +115,22 @@ class LibraryLinkTest(TempLibraryCase):
         self.assertFalse(link.exists() or source.exists())
         self.assertEqual(self._removed_contents(), [b"the only content"])
 
+    def test_a_failed_database_write_leaves_the_library_link_and_the_source_in_place(self):
+        bid, source, link = self._linked_book(source_exists=True)
+        with mock.patch.object(removal, "_persist_removal_records", side_effect=RuntimeError("disk full")):
+            with self.assertRaises(RuntimeError):
+                removal.remove_book_and_relocate_files(bid)
+        self.assertEqual((source.read_bytes(), link.read_bytes()), (b"the only content", b"the only content"))
+        self.assertEqual(self.conn.execute("SELECT is_deleted FROM books WHERE id = ?", (bid,)).fetchone()[0], 0)
+
+    def test_a_failed_database_write_puts_a_rescued_last_copy_back(self):
+        bid, _, link = self._linked_book(source_exists=False)
+        with mock.patch.object(removal, "_persist_removal_records", side_effect=RuntimeError("disk full")):
+            with self.assertRaises(RuntimeError):
+                removal.remove_book_and_relocate_files(bid)
+        self.assertEqual(link.read_bytes(), b"the only content")
+        self.assertEqual(self._removed_contents(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

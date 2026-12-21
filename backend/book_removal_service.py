@@ -68,29 +68,34 @@ def _cleanup_empty_parent_dirs(path_str: str, stop_dir: Path) -> None:
         logger.debug("Failed pruning empty parent directory %s: %s", path_str, e)
 
 
-def _take_out_of_library(link_path: str, dest_dir: Path) -> Tuple[bool, Optional[str]]:
-    """(was_removed, rescued_path): take a Library file out and prune the empty author directory.
-
-    When the source folder was cleaned up, the Library link is the only copy of the book (nlink 1): unlinking it
-    would destroy the content, so it is moved into `dest_dir` instead and its new path returned.
-    """
-    if not (link_path and os.path.exists(link_path)):
-        return False, None
-    if not is_path_within(link_path, LIBRARY_DIR):
-        return False, None
+def _rescue_last_copy(link_path: str, dest_dir: Path) -> Optional[str]:
+    """When the source folder was cleaned up, the Library link is the book's only copy (nlink 1): unlinking it would
+    destroy the content, so it is moved into `dest_dir` and the new path returned. None for any other link."""
+    if not (link_path and os.path.exists(link_path)) or not is_path_within(link_path, LIBRARY_DIR):
+        return None
     try:
-        if os.stat(link_path).st_nlink <= 1:
-            rescued = _relocate_single_file(link_path, dest_dir)
-            if not rescued:
-                return False, None
-            _cleanup_empty_parent_dirs(link_path, LIBRARY_DIR)
-            return True, rescued
+        if os.stat(link_path).st_nlink > 1:
+            return None
+    except OSError as e:
+        logger.warning("Could not inspect library file %s: %s", link_path, e)
+        return None
+    rescued = _relocate_single_file(link_path, dest_dir)
+    if rescued:
+        _cleanup_empty_parent_dirs(link_path, LIBRARY_DIR)
+    return rescued
+
+
+def _unlink_library_link(link_path: str) -> bool:
+    """Drop a Library hardlink and prune its empty author directory; only after the removal is committed."""
+    if not (link_path and os.path.exists(link_path)) or not is_path_within(link_path, LIBRARY_DIR):
+        return False
+    try:
         os.unlink(link_path)
         _cleanup_empty_parent_dirs(link_path, LIBRARY_DIR)
-        return True, None
+        return True
     except OSError as e:
-        logger.warning("Failed removing library file %s: %s", link_path, e)
-        return False, None
+        logger.warning("Failed unlinking library file %s: %s", link_path, e)
+        return False
 
 
 def _unique_dest_path(dest_dir: Path, filename: str) -> Path:
@@ -182,12 +187,21 @@ def _persist_removal_records(
     )
 
 
-def _rollback_moved_files(file_rows: List[Dict[str, Any]], file_id_map: Dict[int, str], book_id: int) -> None:
+def _moves_to_undo(
+    file_rows: List[Dict[str, Any]], file_id_map: Dict[int, str], rescued_by_link: Dict[str, str]
+) -> List[Tuple[str, str]]:
+    """(where the file is now, where it came from) for every file the removal moved."""
     orig_by_id = {r["id"]: (r.get("original_path") or "").strip() for r in file_rows}
-    for fid, new_path in file_id_map.items():
-        orig = orig_by_id.get(fid, "")
+    moves = [(new_path, orig_by_id.get(fid, "")) for fid, new_path in file_id_map.items()]
+    return moves + [(new_path, link) for link, new_path in rescued_by_link.items()]
+
+
+def _rollback_moved_files(moves: List[Tuple[str, str]], book_id: int) -> None:
+    """Put every moved file back and un-delete the book, after the database write failed."""
+    for new_path, orig in moves:
         if orig and os.path.exists(new_path) and not os.path.exists(orig):
             try:
+                Path(orig).parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(new_path, orig)
             except OSError as exc:
                 logger.warning("Rollback move failed %s -> %s: %s", new_path, orig, exc)
@@ -218,22 +232,17 @@ def remove_book_and_relocate_files(book_id: int, confirmed_file_ids: Optional[Li
 
     dest_dir = REMOVED_BOOKS_DIR / f"{book_id}_{_sanitize_folder_name(title)}"
     dest_dir.mkdir(parents=True, exist_ok=True)
-    removed_links: List[str] = []
-    rescued_paths: List[str] = []
-    for link in hardlinks:
-        was_removed, rescued = _take_out_of_library(link, dest_dir)
-        if was_removed:
-            removed_links.append(link)
-        if rescued:
-            rescued_paths.append(rescued)
+    rescued_by_link = {link: path for link in hardlinks if (path := _rescue_last_copy(link, dest_dir))}
     moved_paths, file_id_map = _process_file_relocation(file_rows, dest_dir)
-    moved_paths.extend(rescued_paths)
+    moved_paths.extend(rescued_by_link.values())
     try:
         with write_tx(conn_factory=get_conn) as conn:
             _persist_removal_records(conn, book_id, moved_paths, file_id_map)
     except Exception:
-        _rollback_moved_files(file_rows, file_id_map, book_id)
+        _rollback_moved_files(_moves_to_undo(file_rows, file_id_map, rescued_by_link), book_id)
         raise
+    # Only now, with the removal committed, do the Library links go: a failure above leaves them in place
+    removed_links = [link for link in hardlinks if link in rescued_by_link or _unlink_library_link(link)]
 
     spawn_reindex({book_id})
     logger.info("Successfully soft-deleted book #%s (%s), moved %s files", book_id, title, len(moved_paths))
