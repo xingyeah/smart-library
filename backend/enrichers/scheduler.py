@@ -5,7 +5,7 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import database
 from config import COVERS_DIR, DB_PATH, MIN_EXTERNAL_VOTES
@@ -41,6 +41,10 @@ class CircuitBreakerManager:
         with self._lock:
             self._cooldowns[channel] = time.time() + duration_sec
             logger.warning("Circuit breaker tripped for '%s': cooldown %ds", channel, duration_sec)
+
+
+def _has_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
 def compute_external_bonus(rating: float, votes: int) -> float:
@@ -100,7 +104,9 @@ class MultiSourceSlowEnricher:
         """Route priority based on language."""
         if lang.startswith("zh"):
             return [self.douban, self.google_books, self.open_library]
-        return [self.google_books, self.open_library, self.douban]
+        # Douban ahead of Open Library: Open Library times out often, and a book it leaves unanswered
+        # should still get Douban's answer
+        return [self.google_books, self.douban, self.open_library]
 
     def _attempt_channel_fetch(
         self, enricher: BaseBookEnricher, row: Any, lang: str
@@ -158,31 +164,40 @@ class MultiSourceSlowEnricher:
 
             enqueue_book_summary_refresh(bid)
 
-    def enrich_book_row(self, row: Any) -> bool:
-        """Process a candidate book row across all applicable channels and aggregate metadata."""
-        bid = int(row["id"])
-        lang = (row["language"] or "zh-CN").lower()
-        current_score = float(row["classic_score"] or 50.0)
+    def _record_channel_answers(self, row: Any, lang: str, current_score: float) -> Tuple[int, bool, bool]:
+        """Ask every channel and store each success. Returns (successes, any channel unanswered, Douban said missing)."""
         success_count = 0
         has_unanswered_channel = False
-
+        douban_said_missing = False
         for enricher in self._select_channel_order(lang):
             res = self._attempt_channel_fetch(enricher, row, lang)
-            if res is CHANNEL_UNANSWERED:
-                has_unanswered_channel = True
-            elif res and res.status == "success":
-                self._update_book_records(bid, res, current_score)
+            has_unanswered_channel = has_unanswered_channel or res is CHANNEL_UNANSWERED
+            douban_said_missing = douban_said_missing or (res is None and enricher is self.douban)
+            if res is not CHANNEL_UNANSWERED and res and res.status == "success":
+                self._update_book_records(int(row["id"]), res, current_score)
                 success_count += 1
+        return success_count, has_unanswered_channel, douban_said_missing
 
+    def enrich_book_row(self, row: Any) -> bool:
+        """Process a candidate book row across all applicable channels and aggregate metadata."""
+        lang = (row["language"] or "zh-CN").lower()
+        current_score = float(row["classic_score"] or 50.0)
+        success_count, has_unanswered_channel, douban_said_missing = self._record_channel_answers(
+            row, lang, current_score
+        )
         if success_count > 0:
             return True
         # not_found is permanent (the book is never picked again), so it needs every channel's answer; without
-        # them the book waits RETRY_UNANSWERED_AFTER_DAYS instead of blocking the queue head
+        # them the book waits RETRY_UNANSWERED_AFTER_DAYS instead of blocking the queue head.
+        # Exception: a Chinese-titled book Douban does not know is not worth waiting for the others.
+        needs_other_channels = has_unanswered_channel and not (
+            douban_said_missing and lang.startswith("zh") and _has_cjk(str(row["title"] or ""))
+        )
         database.upsert_external_meta(
             self.db_path,
-            book_id=bid,
+            book_id=int(row["id"]),
             source="none",
-            status=RETRY_STATUS if has_unanswered_channel else "not_found",
+            status=RETRY_STATUS if needs_other_channels else "not_found",
         )
         return False
 

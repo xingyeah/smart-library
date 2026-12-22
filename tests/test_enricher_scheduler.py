@@ -146,6 +146,41 @@ class TestEnricherScheduler(unittest.TestCase):
         conn.close()
         self.assertIn(self.zh_book_id, self.candidate_ids())
 
+    def test_douban_miss_settles_a_chinese_titled_book_while_others_cool_down(self):
+        from enrichers.scheduler import MultiSourceSlowEnricher
+
+        enricher = MultiSourceSlowEnricher(db_path=self.db_path)
+        conn = database.get_conn(self.db_path)
+        row = conn.execute("SELECT * FROM books WHERE id = ?", (self.zh_book_id,)).fetchone()
+        conn.close()
+        enricher.cb.trigger_cooldown("google_books", duration_sec=60.0)
+        enricher.cb.trigger_cooldown("open_library", duration_sec=60.0)
+        with mock.patch.object(enricher.douban, "fetch", return_value=None):
+            self.assertFalse(enricher.enrich_book_row(row))
+        metas = database.get_external_meta_by_book(self.db_path, self.zh_book_id)
+        self.assertEqual([(m["source"], m["status"]) for m in metas], [("none", "not_found")])
+
+    def test_douban_miss_does_not_settle_an_english_book_while_google_cools_down(self):
+        from enrichers.scheduler import RETRY_STATUS, MultiSourceSlowEnricher
+
+        enricher = MultiSourceSlowEnricher(db_path=self.db_path)
+        conn = database.get_conn(self.db_path)
+        row = conn.execute("SELECT * FROM books WHERE id = ?", (self.en_book_id,)).fetchone()
+        conn.close()
+        enricher.cb.trigger_cooldown("google_books", duration_sec=60.0)
+        with mock.patch.object(enricher.douban, "fetch", return_value=None), \
+             mock.patch.object(enricher.open_library, "fetch", return_value=None):
+            enricher.enrich_book_row(row)
+        metas = database.get_external_meta_by_book(self.db_path, self.en_book_id)
+        self.assertEqual([(m["source"], m["status"]) for m in metas], [("none", RETRY_STATUS)])
+
+    def test_english_books_ask_douban_before_open_library(self):
+        from enrichers.scheduler import MultiSourceSlowEnricher
+
+        enricher = MultiSourceSlowEnricher(db_path=self.db_path)
+        order = [c.source_name for c in enricher._select_channel_order("en")]
+        self.assertEqual(order, ["google_books", "douban", "open_library"])
+
     def test_every_channel_missing_marks_not_found(self):
         from enrichers.scheduler import MultiSourceSlowEnricher
 
