@@ -222,29 +222,27 @@ def _decode_part_payload(part: Any) -> str:
         return raw.decode("utf-8", errors="replace")
 
 
-def _extract_email_body(msg: Any) -> str:
+def _collect_mime_parts(msg: Any) -> Tuple[List[str], List[str]]:
     plain_parts: List[str] = []
     html_parts: List[str] = []
-    if msg.is_multipart():
-        for part in msg.walk():
-            if part.get_content_disposition() == "attachment":
-                continue
-            ctype = part.get_content_type()
-            if ctype == "text/plain":
-                plain_parts.append(_decode_part_payload(part))
-            elif ctype == "text/html":
-                html_parts.append(_decode_part_payload(part))
-    elif msg.get_content_type() == "text/html":
-        html_parts.append(_decode_part_payload(msg))
-    else:
-        plain_parts.append(_decode_part_payload(msg))
+    parts = [p for p in msg.walk() if p.get_content_disposition() != "attachment"] if msg.is_multipart() else [msg]
+    for part in parts:
+        ctype = part.get_content_type()
+        if ctype == "text/html":
+            html_parts.append(_decode_part_payload(part))
+        elif ctype == "text/plain" or not msg.is_multipart():
+            plain_parts.append(_decode_part_payload(part))
+    return plain_parts, html_parts
+
+
+def _extract_email_body(msg: Any) -> str:
+    plain_parts, html_parts = _collect_mime_parts(msg)
     text = "\n".join(p.strip() for p in plain_parts if p.strip())
     if len(text) < MIN_BODY_CHARS and html_parts:
         stripper = _EmailHtmlStripper()
         stripper.feed("\n".join(html_parts))
         stripper.close()
         text = stripper.get_text()
-    # Strip trailing unsubscribe boilerplate only inside the last 30% of the message.
     cut_floor = int(len(text) * 0.7)
     for match in _UNSUB_TAIL_RE.finditer(text):
         if match.start() >= cut_floor:
@@ -357,6 +355,65 @@ def _safe_error(exc: Exception, password: str) -> str:
     return msg[:300]
 
 
+def _close_imap_quietly(imap: Optional[imaplib.IMAP4_SSL]) -> None:
+    if imap is None:
+        return
+    try:
+        imap.logout()
+    except (OSError, imaplib.IMAP4.error) as exc:
+        logger.debug("Ignoring IMAP logout error: %s", exc)
+
+
+def _partition_gmail_feeds(
+    gmail_feeds: List[Dict[str, Any]], fetched_iso: str
+) -> Tuple[List[Tuple[Dict[str, Any], str]], List[Tuple[str, int]], Dict[int, Dict[str, Any]]]:
+    label_feeds: List[Tuple[Dict[str, Any], str]] = []
+    sender_rules: List[Tuple[str, int]] = []
+    results: Dict[int, Dict[str, Any]] = {}
+    for feed in gmail_feeds:
+        fid = int(feed["id"])
+        parsed = parse_gmail_uri(str(feed.get("url") or ""))
+        if not parsed:
+            results[fid] = {"feed_id": fid, "ok": False, "items": [], "error": "无效的 gmail:// 地址", "fetched_iso": fetched_iso}
+            continue
+        kind, val = parsed
+        if kind == "label":
+            label_feeds.append((feed, val))
+        else:
+            sender_rules.append((val, fid))
+            results[fid] = {"feed_id": fid, "ok": True, "items": [], "error": "", "fetched_iso": fetched_iso}
+    return label_feeds, sender_rules, results
+
+
+def _route_label_items(
+    items: List[Dict[str, str]], sender_rules: List[Tuple[str, int]], results: Dict[int, Dict[str, Any]]
+) -> List[Dict[str, str]]:
+    unmatched: List[Dict[str, str]] = []
+    for item in items:
+        target_fid = _match_sender_feed(item.pop("sender_email", ""), sender_rules)
+        if target_fid is not None:
+            results[target_fid]["items"].append(item)
+        else:
+            unmatched.append(item)
+    return unmatched
+
+
+def _apply_session_failure(
+    results: Dict[int, Dict[str, Any]],
+    feed_groups: Tuple[List[Tuple[Dict[str, Any], str]], List[Tuple[str, int]]],
+    err_meta: Tuple[str, str],
+) -> None:
+    label_feeds, sender_rules = feed_groups
+    err, fetched_iso = err_meta
+    for feed, _ in label_feeds:
+        fid = int(feed["id"])
+        if fid not in results:
+            results[fid] = {"feed_id": fid, "ok": False, "items": [], "error": err, "fetched_iso": fetched_iso}
+    for _, fid in sender_rules:
+        if not results[fid]["items"]:
+            results[fid].update({"ok": False, "error": err})
+
+
 def fetch_gmail_feeds(gmail_feeds: List[Dict[str, Any]], proxy_url: str) -> List[Dict[str, Any]]:
     """Fetch all enabled gmail:// feeds over one read-only IMAP session and route sender rules."""
     fetched_iso = _utc_iso()
@@ -364,30 +421,10 @@ def fetch_gmail_feeds(gmail_feeds: List[Dict[str, Any]], proxy_url: str) -> List
     if not email_addr or not app_pwd:
         err = "Gmail IMAP 未配置（请在 local/.env 设置 GMAIL_IMAP_EMAIL 与 GMAIL_IMAP_APP_PASSWORD）"
         return [{"feed_id": int(f["id"]), "ok": False, "items": [], "error": err, "fetched_iso": fetched_iso} for f in gmail_feeds]
-
-    label_feeds: List[Tuple[Dict[str, Any], str]] = []
-    sender_rules: List[Tuple[str, int]] = []
-    results_by_id: Dict[int, Dict[str, Any]] = {}
-    for feed in gmail_feeds:
-        fid = int(feed["id"])
-        parsed = parse_gmail_uri(str(feed.get("url") or ""))
-        if not parsed:
-            results_by_id[fid] = {"feed_id": fid, "ok": False, "items": [], "error": "无效的 gmail:// 地址", "fetched_iso": fetched_iso}
-            continue
-        kind, val = parsed
-        if kind == "label":
-            label_feeds.append((feed, val))
-        else:
-            sender_rules.append((val, fid))
-            results_by_id[fid] = {"feed_id": fid, "ok": True, "items": [], "error": "", "fetched_iso": fetched_iso}
-
+    label_feeds, sender_rules, results = _partition_gmail_feeds(gmail_feeds, fetched_iso)
     if not label_feeds:
-        err = "请先添加一个 Gmail 标签源（例如 gmail://label/Newsletter）"
-        for _, fid in sender_rules:
-            results_by_id[fid]["ok"] = False
-            results_by_id[fid]["error"] = err
-        return list(results_by_id.values())
-
+        _apply_session_failure(results, (label_feeds, sender_rules), ("请先添加一个 Gmail 标签源（例如 gmail://label/Newsletter）", fetched_iso))
+        return list(results.values())
     imap: Optional[imaplib.IMAP4_SSL] = None
     try:
         imap = _open_imap_client(proxy_url)
@@ -395,35 +432,15 @@ def fetch_gmail_feeds(gmail_feeds: List[Dict[str, Any]], proxy_url: str) -> List
         for feed, label in label_feeds:
             fid = int(feed["id"])
             ok, items, err = _select_and_fetch_label(imap, label, fetched_iso)
-            if not ok:
-                results_by_id[fid] = {"feed_id": fid, "ok": False, "items": [], "error": err, "fetched_iso": fetched_iso}
-                continue
-            label_bucket: List[Dict[str, str]] = []
-            for item in items:
-                target_fid = _match_sender_feed(item.pop("sender_email", ""), sender_rules)
-                if target_fid is not None:
-                    results_by_id[target_fid]["items"].append(item)
-                else:
-                    label_bucket.append(item)
-            results_by_id[fid] = {"feed_id": fid, "ok": True, "items": label_bucket, "error": "", "fetched_iso": fetched_iso}
+            bucket = _route_label_items(items, sender_rules, results) if ok else []
+            results[fid] = {"feed_id": fid, "ok": ok, "items": bucket, "error": err, "fetched_iso": fetched_iso}
     except Exception as exc:
         err = _safe_error(exc, app_pwd)
         logger.warning("Gmail IMAP session failed (%s): %s", mask_email(email_addr), err)
-        for feed, _ in label_feeds:
-            fid = int(feed["id"])
-            if fid not in results_by_id:
-                results_by_id[fid] = {"feed_id": fid, "ok": False, "items": [], "error": err, "fetched_iso": fetched_iso}
-        for _, fid in sender_rules:
-            if not results_by_id[fid]["items"]:
-                results_by_id[fid]["ok"] = False
-                results_by_id[fid]["error"] = err
+        _apply_session_failure(results, (label_feeds, sender_rules), (err, fetched_iso))
     finally:
-        if imap is not None:
-            try:
-                imap.logout()
-            except Exception:
-                pass
-    return list(results_by_id.values())
+        _close_imap_quietly(imap)
+    return list(results.values())
 
 
 def test_gmail_connection(label: str = "Newsletter", proxy_url: str = "") -> Dict[str, Any]:
@@ -447,9 +464,8 @@ def test_gmail_connection(label: str = "Newsletter", proxy_url: str = "") -> Dic
         if s_status != "OK":
             return {"ok": False, "configured": True, "email_masked": mask_email(email_addr), "error": f"Gmail 搜索标签失败: {target_label}"}
         msg_ids = (data[0] or b"").split()
-        newest_ids = _pick_newest_msg_ids(imap, msg_ids, 3)
         subjects: List[str] = []
-        for mid in newest_ids:
+        for mid in _pick_newest_msg_ids(imap, msg_ids, 3):
             f_status, msg_data = imap.fetch(mid, "(BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
             if f_status != "OK" or not msg_data:
                 continue
@@ -457,19 +473,8 @@ def test_gmail_connection(label: str = "Newsletter", proxy_url: str = "") -> Dic
             subj = _decode_mime_header(message_from_bytes(raw_hdr).get("Subject"))[:120]
             if subj:
                 subjects.append(subj)
-        return {
-            "ok": True,
-            "configured": True,
-            "email_masked": mask_email(email_addr),
-            "label": target_label,
-            "recent_count": len(msg_ids),
-            "sample_subjects": subjects,
-        }
+        return {"ok": True, "configured": True, "email_masked": mask_email(email_addr), "label": target_label, "recent_count": len(msg_ids), "sample_subjects": subjects}
     except Exception as exc:
         return {"ok": False, "configured": True, "email_masked": mask_email(email_addr), "error": _safe_error(exc, app_pwd)}
     finally:
-        if imap is not None:
-            try:
-                imap.logout()
-            except Exception:
-                pass
+        _close_imap_quietly(imap)
