@@ -1,4 +1,5 @@
 import html
+import json
 import logging
 import os
 import struct
@@ -224,13 +225,25 @@ def extract_book_reader_content(book_row: Any, chapter_idx: int = 0) -> Dict[str
     return _build_fallback_guide(book_row, "")
 
 
+def _core_points_html(raw: Optional[str]) -> str:
+    """core_points is stored as a JSON list of strings; older rows may hold plain text."""
+    try:
+        parsed = json.loads(raw or "[]")
+    except ValueError:
+        parsed = raw
+    if isinstance(parsed, list):
+        items = [html.escape(str(x).strip()) for x in parsed if str(x or "").strip()]
+        return "<ul>" + "".join(f"<li>{x}</li>" for x in items) + "</ul>" if items else "<p>暂无核心要点</p>"
+    return f"<p>{html.escape(str(parsed))}</p>" if str(parsed or "").strip() else "<p>暂无核心要点</p>"
+
+
 def _build_fallback_guide(book_row: Any, warning_msg: str = "") -> Dict[str, Any]:
     book_id = int(book_row["id"])
     title = book_row["title"] or "未命名书籍"
     author = book_row["author"] or "未知作者"
     fmt = (book_row["primary_format"] or "").lower()
     summary = html.escape(book_row["summary"] or "暂无简介")
-    core = html.escape(book_row["core_points"] or "暂无核心要点")
+    core_html = _core_points_html(book_row["core_points"])
     aud = html.escape(book_row["target_audience"] or "大众读者")
     toc_lines = [html.escape(x.strip()) for x in (book_row["toc_text"] or "").split("|") if x.strip()]
     toc_html = "<ul>" + "".join(f"<li>{x}</li>" for x in toc_lines) + "</ul>" if toc_lines else "<p>暂无目录信息</p>"
@@ -238,7 +251,7 @@ def _build_fallback_guide(book_row: Any, warning_msg: str = "") -> Dict[str, Any
     fallback_html = (
         f"<h2>📖 《{html.escape(title)}》结构化导览</h2>"
         f"<h3>一、核心内容简介</h3><p>{summary}</p>"
-        f"<h3>二、核心知识要点</h3><p>{core}</p>"
+        f"<h3>二、核心知识要点</h3>{core_html}"
         f"<h3>三、适合读者群</h3><p>{aud}</p>"
         f"<h3>四、全书章节脉络</h3>{toc_html}"
     )
