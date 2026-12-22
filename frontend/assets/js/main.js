@@ -71,6 +71,9 @@ import {
 import {
   closeBriefingHistory, openBriefingHistory, openHistoryRun, setBriefingHistoryFilter,
 } from './briefing_history.js';
+import { installFlexGapPolyfill } from './flex_gap_polyfill.js';
+
+installFlexGapPolyfill();
 
 export function postToLibraryApp(message) {
   window.webkit.messageHandlers.library.postMessage(message);
