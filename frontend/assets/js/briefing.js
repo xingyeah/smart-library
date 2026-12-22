@@ -105,7 +105,8 @@ async function fetchAndRenderToday(isPoll = false) {
   try {
     const [todayRes, archRes] = await Promise.all([
       fetch('/api/briefing/today', { cache: 'no-store' }),
-      isPoll ? Promise.resolve(null) : fetch('/api/briefing/archive', { cache: 'no-store' }).catch(() => null),
+      // A poll can supersede the first load before it lands, so keep asking until the date list is filled.
+      isPoll && state.archiveDates.length ? Promise.resolve(null) : fetch('/api/briefing/archive', { cache: 'no-store' }).catch(() => null),
     ]);
     const data = await todayRes.json().catch(() => ({}));
     if (!todayRes.ok) throw new Error(data.detail || `加载每日早报失败 (${todayRes.status})`);
