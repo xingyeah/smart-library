@@ -76,6 +76,13 @@ class TraditionalVariantTests(unittest.TestCase):
     def test_traditional_text_is_simplified(self):
         self.assertEqual(to_simplified("關於商業策略與創新的書籍"), "关于商业策略与创新的书籍")
 
+    def test_simplified_query_also_searches_the_traditional_spelling(self):
+        from search.intent import analyze_query_intent
+
+        intent = analyze_query_intent("大失业")
+        self.assertEqual(intent["primary_terms"], ["大失业"])
+        self.assertIn("大失業", intent["synonym_terms"])
+
 
 class HalfWordInvariantTests(unittest.TestCase):
     def test_any_half_word_scores_below_the_weakest_whole_word_hit(self):

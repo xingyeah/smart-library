@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from ebook_parser import build_cjk_search_tokens
 from enricher import CATEGORY_RULES
 from native_bridge import get_native_bridge
-from search.hanzi import to_simplified, with_traditional_variants
+from search.hanzi import to_simplified, to_traditional, with_traditional_variants
 from search.corpus_stats import (
     ensure_author_lexicon as _ensure_author_lexicon,
     ensure_corpus_idf_cache as _ensure_corpus_idf_cache,
@@ -87,9 +87,12 @@ def analyze_query_intent(raw_query: str) -> Dict[str, Any]:
     """
     query = (raw_query or "").strip()
     simplified = to_simplified(query)
-    if simplified == query:
-        return _analyze_query_intent(query)
-    return with_traditional_variants(_analyze_query_intent(simplified), query, simplified)
+    if simplified != query:
+        return with_traditional_variants(_analyze_query_intent(simplified), query, simplified)
+    # A simplified query also searches the traditional spelling: 1600+ books keep traditional titles (大失業時代)
+    traditional = to_traditional(query)
+    intent = _analyze_query_intent(query)
+    return intent if traditional == query else with_traditional_variants(intent, traditional, query)
 
 
 def _analyze_query_intent(raw_query: str) -> Dict[str, Any]:

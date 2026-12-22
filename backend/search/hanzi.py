@@ -92,6 +92,12 @@ def to_simplified(text: str) -> str:
     return "".join(char if _is_simplified_form(char) else _transform_icu(char) for char in text)
 
 
+def to_traditional(text: str) -> str:
+    """`text` in traditional characters, for adding search variants only: one simplified character can stand for
+    several traditional ones (发 → 發/髮), so the result is one likely spelling, never a replacement."""
+    return _transform_icu(text, reverse=True)
+
+
 @functools.lru_cache(maxsize=4096)
 def _transform_icu(text: str, reverse: bool = False) -> str:
     # A NUL would end the C string read back, dropping the rest of the query
