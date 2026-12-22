@@ -299,6 +299,8 @@
     --amber: #9A4A06; --rose: #BE123C; --text-dim: #4A505B;
     --amber-soft: rgba(154, 74, 6, 0.1); --rose-soft: rgba(190, 18, 60, 0.1);
   }
+  /* The nav is hidden here, so without this the centre column would sit in the desktop grid's 230px first track */
+  .bf-workbench { grid-template-columns: minmax(0, 1fr); }
   .bf-nav { display: none; }
   .bf-center { padding: 14px 12px 84px; }
   .ledger-row { grid-template-columns: 1fr; gap: 12px; padding: 14px 8px; }
