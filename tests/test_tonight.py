@@ -122,6 +122,27 @@ class PicksTests(TonightTestCase):
         self.assertEqual([p["tonight_reason"] for p in picks], ["与你标记的《甲》相近", ""])
 
 
+class SimilarPicksTests(TonightTestCase):
+    def test_marked_deleted_and_anthology_neighbours_are_left_out_and_the_rest_capped(self):
+        self.add_book(1, "reading", "2026-11-03 10:00:00", 0.4)
+        for book_id in range(10, 17):
+            self.add_book(book_id)
+        self.add_book(20, "read")
+        self.add_book(21, deleted=1)
+        conn = database.get_conn(self.db_path)
+        conn.execute("UPDATE books SET is_favorite = 1 WHERE id = 10")
+        conn.execute("UPDATE books SET is_anthology = 1 WHERE id = 11")
+        conn.commit()
+        neighbours = [{"id": book_id} for book_id in (20, 21, 10, 11, 12, 13, 14, 15, 16)]
+        try:
+            current = {"id": 1, "title": "在读"}
+            picks = tonight.similar_picks(conn, current, neighbours)
+        finally:
+            conn.close()
+        self.assertEqual([book["id"] for book in picks], [12, 13, 14])
+        self.assertEqual({book["tonight_reason"] for book in picks}, {"和你在读的《在读》相似"})
+
+
 class HandlerTests(TonightTestCase):
     def call(self, handler_fn, *args):
         sent = []
@@ -131,10 +152,30 @@ class HandlerTests(TonightTestCase):
 
     def test_tonight_excludes_the_continue_book_and_shown_picks(self):
         self.add_book(3, "reading", "2026-11-03 10:00:00", 0.4)
-        with mock.patch.object(tonight_handlers, "tonight_picks", return_value=[]) as picks:
+        with mock.patch.object(tonight_handlers, "tonight_picks", return_value=[]) as picks, \
+                mock.patch.object(tonight_handlers, "get_similar_books", return_value=[]):
             status, data = self.call(tonight_handlers.handle_get_tonight, {"seen": ["7,x,8"]}, {})
         self.assertEqual((status, data["continue"]["id"], data["other_reading"]), (200, 3, 0))
         self.assertEqual(picks.call_args[0][0], [7, 8, 3])
+
+    def test_picks_start_with_books_near_the_one_being_read(self):
+        self.add_book(3, "reading", "2026-11-03 10:00:00", 0.4)
+        self.add_book(10)
+        self.add_book(11)
+        neighbours = [{"id": 10, "title": "近一"}, {"id": 11, "title": "近二"}]
+        with mock.patch.object(tonight_handlers, "tonight_picks", return_value=[{"id": 20}]) as picks, \
+                mock.patch.object(tonight_handlers, "get_similar_books", return_value=neighbours):
+            _, data = self.call(tonight_handlers.handle_get_tonight, {}, {})
+        self.assertEqual([book["id"] for book in data["picks"]], [10, 11, 20])
+        self.assertEqual(data["picks"][0]["tonight_reason"], "和你在读的《书3》相似")
+        self.assertEqual(picks.call_args[0], ([3, 10, 11], tonight.TONIGHT_PICKS - 2))
+
+    def test_failed_similar_search_leaves_the_interest_picks(self):
+        self.add_book(3, "reading", "2026-11-03 10:00:00", 0.4)
+        with mock.patch.object(tonight_handlers, "tonight_picks", return_value=[{"id": 20}]), \
+                mock.patch.object(tonight_handlers, "get_similar_books", side_effect=RuntimeError("no vectors")):
+            status, data = self.call(tonight_handlers.handle_get_tonight, {}, {})
+        self.assertEqual((status, [book["id"] for book in data["picks"]]), (200, [20]))
 
     def test_skip_route_rejects_bad_context_and_accepts_good(self):
         self.add_book(1)

@@ -7,7 +7,11 @@ from search.shelf import attach_ai_meta, format_book_row
 from search_history import SearchHistoryError
 from skips import SkipError, record_skip, undo_skip
 from tonight_search import TonightSearchError, record_search_want, reset_search, tonight_search, undo_search_want
-from tonight import continue_reading_row, other_reading_count, tonight_picks
+from http_api.handlers.books import get_similar_books
+from skips import recently_skipped_ids
+from tonight import (
+    SIMILAR_POOL, TONIGHT_PICKS, continue_reading_row, other_reading_count, similar_picks, tonight_picks,
+)
 
 logger = logging.getLogger("http_api.tonight")
 
@@ -20,19 +24,34 @@ def _seen_ids(raw: str) -> List[int]:
     return ids[:MAX_SEEN_IDS]
 
 
+def _similar_to_current(conn: Any, current: Dict[str, Any], excluded: List[int]) -> List[Dict[str, Any]]:
+    """The books nearest to the one being read; a failed vector search leaves the picks to the interests alone."""
+    try:
+        neighbours = get_similar_books(int(current["id"]), top_k=SIMILAR_POOL)
+    except Exception:
+        logger.exception("Similar books failed: book_id=%s", current["id"])
+        return []
+    left_out = set(excluded) | recently_skipped_ids()
+    return similar_picks(conn, current, [book for book in neighbours if int(book["id"]) not in left_out])
+
+
 def handle_get_tonight(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
     """GET /api/tonight[?seen=1,2,3]: {continue, other_reading, picks}. `seen` lists the picks already shown, so
-    'another batch' brings new books; `continue` and `other_reading` are only worth asking for on the first batch."""
+    'another batch' brings new books; `continue` and `other_reading` are only worth asking for on the first batch.
+    The first picks are the books nearest to the one being read, the rest come from the interests."""
     seen = _seen_ids((qs.get("seen") or [""])[0])
     conn = get_conn()
     try:
         row = continue_reading_row(conn)
         current = attach_ai_meta([format_book_row(row)], conn)[0] if row else None
         other = other_reading_count(conn, current is not None)
+        excluded = seen + ([int(current["id"])] if current else [])
+        similar = _similar_to_current(conn, current, excluded) if current else []
     finally:
         conn.close()
-    excluded = seen + ([int(current["id"])] if current else [])
-    send_json(handler, {"continue": current, "other_reading": other, "picks": tonight_picks(excluded)})
+    shown = excluded + [int(book["id"]) for book in similar]
+    picks = similar + tonight_picks(shown, TONIGHT_PICKS - len(similar))
+    send_json(handler, {"continue": current, "other_reading": other, "picks": picks})
 
 
 def _body_book_id(body: Dict[str, Any]) -> int:
