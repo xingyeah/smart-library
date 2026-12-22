@@ -61,7 +61,17 @@ Intel Mac 和 macOS 26 以下的系统没有 Apple 本机翻译，安装时会�
 
 3. 已删除的书（旧电脑的 `removed_books_dir`，默认 `data/removed_books/`）也拷到 `/path/to/书库盘/<书库目录>/removed_books/`。
 
-4. **不要拷 `Library/`**。它里面是硬链接，单独拷会变成一份完整副本，多占一倍空间。第 4 部分会在新盘上重建。
+4. **`Library/` 只拷「只剩这一份」的文件**。`Library/` 里是来源文件的硬链接（同一份数据的第二个名字），整个拷会变成一份完整副本，多占一倍空间，所以大部分不拷，第 4 部分在新盘上重建。但如果来源文件后来被改名或删掉了，数据就只剩 `Library/` 里这一份，重建不出来，必须拷。在旧电脑的仓库目录里先列出这些文件：
+
+   ```bash
+   .venv/bin/python backend/relocate_paths.py orphans > library_only.txt
+   ```
+
+   再只拷它们：
+
+   ```bash
+   rsync -a --stats --files-from=library_only.txt "/path/to/旧仓库/Library/" "/path/to/书库盘/<书库目录>/Library/"
+   ```
 
 **验证**：对比两边的文件数，应该相等：
 
@@ -141,7 +151,9 @@ find "/path/to/书库盘/<书库目录>/旧书目录" -type f | wc -l
    .venv/bin/python backend/relocate_paths.py relink
    ```
 
-   输出里的 `source_missing` 是找不到源文件的链接，`failed` 是建不出来的链接（源文件在另一块盘上）。
+   输出里的 `source_missing` 是找不到源文件的链接，`failed` 是建不出来的链接（源文件在另一块盘上）。`source_missing` 很多，说明第 2 部分第 4 步漏了：回旧电脑补拷 `orphans` 列出的文件。
+
+   `verify` 不一定是 0：旧电脑上本来就失效的记录（文件早被改名或删掉）搬过来也还是失效。先在旧电脑上跑一次 `verify` 记下这个数，新电脑上的结果和它差不多就对了。
 
 5. 检查还有多少路径指向不存在的文件：
 
@@ -149,7 +161,7 @@ find "/path/to/书库盘/<书库目录>/旧书目录" -type f | wc -l
    .venv/bin/python backend/relocate_paths.py verify
    ```
 
-   结果应该是 0 或接近 0。不是的话，看它列出的前 20 条：多半是漏了一条改写规则，或者第 2 部分有目录没拷全。补上之后再跑 `plan`、`apply`、`verify`。
+   结果应该和旧电脑上跑出的数差不多（见上一步）。明显更多的话，看它列出的前 20 条：多半是漏了一条改写规则，或者第 2 部分有目录没拷全。补上之后再跑 `plan`、`apply`、`verify`。
 
 ## 第 5 部分：让服务常驻并能更新
 

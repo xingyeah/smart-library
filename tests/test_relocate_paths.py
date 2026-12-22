@@ -76,6 +76,10 @@ class RelinkAndVerifyTests(unittest.TestCase):
             self.assertEqual(stats, {"present": 0, "created": 1, "source_missing": 1, "failed": 0})
             self.assertEqual(again["present"], 1)
             self.assertTrue(os.path.samefile(src, library / "A" / "A.epub"))
+            src.unlink()   # the source goes; the Library/ hardlink now holds the only copy
+            with mock.patch.object(relocate_paths, "LIBRARY_DIR", library):
+                self.assertEqual(relocate_paths.library_only_files(conn), [os.path.join("A", "A.epub")])
+            src.write_text("book")
             count, shown = relocate_paths.find_missing(conn)
             self.assertEqual(count, 3)   # gone.pdf twice (source and link) and the never-created outside link
             self.assertTrue(any("gone.pdf" in line for line in shown))

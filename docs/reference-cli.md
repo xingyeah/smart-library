@@ -122,6 +122,7 @@ enrich_ai.py report
 | `backend/split_undo.py` | 撤销某次拆分的函数库。网页「整理」页的回滚按钮对拆分记录会调用它 |
 
 | `backend/relocate_paths.py plan\|apply --map OLD=NEW ...` | 书换了盘或换了电脑后，改写数据库里所有存了文件路径的字段。`plan` 只读预览每条规则命中多少行；`apply` 先备份数据库再改写。规则按旧前缀从长到短匹配，每条路径只改一次 |
+| `backend/relocate_paths.py orphans` | 只读，搬迁前在旧电脑上跑：列出 `Library/` 里来源文件已经不在、只剩这一份的文件（相对 `Library/` 的路径，一行一个），给 `rsync --files-from` 用 |
 | `backend/relocate_paths.py relink` | 按数据库在 `Library/` 下重建缺失的硬链接 |
 | `backend/relocate_paths.py verify` | 只读：统计指向不存在文件的路径，列出前 20 条；有缺失时退出码为 1 |
 
