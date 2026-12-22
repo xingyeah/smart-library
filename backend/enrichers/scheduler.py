@@ -100,6 +100,10 @@ class MultiSourceSlowEnricher:
         self.google_books = GoogleBooksEnricher()
         self.open_library = OpenLibraryEnricher()
 
+    def has_open_channel(self) -> bool:
+        """False while every channel is cooling down (offline, all blocked): no book can get an answer then."""
+        return any(self.cb.is_available(e.source_name) for e in (self.douban, self.google_books, self.open_library))
+
     def _select_channel_order(self, lang: str) -> List[BaseBookEnricher]:
         """Route priority based on language."""
         if lang.startswith("zh"):
@@ -229,6 +233,10 @@ def stop_background_slow_enricher() -> None:
 
 def _enrich_next_book(enricher: MultiSourceSlowEnricher, db_path: Path, interval_sec: float) -> float:
     """Enrich the next candidate; returns how long to wait before the next one."""
+    if not enricher.has_open_channel():
+        # Taking a book now would mark it "retry in 7 days" without asking anyone: an offline night did that
+        # to ~7000 books
+        return IDLE_WAIT_SEC
     conn = database.get_conn(db_path)
     try:
         row = _fetch_next_enrich_candidate(conn)

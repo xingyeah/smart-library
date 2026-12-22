@@ -217,6 +217,22 @@ class TestEnricherScheduler(unittest.TestCase):
             scheduler._enricher_daemon_loop(enricher, self.db_path, 12.0)
         self.assertEqual(len(steps), 2)
 
+    def test_no_book_is_touched_while_every_channel_cools_down(self):
+        from enrichers import scheduler
+
+        enricher = scheduler.MultiSourceSlowEnricher(db_path=self.db_path)
+        for name in ("douban", "google_books", "open_library"):
+            enricher.cb.trigger_cooldown(name)
+        with mock.patch.object(enricher, "enrich_book_row") as enrich:
+            wait = scheduler._enrich_next_book(enricher, self.db_path, 4.0)
+        self.assertEqual(wait, scheduler.IDLE_WAIT_SEC)
+        enrich.assert_not_called()
+        conn = database.get_conn(self.db_path)
+        try:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM book_external_meta").fetchone()[0], 0)
+        finally:
+            conn.close()
+
 
 class ExternalBonusTest(unittest.TestCase):
     def test_few_votes_give_no_bonus(self):
