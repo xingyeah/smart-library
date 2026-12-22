@@ -160,10 +160,14 @@ export function toggleHomeNav() {
 const isRecentSort = () => appState.shelfSortTouched
   && /** @type {HTMLSelectElement} */ (document.getElementById('shelf-sort')).value === 'opened';
 
-/** 最近打开: every book, the last opened first. */
+/** 最近打开: every book, the last opened first. A second tap drops it and the shelf goes back to its default sort. */
 export function showRecentlyOpened() {
-  /** @type {HTMLSelectElement} */ (document.getElementById('shelf-sort')).value = 'opened';
-  appState.shelfSortTouched = true;
+  if (isRecentSort()) {
+    appState.shelfSortTouched = false;
+  } else {
+    /** @type {HTMLSelectElement} */ (document.getElementById('shelf-sort')).value = 'opened';
+    appState.shelfSortTouched = true;
+  }
   app.clearShelfGroup('status');
 }
 
@@ -186,16 +190,9 @@ function librarySectionHtml() {
     { label: '全部', count: (counts.library || {}).total, isActive: !picked.length && !isRecentSort(), attrs: 'onclick="clearShelfGroup(\'status\')"' },
     ...LIBRARY_ITEMS.map(([val, label]) => ({ label, count: (counts.status || {})[val], isActive: picked.includes(val), attrs: filterItemAttrs('status', val) })),
     { label: '最近打开', count: null, isActive: isRecentSort(), attrs: 'onclick="showRecentlyOpened()"' },
+    { label: '有评分 / 书评', count: null, isActive: picked.includes('has_rating'), attrs: filterItemAttrs('status', 'has_rating') },
   ];
   return `<h6 class="home-nav-title">书库</h6>${items.map(navButtonHtml).join('')}`;
-}
-
-function pendingSectionHtml() {
-  const items = [
-    { label: '待确认', count: (appState.libraryCounts.library || {}).pending, isActive: false, attrs: 'onclick="switchTab(\'organize\')"' },
-    { label: '合并错了', count: null, isActive: false, attrs: 'onclick="switchTab(\'organize\')"' },
-  ];
-  return `<h6 class="home-nav-title">待处理</h6>${items.map(navButtonHtml).join('')}`;
 }
 
 function filterGroupItemsHtml(group) {
@@ -208,10 +205,8 @@ function filterGroupItemsHtml(group) {
 
 function moreFiltersHtml() {
   const groups = SHELF_FILTER_GROUPS.filter(g => MORE_FILTER_KEYS.includes(g.key) && g.options.length);
-  const ratingPicked = shelfGroupValues('status').includes('has_rating');
-  const isOpen = ratingPicked || groups.some(g => shelfGroupValues(g.key).length);
-  const rating = navButtonHtml({ label: '有评分 / 书评', count: null, isActive: ratingPicked, attrs: filterItemAttrs('status', 'has_rating') });
-  return `<details class="home-nav-more" ${isOpen ? 'open' : ''}><summary>更多筛选</summary>${rating}`
+  const isOpen = groups.some(g => shelfGroupValues(g.key).length);
+  return `<details class="home-nav-more" ${isOpen ? 'open' : ''}><summary>更多筛选</summary>`
     + groups.map(g => `<div class="home-nav-sub">${escapeHtml(g.title)}</div>${filterGroupItemsHtml(g)}`).join('') + '</details>';
 }
 
@@ -221,7 +216,7 @@ export function renderHomeNav() {
   if (!nav || !isDesktopHome()) return;
   const category = SHELF_FILTER_GROUPS.find(g => g.key === 'category');
   nav.innerHTML = '<div class="home-nav-head"><span>筛选</span><button class="btn" onclick="toggleHomeNav()">完成</button></div>'
-    + librarySectionHtml() + pendingSectionHtml() + categorySectionHtml(category) + moreFiltersHtml();
+    + librarySectionHtml() + categorySectionHtml(category) + moreFiltersHtml();
 }
 
 function isCategoryOpen() {
