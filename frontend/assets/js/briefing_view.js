@@ -244,9 +244,7 @@ export function buildNavRailHtml(issue, st) {
   return `<div class="bf-nav-group">§01 早报期次</div>${datesHtml}
     <div class="bf-nav-group">§02 本期主线</div>${tocHtml || '<span style="font-size:12px;color:var(--text-dim);padding:4px 10px;">待生成</span>'}
     <div class="bf-nav-group">§03 工作台视图</div>
-    <button type="button" class="bf-tree-item${st.railTab === 'dossier' ? ' active' : ''}" onclick="switchBriefingRailTab('dossier')"><span>关联藏书卷宗</span></button>
-    <button type="button" class="bf-tree-item" onclick="openBriefingHistory()"><span>历史主题列表</span></button>
-    <button type="button" class="bf-tree-item${st.railTab === 'panel' ? ' active' : ''}" onclick="switchBriefingRailTab('panel')"><span>源设置与 AI 记忆</span></button>`;
+    <button type="button" class="bf-tree-item" onclick="openBriefingHistory()"><span>历史主题列表</span></button>`;
 }
 
 /** @param {HTMLElement | null} centerEl @returns {number | null} */
