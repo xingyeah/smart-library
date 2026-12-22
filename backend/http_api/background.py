@@ -7,11 +7,13 @@ from typing import Any, Dict, List, Optional
 import config
 from archiver import run_organize_pipeline
 from briefing import BriefingLeaseConflict, run_daily, store
-from database import DB_PATH, backup_database, get_conn
+from database import DB_PATH, backup_database, get_conn, newest_backup_age_sec
 import deepseek_client
 from http_api import state
 from http_api.handlers.briefing import _execute_refresh_worker
 from jobs import reindex_in_background, spawn_reindex
+
+DAILY_BACKUP_MIN_AGE_SEC = 20 * 3600
 
 logger = logging.getLogger("http_api.background")
 _bg_stop = threading.Event()
@@ -142,10 +144,13 @@ def scheduler_daemon() -> None:
 
 
 def backup_daemon() -> None:
-    """Daily consistent DB snapshot into backups/ (first one immediately)."""
+    """Daily consistent DB snapshot into backups/ (first one at startup unless a recent one exists)."""
     while not _bg_stop.is_set():
         try:
-            backup_database()
+            # Restarts (updates, a crash loop under launchd) must not each add a copy: the rotation keeps only the
+            # newest 7, so a burst of restarts would replace a week of history with copies of the same minute.
+            if newest_backup_age_sec() >= DAILY_BACKUP_MIN_AGE_SEC:
+                backup_database()
         except Exception:
             logger.exception("Database backup failed in background daemon")
         if _bg_stop.wait(24 * 3600):

@@ -1,5 +1,6 @@
 import logging
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -330,20 +331,35 @@ def init_db(db_path: Path = DB_PATH) -> None:
             conn.close()
 
 
+def _backup_dir() -> Path:
+    return DB_PATH.parent.parent / "backups"
+
+
+def newest_backup_age_sec() -> float:
+    """Seconds since the newest finished backup was written; infinity when there is none."""
+    stamps = [p.stat().st_mtime for p in _backup_dir().glob("library-*.db")]
+    return time.time() - max(stamps) if stamps else float("inf")
+
+
 def backup_database(keep: int = 7) -> Optional[Path]:
     """Consistent snapshot of the live DB (SQLite backup API) into BASE_DIR/backups; keeps the newest `keep`."""
-    dest_dir = DB_PATH.parent.parent / "backups"
+    dest_dir = _backup_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"library-{time.strftime('%Y%m%d-%H%M%S')}.db"
+    # Written under a name the rotation glob ignores, then renamed: a process killed mid-copy must not leave a
+    # half-written file that counts as one of the `keep` backups and pushes a good one out.
+    partial = dest.with_name(dest.name + ".partial")
     src = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     try:
-        dst = sqlite3.connect(str(dest))
+        dst = sqlite3.connect(str(partial))
         try:
             src.backup(dst)
         finally:
             dst.close()
+        os.replace(partial, dest)
     finally:
         src.close()
+        partial.unlink(missing_ok=True)
     backups = sorted(dest_dir.glob("library-*.db"), key=lambda p: p.stat().st_mtime)
     for old in backups[:-keep]:
         try:
