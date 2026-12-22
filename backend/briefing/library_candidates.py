@@ -65,7 +65,9 @@ def _fts_rows(conn: Any, fts_expr: str) -> List[Any]:
     try:
         return conn.execute(
             "SELECT b.id, b.title, COALESCE(b.subtitle, ''), COALESCE(b.author, '') "
-            "FROM books b JOIN books_fts f ON f.rowid = b.id "
+            # CROSS JOIN pins books_fts as the outer loop: older SQLite (macOS 13) otherwise walks books by id
+            # for the ORDER BY and re-runs the MATCH per row, which took ~90s per request.
+            "FROM books_fts f CROSS JOIN books b ON b.id = f.rowid "
             f"WHERE b.is_deleted = 0 AND books_fts MATCH ? ORDER BY b.id DESC LIMIT {FTS_ROWS_PER_QUERY}",
             (fts_expr,),
         ).fetchall()
