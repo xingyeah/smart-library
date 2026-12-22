@@ -18,7 +18,7 @@
 ### 2. 搜索：用一句话找书
 
 - 两路召回：关键词全文检索（SQLite FTS5 的 BM25）加语义向量检索（BGE-M3，1024 维）。
-- 重排：「按描述推荐」对前 12 本用 bge-reranker-v2-m3 交叉编码器再判断一次相关性；书架搜索为了速度不走这一步。
+- 重排：「按描述推荐」对前 8 本用 bge-reranker-v2-m3 交叉编码器再判断一次相关性；书架搜索为了速度不走这一步。
 - 支持自然语言描述（"讲认知偏差的入门书"）、拼音和拼音首字母、中英文互查。
 - 可选「AI 精排」：DeepSeek 为前 20 本打分重排，失败或超出费用上限时保留标准排序。
 
@@ -67,8 +67,8 @@ flowchart LR
     backend -.->|可选| cloud["外部服务<br/>豆瓣、Google Books<br/>Claude、DeepSeek"]
 ```
 
-- **后端**不用 Web 框架，只用 Python 标准库的 HTTP 服务；第三方依赖只有 numpy、onnxruntime、tokenizers 和 anthropic。
-- **前端**是一个 `index.html` 加十几个原生 JS 模块，没有构建步骤。
+- **后端**不用 Web 框架，只用 Python 标准库的 HTTP 服务；直接依赖的第三方库只有 numpy、onnxruntime、tokenizers、anthropic、httpx，以及安装时下载模型用的 huggingface_hub（见 `requirements.in`）。
+- **前端**是一个 `index.html` 加三十几个原生 JS 模块，没有构建步骤。
 - **外部服务都是可选的**：不配任何 API key，整理、搜索、推荐、阅读照常工作，只是没有 AI 精排、AI 翻译和外部评分。
 
 ## 快速开始
@@ -157,7 +157,7 @@ Apple 本机翻译需要 macOS 26，并在"系统设置 › 通用 › 语言与
 
 合并或发版前跑这一条：Python 测试、前端检查（语法和 `checkJs`）、iOS 非 UI 源码类型检查，任何一步失败就停。只跑 Python 部分：`.venv/bin/python -m unittest discover -s tests`。
 
-约 310 个测试，80 秒左右。依赖真实书样本的用例在样本缺失时自动跳过。其中有三类门禁值得知道：
+约 580 个测试。依赖真实书样本的用例在样本缺失时自动跳过。其中有三类门禁值得知道：
 
 - **代码规范门禁**（`tests/test_code_standards_gate.py`）：函数不超过 50 行、嵌套不超过 3 层、参数不超过 3 个、文件不超过 500 行。
 - **搜索质量门禁**（`tests/test_search_quality.py`）：用 `tests/search_eval/queries.json` 里标注好的查询评估书架搜索，nDCG 不得低于基线 0.02 以上，Hit@3 不得低于基线 0.05 以上，Bad@5 不得增加。
@@ -194,6 +194,15 @@ DeepSeek 相关的离线工具：
 ```
 
 使用教程见 [docs/briefing-guide.md](docs/briefing-guide.md)，配置、API 与错误码参考见 [docs/briefing.md](docs/briefing.md)（支持 `briefing_proxy`、独立 `briefing_wishlist_path`、`06:30` 自动调度与 `scripts/install_briefing_schedule.sh` 可选开机唤醒），设计权衡见 [ADR 0006](docs/adr/0006-daily-briefing-dual-pool-and-grounding.md)。
+
+## 文档
+
+完整文档在 [docs/](docs/README.md)，按用途分四类：
+
+- **教程**：[入门：十分钟搭起自己的书库](docs/tutorial-getting-started.md)
+- **操作指南**：[导入新书](docs/howto-import-books.md)、[在手机上用](docs/howto-phone-access.md)、[日常维护](docs/howto-maintenance.md)、[改动和验证代码](docs/howto-develop.md)
+- **参考**：[配置](docs/reference-config.md)、[命令行](docs/reference-cli.md)、[HTTP 接口](docs/reference-http-api.md)、[数据模型](docs/reference-data-model.md)
+- **原理**：[系统架构](docs/explanation-architecture.md)、[搜索与推荐](docs/explanation-search-and-recommend.md)、[整理与补全](docs/explanation-organize-and-enrich.md)
 
 ## 相关文档
 
