@@ -84,6 +84,20 @@ class GmailImapTests(unittest.TestCase):
         with mock.patch("briefing.gmail_imap._fetch_msg_date_ts", side_effect=[100.0, 200.0]):
             self.assertEqual(gmail_imap._pick_newest_msg_ids(mock.MagicMock(), ids, 2), [b"5", b"4"])
 
+    def test_parse_email_bytes_filters_noise_subjects(self) -> None:
+        noise_titles = [
+            "Jianmei Huang 给你发了消息，还有另外 75 条动态更新",
+            "您与“Antigravity for Gmail”共享了一些 Google 账号数据",
+            "Use year-end budget to stay ahead in 2027 - with 25% off The Information",
+            "Claim your $70 in Cloud credits. Build in AI Studio.",
+        ]
+        for subj in noise_titles:
+            msg = email.message.EmailMessage()
+            msg["Subject"] = subj
+            msg["From"] = "noreply@example.com"
+            msg.set_content("Substantive body placeholder text. " * 6)
+            self.assertIsNone(gmail_imap.parse_email_bytes(msg.as_bytes(), "2026-12-22T00:00:00Z"), subj)
+
 
 if __name__ == "__main__":
     unittest.main()

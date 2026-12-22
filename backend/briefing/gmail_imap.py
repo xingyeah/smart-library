@@ -31,6 +31,12 @@ MIN_BODY_CHARS = 60
 
 _SENDER_RE = re.compile(r"^[a-z0-9._%+\-@]+$")
 _LABEL_BAD_RE = re.compile(r'[\r\n\x00-\x1f"]')
+_NOISE_SUBJECT_RE = re.compile(
+    r"给你发了消息|条动态更新|新推荐好友|关系网络中|共享了一些 Google 账号数据|安全警报|验证码|"
+    r"security alert|verify your email|verification code|claim your \$|\d+%\s*off\b|"
+    r"best offer|sale is on|days left to see|year-end budget|feels like your style",
+    re.I,
+)
 _UNSUB_TAIL_RE = re.compile(
     r"(?im)^\s*(?:to\s+unsubscribe|unsubscribe|you\s+(?:are\s+receiving|received)\s+this\s+(?:email|message)|"
     r"manage\s+your\s+(?:email\s+)?preferences|不想再接收|退订|取消订阅).*$"
@@ -262,7 +268,7 @@ def parse_email_bytes(raw_bytes: bytes, fetched_iso: str) -> Optional[Dict[str, 
     msg = message_from_bytes(raw_bytes)
     title = _decode_mime_header(msg.get("Subject"))[:200]
     body_text = _extract_email_body(msg)
-    if not title or len(body_text) < MIN_BODY_CHARS:
+    if not title or _NOISE_SUBJECT_RE.search(title) or len(body_text) < MIN_BODY_CHARS:
         return None
     _, sender_email = parseaddr(_decode_mime_header(msg.get("From")))
     sender_email = sender_email.lower().strip()
