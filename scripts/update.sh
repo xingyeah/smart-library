@@ -24,7 +24,12 @@ git log --oneline "$before..HEAD"
 
 if ! git diff --quiet "$before" HEAD -- requirements.txt; then
   echo "requirements.txt 有变化，重新安装依赖..."
-  .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
+  # New code with old packages would crash on its next start, so a failed install puts the old code back
+  if ! .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt; then
+    git reset --hard "$before"
+    echo "ERROR: 依赖安装失败，代码已退回 $(git log --oneline -1)，服务没有重启。检查网络或 PIP_INDEX_URL 后再运行一次" >&2
+    exit 4
+  fi
 fi
 
 if launchctl print "$DOMAIN/$PLIST_ID" >/dev/null 2>&1; then
