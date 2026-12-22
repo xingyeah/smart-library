@@ -10,7 +10,9 @@ if [ ! -f "backend/native/libmacbookai.dylib" ] || [ backend/native/libmacbookai
     backend/native/libmacbookai.m -o backend/native/libmacbookai.dylib
 fi
 
-if [ ! -f "backend/native/apple_translate" ] && command -v swiftc >/dev/null; then
+# The Translation framework exists only from macOS 26; below it the compile always fails, so skip it
+macos_major="$(sw_vers -productVersion | cut -d. -f1)"
+if [ ! -f "backend/native/apple_translate" ] && [ "$macos_major" -ge 26 ] && command -v swiftc >/dev/null; then
   echo "Compiling on-device translation helper (macOS 26 Translation framework)..."
   swiftc -O -parse-as-library backend/native/apple_translate.swift -o backend/native/apple_translate || echo "  skipped: Apple translation needs macOS 26"
 fi
