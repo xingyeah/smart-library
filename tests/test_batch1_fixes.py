@@ -96,6 +96,20 @@ class ThisYearPeriodTests(unittest.TestCase):
         conn.close()
 
 
+class LastYearPeriodTests(unittest.TestCase):
+    def test_lastyear_matches_only_the_previous_year(self):
+        this_year = date.today().year
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE books (id INT, pub_year TEXT)")
+        conn.executemany(
+            "INSERT INTO books VALUES (?, ?)",
+            [(1, str(this_year)), (2, str(this_year - 1)), (3, str(this_year - 2)), (4, "")],
+        )
+        clause = _build_pub_period_clause("lastyear")
+        self.assertEqual([r[0] for r in conn.execute(f"SELECT id FROM books b WHERE {clause}")], [2])
+        conn.close()
+
+
 class Batch1SecurityTests(unittest.TestCase):
     def test_is_path_within_rejects_sibling_prefix_and_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -62,6 +62,8 @@ def build_pub_period_clause(period: str, table_alias: str = "b") -> str:
     }
     if period == "thisyear":
         return f"{col} GLOB '{date.today().year}*'"
+    if period == "lastyear":
+        return f"{col} GLOB '{date.today().year - 1}*'"
     if period in glob_patterns:
         return f"{col} GLOB '{glob_patterns[period]}'"
     if period == "pre1900":
