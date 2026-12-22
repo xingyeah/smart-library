@@ -231,12 +231,12 @@ const biIssue = {
   ],
 };
 const biDos = m.buildDossierBodyHtml(biIssue, 0, false, { expandedAnchors: new Set(), busyWish: new Set() });
-if (biDos.includes('Basic Nuclear Physics') || biDos.includes('Monte Carlo Methods') || biDos.includes('Chapter 1 English Only') || biDos.includes('Raw English anchor')) {
+if (biDos.includes('Basic Nuclear Physics') || biDos.includes('Chapter 1 English Only') || biDos.includes('Raw English anchor')) {
   console.error('English book title/chapter/anchor leaked into dossier:', biDos);
   process.exit(14);
 }
-if (!biDos.includes('《核物理入门》') || !biDos.includes('蒙特卡洛方法')) {
-  console.error('Chinese stripped titles missing:', biDos);
+if (!biDos.includes('《核物理入门》') || !biDos.includes('蒙特卡洛方法 (Monte Carlo Methods)')) {
+  console.error('Expected zh library title and bilingual missing book title:', biDos);
   process.exit(15);
 }
 const sciHtml = m.buildLedgerRowHtml(
@@ -261,7 +261,7 @@ const threeMissSlot = {
 const missHtml = m.buildLedgerRowHtml(
   threeMissSlot, {}, false, { activeSlotIdx: 4, readSlots: new Set(), noteDraftOpen: null, busyWish: new Set() }, false
 );
-if (!missHtml.includes('卷宗全部 (3缺)') || !missHtml.includes('《缺书乙》') || !missHtml.includes('《缺书丙》')) {
+if (!missHtml.includes('卷宗全部 (3缺)') || !missHtml.includes('《缺书乙 (Miss B)》') || !missHtml.includes('《缺书丙 (Miss C)》')) {
   console.error('multi-missing summary missing in center row:', missHtml);
   process.exit(17);
 }

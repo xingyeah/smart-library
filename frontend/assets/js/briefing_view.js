@@ -47,7 +47,11 @@ export function safeHref(rawUrl) {
 /** @param {any} item @param {number} slotIdx @param {number} mIdx @param {boolean} syncRunning @param {Set<string>} busyWish */
 export function buildMissingControlHtml(item, slotIdx, mIdx, syncRunning, busyWish) {
   const sIdx = Number(slotIdx), mI = Number(mIdx);
-  const title = item.title_zh ? String(item.title_zh) : (item.title_en || '未知书目');
+  const titleZh = String(item.title_zh || '').trim();
+  const titleEn = String(item.title_en || '').trim();
+  const title = titleZh
+    ? (titleEn && titleEn.toLowerCase() !== titleZh.toLowerCase() ? `${titleZh} (${titleEn})` : titleZh)
+    : (titleEn || '未知书目');
   const key = `${sIdx}:${mI}`;
   let act = `<button type="button" class="btn" style="font-size:12px;" ${busyWish.has(key) ? 'disabled' : ''} onclick="event.stopPropagation(); addBriefingWishlist(${sIdx}, ${mI})">${busyWish.has(key) ? '核验中…' : '+ 加入心愿单并核验'}</button>`;
   if (item.wishlist_status === 'acquired') {
@@ -166,9 +170,11 @@ export function buildResonanceColHtml(slot, syncRunning, busyWish) {
   }
   const miss = missing[0];
   if (miss) {
-    const extraMiss = missing.slice(1).map((/** @type {any} */ m) =>
-      `<button type="button" class="res-book-alt" onclick="event.stopPropagation(); openBriefingDossier(${slotIdx})">↳ 《${escapeHtml(String(m.title_zh || m.title_en || '未知书目'))}》 ›</button>`
-    ).join('');
+    const extraMiss = missing.slice(1).map((/** @type {any} */ m) => {
+      const zh = String(m.title_zh || '').trim(), en = String(m.title_en || '').trim();
+      const label = zh ? (en && en.toLowerCase() !== zh.toLowerCase() ? `${zh} (${en})` : zh) : (en || '未知书目');
+      return `<button type="button" class="res-book-alt" onclick="event.stopPropagation(); openBriefingDossier(${slotIdx})">↳ 《${escapeHtml(label)}》 ›</button>`;
+    }).join('');
     const missDossier = missing.length > 1
       ? `<div class="res-actions"><button type="button" class="btn bf-dossier-btn" onclick="event.stopPropagation(); openBriefingDossier(${slotIdx})">卷宗全部 (${missing.length}缺) ›</button></div>`
       : '';
