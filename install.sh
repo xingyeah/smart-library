@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Interactive setup for this library on macOS. Safe to run again: finished steps are skipped or offered for change.
-# Usage: ./install.sh    (set HF_ENDPOINT, e.g. https://hf-mirror.com, if Hugging Face is slow or blocked)
+# Usage: ./install.sh    (set HF_ENDPOINT, e.g. https://hf-mirror.com, if Hugging Face is slow or blocked;
+#                        PIP_INDEX_URL, e.g. https://pypi.tuna.tsinghua.edu.cn/simple, if PyPI is slow)
 set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -57,7 +58,7 @@ install_python_deps() {
   say "2/7 安装 Python 依赖"
   [ -x "$VENV_PY" ] || { info "创建虚拟环境 .venv"; "$PYTHON" -m venv .venv; }
   "$VENV_PY" -m pip install --quiet --disable-pip-version-check --upgrade pip
-  "$VENV_PY" -m pip install --quiet --disable-pip-version-check -r requirements.txt
+  "$VENV_PY" -m pip install --disable-pip-version-check -r requirements.txt
   info "依赖已安装"
 }
 

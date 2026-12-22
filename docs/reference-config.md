@@ -21,6 +21,7 @@
 | 变量 | 默认 | 作用 |
 |---|---|---|
 | `LIBRARY_BASE_DIR` | 仓库根目录 | 项目根目录，相对路径从这里算起 |
+| `LIBRARY_BACKGROUND_JOBS` | `1` | 设为 `0` 时服务不启动定时整理、早报定时生成、外部评分补全和简介重写，只留每日备份。用在开发机上，让这些事只在正式运行的那台电脑上做 |
 | `LIBRARY_DATA_DIR` | `<根目录>/data` | 数据目录：数据库、向量、封面、模型、口令 |
 | `LIBRARY_CONFIG_PATH` | 无 | 配置文件的位置，优先于 `local/config.json` |
 | `DEEPSEEK_API_KEY` | 无 | 开启 AI 精排、今晚页的 AI 找书、DeepSeek 翻译、书目整理、早报 |

@@ -6,6 +6,14 @@
 
 ## 如何重启服务
 
+装了自动启动（`scripts/install_service.sh`）的话，一条命令即可：
+
+```bash
+launchctl kickstart -k "gui/$(id -u)/com.smartlibrary.server"
+```
+
+手动启动的：
+
 1. 找到服务的进程号并让它正常退出：
 
    ```bash

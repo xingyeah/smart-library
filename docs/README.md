@@ -9,6 +9,7 @@
 
 ## 操作指南
 
+- [如何把书库装到另一台 Mac 上](howto-install-on-new-mac.md)：全新安装或整库搬迁、自动启动、更新
 - [如何导入一批新书](howto-import-books.md)：收件箱、分类改名、入库、修书名
 - [如何在手机和平板上用书库](howto-phone-access.md)：局域网口令、Tailscale、iPhone 和 Android app、离线阅读
 - [日常维护](howto-maintenance.md)：重启服务、备份恢复、撤回整理、外部评分进度、重建向量、AI 花费

@@ -200,7 +200,7 @@ DeepSeek 相关的离线工具：
 完整文档在 [docs/](docs/README.md)，按用途分四类：
 
 - **教程**：[入门：十分钟搭起自己的书库](docs/tutorial-getting-started.md)
-- **操作指南**：[导入新书](docs/howto-import-books.md)、[在手机上用](docs/howto-phone-access.md)、[日常维护](docs/howto-maintenance.md)、[改动和验证代码](docs/howto-develop.md)
+- **操作指南**：[装到另一台 Mac](docs/howto-install-on-new-mac.md)、[导入新书](docs/howto-import-books.md)、[在手机上用](docs/howto-phone-access.md)、[日常维护](docs/howto-maintenance.md)、[改动和验证代码](docs/howto-develop.md)
 - **参考**：[配置](docs/reference-config.md)、[命令行](docs/reference-cli.md)、[HTTP 接口](docs/reference-http-api.md)、[数据模型](docs/reference-data-model.md)
 - **原理**：[系统架构](docs/explanation-architecture.md)、[搜索与推荐](docs/explanation-search-and-recommend.md)、[整理与补全](docs/explanation-organize-and-enrich.md)
 

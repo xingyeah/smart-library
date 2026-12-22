@@ -18,6 +18,8 @@
 | `./start.sh [端口]` | 编译原生库（已是最新时跳过），加载 `local/.env`，然后在 `0.0.0.0:<端口>` 启动服务，端口默认 8765。服务在 `caffeinate -s` 下运行，接着电源时 Mac 不会睡眠 |
 | `scripts/build_native.sh` | 单独编译 `backend/native/` 下的原生加速库 |
 | `scripts/verify.sh` | 发版前的完整检查：Python 测试、前端检查、iOS 类型检查 |
+| `scripts/install_service.sh [--uninstall]` | 装成登录后自动启动、崩溃后自动重启的服务（LaunchAgent `com.smartlibrary.server`），日志在 `data/server.log`。重启：`launchctl kickstart -k gui/$(id -u)/com.smartlibrary.server` |
+| `scripts/update.sh` | 拉取最新代码；`requirements.txt` 变了就重装依赖；装了自动启动时重启服务。有未提交的改动时拒绝更新 |
 | `scripts/install_briefing_schedule.sh` | 早报的可选开机唤醒，见 [早报参考](briefing.md) |
 
 ## `backend/cli.py`
@@ -119,7 +121,11 @@ enrich_ai.py report
 | `backend/preview_book_splits.py` | 只读：列出「一条记录里混了几本不同的书」的候选，报告写到 `data/split_preview.md` |
 | `backend/split_undo.py` | 撤销某次拆分的函数库。网页「整理」页的回滚按钮对拆分记录会调用它 |
 
-拆分和回滚本身在网页上做，见 [日常维护](howto-maintenance.md)。
+| `backend/relocate_paths.py plan\|apply --map OLD=NEW ...` | 书换了盘或换了电脑后，改写数据库里所有存了文件路径的字段。`plan` 只读预览每条规则命中多少行；`apply` 先备份数据库再改写。规则按旧前缀从长到短匹配，每条路径只改一次 |
+| `backend/relocate_paths.py relink` | 按数据库在 `Library/` 下重建缺失的硬链接 |
+| `backend/relocate_paths.py verify` | 只读：统计指向不存在文件的路径，列出前 20 条；有缺失时退出码为 1 |
+
+搬迁的完整步骤见 [如何把书库装到另一台 Mac 上](howto-install-on-new-mac.md)。拆分和回滚本身在网页上做，见 [日常维护](howto-maintenance.md)。
 
 ## 评估工具
 

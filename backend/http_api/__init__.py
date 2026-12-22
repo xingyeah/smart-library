@@ -1,4 +1,5 @@
 import logging
+import os
 import signal
 import sys
 import threading
@@ -44,9 +45,14 @@ def run_server(host: str = "0.0.0.0", port: int = 8765) -> None:
 
     threading.Thread(target=background.backup_daemon, daemon=True).start()
     threading.Thread(target=warmup_search_engine, daemon=True).start()
-    threading.Thread(target=background.scheduler_daemon, daemon=True).start()
-    start_background_slow_enricher()
-    start_background_auto_summary_refresher()
+    # A development copy of the library sets LIBRARY_BACKGROUND_JOBS=0 so only the main machine asks Douban, spends
+    # on DeepSeek and runs the schedules
+    if os.environ.get("LIBRARY_BACKGROUND_JOBS", "1") != "0":
+        threading.Thread(target=background.scheduler_daemon, daemon=True).start()
+        start_background_slow_enricher()
+        start_background_auto_summary_refresher()
+    else:
+        print("后台任务已关闭（LIBRARY_BACKGROUND_JOBS=0）：不做定时整理、早报定时生成、外部评分补全、简介重写")
 
     httpd = LibraryHTTPServer((host, port), LibraryRequestHandler)
     _install_shutdown_handlers(httpd)
