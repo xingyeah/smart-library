@@ -12,6 +12,7 @@ Usage:
   .venv/bin/python backend/eval_search.py --mode shelf --only nl-ai-marketing -v
   .venv/bin/python backend/eval_search.py --save tests/search_eval/baseline.json
   .venv/bin/python backend/eval_search.py --compare tests/search_eval/baseline.json
+  .venv/bin/python backend/eval_search.py --mode shelf --local  # shelf after the local rerank (minutes, free)
   .venv/bin/python backend/eval_search.py --holdout             # Phase 0 regression cases, kept out of tuning
 """
 
@@ -21,6 +22,7 @@ import math
 import re
 import sys
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -28,6 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from database import get_conn  # noqa: E402
 import search_engine as se  # noqa: E402
+from search.hanzi import to_simplified  # noqa: E402
+from search.local_rerank import LOCAL_RERANK_TOP_N, rerank_locally  # noqa: E402
 
 QUERIES_PATH = Path(__file__).resolve().parent.parent / "tests" / "search_eval" / "queries.json"
 # DeepSeek-written queries labeled per book id (backend/eval_build.py); only human-verified ones count in the gate
@@ -46,14 +50,19 @@ def load_queries(path: Path = QUERIES_PATH, generated_path: Optional[Path] = GEN
             queries += [q for q in json.load(f)["queries"] if q.get("judged")]
     for q in queries:
         for key in ("grade2", "grade1", "bad"):
-            q["_" + key] = [re.compile(p, re.I) for p in q.get(key, [])]
+            q["_" + key] = [re.compile(normalize_label_text(p), re.I) for p in q.get(key, [])]
         # Hand-labeled queries and human-verified generated ones gate quality; DeepSeek-only labels are reference
         q["_gate"] = "judged" not in q or bool(q.get("verified"))
     return queries
 
 
+def normalize_label_text(text: str) -> str:
+    """Labels and book text in one form: 思考，快与慢 must match 思考,?快与慢 and 萬曆 must match 万历."""
+    return to_simplified(unicodedata.normalize("NFKC", text))
+
+
 def book_text(b: Dict[str, Any]) -> str:
-    return f"{b.get('title') or ''} | {b.get('author') or ''} | {b.get('category') or ''}"
+    return normalize_label_text(f"{b.get('title') or ''} | {b.get('author') or ''} | {b.get('category') or ''}")
 
 
 def grade(q: Dict[str, Any], text: str, book_id: Any = None) -> int:
@@ -85,8 +94,23 @@ def load_corpus_texts() -> List[str]:
 
 AI_RERANK = False  # --ai: DeepSeek reranks the top 20 (all judged in the eval pool) before scoring the top 10
 
+LOCAL_RERANK = False  # --local: shelf results after the local cross-encoder pass the page asks for
+
+
+def _rerank_like_the_page(query: str, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    conn = get_conn()
+    try:
+        meta = se.load_ai_meta(conn, [int(book["id"]) for book in items])
+    finally:
+        conn.close()
+    for book in items:
+        book["_ai_meta"] = meta.get(int(book["id"])) or {}
+    return rerank_locally(query, items)[0]
+
 
 def search(mode: str, query: str) -> List[Dict[str, Any]]:
+    if LOCAL_RERANK and mode == "shelf":
+        return _rerank_like_the_page(query, se.instant_search(q=query, page_size=LOCAL_RERANK_TOP_N)["items"])[:K]
     n = 20 if AI_RERANK else K
     if mode == "shelf":
         items = se.instant_search(q=query, page_size=n)["items"]
@@ -194,8 +218,11 @@ def main() -> None:
     ap.add_argument("--compare", help="baseline JSON to diff against")
     ap.add_argument("-v", "--verbose", action="store_true", help="print graded top 10 per query")
     ap.add_argument("--ai", action="store_true", help="apply DeepSeek rerank (costs ~CNY 0.005 per query, cached)")
+    ap.add_argument("--local", action="store_true", help="shelf: apply the local cross-encoder rerank")
     ap.add_argument("--holdout", action="store_true", help="evaluate only the holdout cases in holdout_queries.json")
     args = ap.parse_args()
+    global LOCAL_RERANK
+    LOCAL_RERANK = args.local
 
     modes = MODES if args.mode == "both" else (args.mode,)
     report = run_holdout(modes, args.only, args.ai) if args.holdout else run(modes, args.only, args.ai)

@@ -8,7 +8,7 @@
     {"id": "known-nanming", "type": "known_item", "query": "南明史",
      "grade2": ["南明史", "顾诚明史"], "grade1": ["明史", "明朝", "顾诚"]},
     {"id": "known-pinyin-santi", "type": "known_item", "query": "santi",
-     "grade2": ["刘慈欣三大长篇"], "grade1": ["\\|\\s*刘慈欣"]},
+     "grade2": ["三体", "刘慈欣三大长篇"], "grade1": ["\\|\\s*刘慈欣"]},
     {"id": "known-english-title", "type": "known_item", "query": "Designing Machine Learning Systems",
      "grade2": ["Designing Machine Learning Systems"], "grade1": ["机器学习系统", "machine learning system"]},
     {"id": "author-liucixin", "type": "author", "query": "刘慈欣科幻",

@@ -2,7 +2,7 @@
 Grow the search eval set with DeepSeek (tests/search_eval/generated_queries.json).
 
   generate  v4-pro writes ~10 natural-language queries per category, grounded in real titles from the library
-  label     pools the top 20 of shelf search and describe-to-recommend per query; v4-pro grades unjudged books 0/1/2
+  label     pools the top 40 of shelf search and top 20 of describe-to-recommend per query; v4-pro grades unjudged books 0/1/2
             (re-run after ranking changes: only new books get labeled)
   review    writes tests/search_eval/review/review.md (book titles; gitignored) for a 20-query human spot check
   verify    marks reviewed query ids as human-verified so they join the quality gate
@@ -107,9 +107,14 @@ def cmd_generate(per_category: int, seed: int) -> None:
         conn.close()
 
 
+# The shelf rerank reads the top 40, so a book it can lift into the top 10 must already be judged
+SHELF_POOL_DEPTH = 40
+
+
 def pool_candidates(query: str) -> List[Dict[str, Any]]:
     seen: Dict[int, Dict[str, Any]] = {}
-    for b in se.instant_search(q=query, page_size=20)["items"] + se.recommend_by_description(query, top_k=20)["items"]:
+    shelf = se.instant_search(q=query, page_size=SHELF_POOL_DEPTH)["items"]
+    for b in shelf + se.recommend_by_description(query, top_k=20)["items"]:
         seen.setdefault(int(b["id"]), b)
     return list(seen.values())
 
