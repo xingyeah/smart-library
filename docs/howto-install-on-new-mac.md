@@ -229,7 +229,7 @@ find "/path/to/书库盘/<书库目录>/旧书目录" -type f | wc -l
 | 模型下载失败 | `HF_ENDPOINT=https://hf-mirror.com ./install.sh`，或者从旧电脑拷 `data/models/` |
 | `relocate_paths.py` 报 `--map needs two absolute paths` | 每条规则必须是 `旧绝对路径=新绝对路径`，含空格的路径整条加引号 |
 | `verify` 报很多缺失文件，都在同一个目录 | 那个目录没拷全，或者改写规则写错了。补拷或补规则后重跑 |
-| 自动启动后书都打不开，日志里有 `Operation not permitted` | macOS 不让后台进程读外接盘。到「系统设置 › 隐私与安全性 › 文件和文件夹」（或「完全磁盘访问权限」）里允许 Python 或 bash，然后重启服务 |
+| 自动启动后书都打不开，阅读页提示「物理文件不存在或外部磁盘未挂载」，但终端里文件都在 | macOS 不让后台服务读外接盘。到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」点 `+`，按 `Cmd+Shift+G` 输入 `/bin/bash` 添加（服务由 bash 启动，Python 沿用它的权限），再 `launchctl kickstart -k gui/$(id -u)/com.smartlibrary.server`。Python 在选择窗口里是灰的，需要时用 `open -R "$(realpath .venv/bin/python)"` 在访达里找到它，直接拖进列表 |
 | 开机后服务一直在重启 | 外接盘比服务晚挂载。服务每 10 秒重试一次，盘挂上后会自动恢复；看 `data/server.log` |
 | `update.sh` 报有未提交的改动 | 新 Mac 上不要直接改代码。用 `git status` 看是什么，确认不要后 `git checkout -- <文件>` |
 
