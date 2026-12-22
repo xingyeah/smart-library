@@ -95,6 +95,23 @@ class IngestFlowTests(unittest.TestCase):
         copy = ingest.back_up_library(self.plan)
         self.assertEqual(sqlite3.connect(copy).execute("SELECT COUNT(*) FROM books").fetchone()[0], 1)
 
+    def test_backup_keeps_only_the_newest_sets(self):
+        backups = ingest.BACKUP_DIR
+        backups.mkdir()
+        for stamp in ("20260101-000000", "20260102-000000", "20260103-000000"):
+            (backups / f"library.db.bak-{stamp}-pre-ingest").write_bytes(b"db")
+            (backups / f"catalog.bak-{stamp}-pre-ingest.csv").write_bytes(b"csv")
+        (backups / "library-20260101-000000.db").write_bytes(b"daily")  # the daily backups are not ours to prune
+
+        ingest.back_up_library(self.plan)
+
+        names = sorted(p.name for p in backups.iterdir())
+        self.assertNotIn("library.db.bak-20260101-000000-pre-ingest", names)
+        self.assertNotIn("catalog.bak-20260101-000000-pre-ingest.csv", names)
+        self.assertIn("catalog.bak-20260102-000000-pre-ingest.csv", names)
+        self.assertIn("library-20260101-000000.db", names)
+        self.assertEqual(len([n for n in names if n.startswith("library.db.bak-")]), ingest.PRE_INGEST_BACKUPS_KEPT)
+
 
 if __name__ == "__main__":
     unittest.main()

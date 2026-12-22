@@ -25,6 +25,7 @@ INGEST_DEST_KEY = "zlib_ingest_dest_dir"
 DEEPSEEK_KEY_VARIABLE = "DEEPSEEK_API_KEY"
 SQLITE_TIMEOUT_SECONDS = 60
 TRANSLATE_WORKERS = "8"
+PRE_INGEST_BACKUPS_KEPT = 3  # each set is ~390 MB (database plus two catalogs) and nothing else removes them
 
 # Books the title translation has not seen and that still lack a Chinese name
 REGISTER_TITLES_SQL = (
@@ -93,7 +94,16 @@ def back_up_library(plan: IngestPlan) -> Path:
     for catalog in (CATALOG_CSV_PATH, CATALOG_XLSX_PATH):
         if catalog.exists():
             shutil.copy2(catalog, BACKUP_DIR / f"{catalog.stem}.bak-{stamp}-pre-ingest{catalog.suffix}")
+    _prune_pre_ingest_backups()
     return database_copy
+
+
+def _prune_pre_ingest_backups() -> None:
+    """Keep the newest PRE_INGEST_BACKUPS_KEPT sets; a set is every file carrying one run's timestamp."""
+    stamps = sorted(p.name[len("library.db.bak-"):-len("-pre-ingest")] for p in BACKUP_DIR.glob("library.db.bak-*-pre-ingest"))
+    for stamp in stamps[:-PRE_INGEST_BACKUPS_KEPT]:
+        for old in BACKUP_DIR.glob(f"*.bak-{stamp}-pre-ingest*"):
+            old.unlink()
 
 
 def _highest_book_id(db_path: Path) -> int:
