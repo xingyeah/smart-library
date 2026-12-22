@@ -1,13 +1,15 @@
 import json
 import logging
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import ai_search
 from database import get_conn
 from http_api.handlers.books import _qint, format_book_row
 from http_api.responses import send_json
 from search.interest import MAX_EXPLORATION_RATIO
+from search.local_rerank import rerank_locally
+from search.shelf import load_ai_meta
 from search_engine import (
     attach_ai_meta,
     interest_candidates,
@@ -45,24 +47,30 @@ def handle_post_recommend_describe(handler: Any, qs: Dict[str, List[str]], body:
     send_json(handler, res)
 
 
-def handle_post_search_ai_rerank(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """POST /api/search/ai_rerank: Cross-encoder reordering with LLM reasoning."""
+def _rerank_request(body: Dict[str, Any]) -> Tuple[str, List[int]]:
+    """(query, book ids) of a rerank request; no ids when the list is missing or malformed."""
     query = str(body.get("query") or "").strip()[:500]
     try:
-        ids = [int(x) for x in (body.get("ids") or [])][:30]
+        return query, [int(x) for x in (body.get("ids") or [])][:30]
     except (TypeError, ValueError):
-        ids = []
+        return query, []
+
+
+def _books_in_order(conn: Any, ids: List[int]) -> List[Dict[str, Any]]:
+    placeholders = ",".join("?" for _ in ids)
+    rows = {int(r["id"]): r for r in conn.execute(f"SELECT * FROM books WHERE id IN ({placeholders})", ids)}
+    return [format_book_row(rows[i]) for i in ids if i in rows]
+
+
+def handle_post_search_ai_rerank(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """POST /api/search/ai_rerank: DeepSeek reordering of the first search results."""
+    query, ids = _rerank_request(body)
     if not query or not ids:
         send_json(handler, {"ok": False, "reason": "empty"}, 400)
         return
     conn = get_conn()
     try:
-        ph = ",".join("?" for _ in ids)
-        rows = {
-            int(r["id"]): r
-            for r in conn.execute(f"SELECT * FROM books WHERE id IN ({ph})", ids)
-        }
-        items = attach_ai_meta([format_book_row(rows[i]) for i in ids if i in rows], conn)
+        items = attach_ai_meta(_books_in_order(conn, ids), conn)
     finally:
         conn.close()
     ranked, reason = ai_search.rerank(query, items, top_n=len(items))
@@ -79,6 +87,24 @@ def handle_post_search_ai_rerank(handler: Any, qs: Dict[str, List[str]], body: D
             },
         },
     )
+
+
+def handle_post_search_local_rerank(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """POST /api/search/local_rerank: reorder the first search results with the local cross-encoder (free, seconds)."""
+    query, ids = _rerank_request(body)
+    if not query or not ids:
+        send_json(handler, {"ok": False, "reason": "empty"}, 400)
+        return
+    conn = get_conn()
+    try:
+        items = _books_in_order(conn, ids)
+        meta = load_ai_meta(conn, ids)
+    finally:
+        conn.close()
+    for book in items:
+        book["_ai_meta"] = meta.get(int(book["id"])) or {}
+    ranked, reason = rerank_locally(query, items)
+    send_json(handler, {"ok": not reason, "reason": reason, "ids": [int(b["id"]) for b in ranked]})
 
 
 def _interest_config_error(body: Dict[str, Any]) -> Optional[str]:

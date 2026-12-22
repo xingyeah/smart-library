@@ -91,6 +91,7 @@
 |---|---|
 | `POST /api/recommend/describe` | 按一句话描述推荐：`description`、`top_k`、`language`、`ai`（是否加 DeepSeek 精排） |
 | `POST /api/search/ai_rerank` | DeepSeek 给搜索结果的前几本打分重排：`query`、`ids`（花钱，有缓存） |
+| `POST /api/search/local_rerank` | 用本地精排模型给搜索结果的前 20 本重排：`query`、`ids`（不花钱，要几秒）。没有重排时 `ok` 为 `false`，`reason` 是 `notneeded`（短查询）、`nomodel` 或 `busy` |
 | `GET /api/recommend/interests[?top_k=&language=]` | 按兴趣设置和标记过的书推荐 |
 | `POST /api/interests/config` | 保存请求体里出现的设置，并返回新的推荐。字段：`interest_prompt`、`preferred_categories`、`excluded_categories`（分类名数组）、`exploration_ratio`（截到 0 到 0.5）、`schedule_enabled`、`schedule_interval_hours`（至少 1）。类型不对返回 400 |
 | `POST /api/recommend/interests/ai` | DeepSeek 按兴趣挑 10 本并写理由（花钱） |

@@ -5,7 +5,7 @@ import {
 import { escapeHtml } from './utils.js';
 import { icon } from './icons.js';
 import { authorFilterChipHtml, generatePaginationItems, renderBookCard } from './shelf_render.js';
-import { aiRerankOn, applyShelfAiRerank, loadAiUsage, loadStats } from './api.js';
+import { applyShelfRerank, loadAiUsage, loadStats } from './api.js';
 import { loadInterestView } from './recommend.js';
 import { fillShelfGrid, isDesktopHome, renderHomeNav } from './home.js';
 import { parseCommand, renderCommandSuggest } from './home_command.js';
@@ -402,8 +402,8 @@ export async function loadShelfBooks(page = 1, opts = {}) {
     emptyHtml: `<div class="section-card" style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:30px;">没有找到。换个说法，或去掉一些筛选。</div>`,
   });
   renderCommandSuggest();
-  if (opts.ai && aiRerankOn() && shelfFilters.q && page === 1 && sort_by === 'relevance' && (d.items || []).length > 1) {
-    applyShelfAiRerank(d, bannerHtml, reqId).finally(() => stopSearching(reqId));
+  if (opts.ai && shelfFilters.q && page === 1 && sort_by === 'relevance' && (d.items || []).length > 1) {
+    applyShelfRerank(d, bannerHtml, reqId).finally(() => stopSearching(reqId));
   } else {
     stopSearching(reqId);
   }

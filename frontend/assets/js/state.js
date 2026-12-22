@@ -121,6 +121,13 @@ export const AI_FALLBACK_TEXT = {
   error: 'AI 精排暂时不可用，已保留标准检索',
 };
 
+export const LOCAL_RERANK_FALLBACK_TEXT = {
+  notneeded: '',
+  nomodel: '',
+  busy: '本地精排正忙，已保留标准检索',
+  error: '本地精排暂时不可用，已保留标准检索',
+};
+
 export const CATEGORIES = [
   '全部',
   '历史与地缘政治',

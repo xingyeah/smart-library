@@ -50,6 +50,7 @@ def _add_post_routes(router: Router) -> None:
     router.add("POST", r"/api/translate/batch", translate.handle_post_translate_batch)
     router.add("POST", r"/api/recommend/describe", recommend.handle_post_recommend_describe)
     router.add("POST", r"/api/search/ai_rerank", recommend.handle_post_search_ai_rerank)
+    router.add("POST", r"/api/search/local_rerank", recommend.handle_post_search_local_rerank)
     router.add("POST", r"/api/interests/config", recommend.handle_post_interests_config)
     router.add("POST", r"/api/recommend/interests/ai", recommend.handle_post_interests_ai)
     router.add("POST", r"/api/books/(?P<book_id>\d+)/progress", books.handle_post_book_progress)

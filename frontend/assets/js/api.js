@@ -1,4 +1,4 @@
-import { appState, shelfFilters, AI_FALLBACK_TEXT, SHELF_FILTER_GROUPS } from './state.js';
+import { appState, shelfFilters, AI_FALLBACK_TEXT, LOCAL_RERANK_FALLBACK_TEXT, SHELF_FILTER_GROUPS } from './state.js';
 import { generatePaginationItems } from './shelf_render.js';
 import { fillShelfGrid, renderHomeNav } from './home.js';
 import { updateOrganizeBanner, renderRunsTable } from './organize.js';
@@ -39,14 +39,49 @@ export async function aiRerankItems(query, items) {
   }
 }
 
-export async function applyShelfAiRerank(d, bannerHtml, reqId) {
+/** Reorders the first 20 books on the server's own model: free, but takes seconds. An empty status means nothing to say. */
+async function localRerankItems(query, items) {
+  const head = items.slice(0, 20);
+  try {
+    const r = await fetch('/api/search/local_rerank', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, ids: head.map(b => b.id) }),
+    });
+    const d = await r.json();
+    if (!d.ok) return { items, status: LOCAL_RERANK_FALLBACK_TEXT[d.reason] ?? LOCAL_RERANK_FALLBACK_TEXT.error, ok: false };
+    const byId = new Map(head.map(b => [b.id, b]));
+    const ranked = d.ids.map(id => byId.get(id)).filter(Boolean);
+    ranked.forEach((b, i) => { b.rank = i + 1; });
+    return { items: ranked.concat(items.slice(20)), status: '本地精排完成', ok: true };
+  } catch (e) {
+    console.error('localRerankItems error:', e);
+    return { items, status: LOCAL_RERANK_FALLBACK_TEXT.error, ok: false };
+  }
+}
+
+/** Second pass over a shelf search already on screen: DeepSeek when switched on, the local model when it is off or fails. */
+export async function applyShelfRerank(d, bannerHtml, reqId) {
   const info = document.getElementById('shelf-result-info');
   const base = info.innerText;
-  info.innerText = `${base} · AI 精排中…`;
-  const res = await aiRerankItems(shelfFilters.q, d.items);
-  if (reqId !== appState.shelfReqSeq) return;  // a newer search replaced this one
-  info.innerText = `${base} · ${res.status}`;
-  if (res.ok) fillShelfGrid(res.items, { showRank: true, isAiOrder: true, prefixHtml: bannerHtml });
+  const isStale = () => reqId !== appState.shelfReqSeq;  // a newer search replaced this one
+  const show = (res) => {
+    info.innerText = res.status ? `${base} · ${res.status}` : base;
+    if (res.ok) fillShelfGrid(res.items, { showRank: true, isAiOrder: true, prefixHtml: bannerHtml });
+  };
+  let aiFailure = '';
+  if (aiRerankOn()) {
+    info.innerText = `${base} · AI 精排中…`;
+    const res = await aiRerankItems(shelfFilters.q, d.items);
+    if (isStale()) return;
+    if (res.ok) { show(res); return; }
+    aiFailure = res.status;
+  }
+  info.innerText = `${base} · 本地精排中…`;
+  const res = await localRerankItems(shelfFilters.q, d.items);
+  if (isStale()) return;
+  if (aiFailure) res.status = res.ok ? 'AI 精排没有成功，已改用本地精排' : aiFailure;
+  show(res);
 }
 
 export async function loadAiUsage() {
