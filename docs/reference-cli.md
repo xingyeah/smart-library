@@ -136,7 +136,7 @@ enrich_ai.py report
 |---|---|
 | `backend/eval_search.py [--mode shelf\|describe\|both] [--only ID] [--save F] [--compare F] [-v] [--ai] [--local] [--holdout]` | 用 `tests/search_eval/queries.json` 的标注查询评估搜索。`--ai` 加上 DeepSeek 精排（花钱，有缓存），`--local` 给书架搜索加上本地精排（不花钱，要几分钟） |
 | `backend/eval_recommend.py [--save F] [--compare F]` | 评估兴趣推荐：藏起一部分标记过的书，看能排到第几 |
-| `backend/eval_build.py generate\|label\|review\|verify` | 用 DeepSeek 扩充评估查询集，写到 `tests/search_eval/generated_queries.json`（花钱） |
+| `backend/eval_build.py generate\|label\|review\|verify` | 用 DeepSeek 扩充评估查询集，写到 `tests/search_eval/generated_queries.json`（花钱）。`label --hand` 改为给 `queries.json` 里手写的查询逐本标注 |
 
 ## 相关
 

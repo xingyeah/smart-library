@@ -10,6 +10,7 @@ Grow the search eval set with DeepSeek (tests/search_eval/generated_queries.json
 Usage:
   .venv/bin/python backend/eval_build.py generate --per-category 10
   .venv/bin/python backend/eval_build.py label --workers 6
+  .venv/bin/python backend/eval_build.py label --hand       # the hand-written queries in queries.json
   .venv/bin/python backend/eval_build.py review --n 20
   .venv/bin/python backend/eval_build.py verify gen-03-02 gen-07-05 ...
 """
@@ -30,6 +31,7 @@ import search_engine as se  # noqa: E402
 from database import get_conn  # noqa: E402
 
 GEN_PATH = Path(__file__).resolve().parent.parent / "tests" / "search_eval" / "generated_queries.json"
+HAND_PATH = GEN_PATH.parent / "queries.json"
 REVIEW_DIR = GEN_PATH.parent / "review"
 QUERY_TYPES = {
     "known_item": "按书名找书（可以只记得部分书名）",
@@ -56,9 +58,9 @@ LABEL_SYSTEM = (
 _lock = threading.Lock()
 
 
-def load() -> Dict[str, Any]:
-    if GEN_PATH.exists():
-        return json.loads(GEN_PATH.read_text(encoding="utf-8"))
+def load(path: Path = GEN_PATH) -> Dict[str, Any]:
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
     return {
         "_doc": "DeepSeek-written queries; judged = {book_id: grade 0/1/2} pooled from shelf + describe top 20. "
         "verified = a human checked the labels; only verified queries count in the quality gate.",
@@ -66,10 +68,10 @@ def load() -> Dict[str, Any]:
     }
 
 
-def save(data: Dict[str, Any]) -> None:
-    tmp = GEN_PATH.with_suffix(".tmp")
+def save(data: Dict[str, Any], path: Path = GEN_PATH) -> None:
+    tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(GEN_PATH)
+    tmp.replace(path)
 
 
 def cmd_generate(per_category: int, seed: int) -> None:
@@ -141,8 +143,8 @@ def label_one(q: Dict[str, Any]) -> int:
     return len(grades)
 
 
-def cmd_label(workers: int, only: str) -> None:
-    data = load()
+def cmd_label(workers: int, only: str, path: Path = GEN_PATH) -> None:
+    data = load(path)
     se.warmup_search_engine()
     todo = [q for q in data["queries"] if not only or q["id"] == only]
     with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -155,8 +157,8 @@ def cmd_label(workers: int, only: str) -> None:
                 print(f"[{n}/{len(todo)}] {q['id']} FAILED: {e}", flush=True)
             if n % 10 == 0:
                 with _lock:
-                    save(data)
-    save(data)
+                    save(data, path)
+    save(data, path)
 
 
 def cmd_review(n: int, seed: int) -> None:
@@ -210,6 +212,7 @@ def main() -> None:
     lb = sub.add_parser("label")
     lb.add_argument("--workers", type=int, default=6)
     lb.add_argument("--only", default="")
+    lb.add_argument("--hand", action="store_true", help="label the hand-written queries in queries.json instead")
     rv = sub.add_parser("review")
     rv.add_argument("--n", type=int, default=20)
     rv.add_argument("--seed", type=int, default=7)
@@ -219,7 +222,7 @@ def main() -> None:
     if args.cmd == "generate":
         cmd_generate(args.per_category, args.seed)
     elif args.cmd == "label":
-        cmd_label(args.workers, args.only)
+        cmd_label(args.workers, args.only, HAND_PATH if args.hand else GEN_PATH)
     elif args.cmd == "review":
         cmd_review(args.n, args.seed)
     else:

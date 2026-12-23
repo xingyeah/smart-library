@@ -1,359 +1,359 @@
 {
  "shelf": {
   "n": 175,
-  "ndcg": 0.7009,
-  "p5": 0.7749,
+  "ndcg": 0.7163,
+  "p5": 0.7829,
   "hit3": 0.9086,
   "bad5": 0,
-  "p50_ms": 243,
+  "p50_ms": 231,
   "gate": {
    "n": 74,
-   "ndcg": 0.7338,
-   "p5": 0.7865,
+   "ndcg": 0.7703,
+   "p5": 0.8054,
    "hit3": 0.9189,
    "bad5": 0,
-   "p50_ms": 234
+   "p50_ms": 216
   },
   "queries": [
    {
     "id": "known-thinking-fast-slow",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.4585,
-    "p5": 0.2,
+    "ndcg": 0.5774,
+    "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 135
+    "ms": 125
    },
    {
     "id": "known-zhangjuzheng",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.6971,
-    "p5": 0.8,
+    "ndcg": 1.0,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 176
+    "ms": 164
    },
    {
     "id": "known-nanming",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.6268,
-    "p5": 0.4,
+    "ndcg": 1.0,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 135
+    "ms": 122
    },
    {
     "id": "known-pinyin-santi",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.7968,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 128
-   },
-   {
-    "id": "known-english-title",
-    "type": "known_item",
-    "gate": true,
-    "ndcg": 0.7268,
-    "p5": 0.2,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 703
-   },
-   {
-    "id": "author-liucixin",
-    "type": "author",
-    "gate": true,
-    "ndcg": 1.0,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 220
-   },
-   {
-    "id": "author-dalio",
-    "type": "author",
-    "gate": true,
-    "ndcg": 0.9317,
+    "ndcg": 0.8723,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
     "ms": 124
    },
    {
-    "id": "author-harari",
+    "id": "known-english-title",
+    "type": "known_item",
+    "gate": true,
+    "ndcg": 0.7631,
+    "p5": 0.4,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 693
+   },
+   {
+    "id": "author-liucixin",
     "type": "author",
     "gate": true,
-    "ndcg": 0.835,
+    "ndcg": 0.9368,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 234
+    "ms": 188
+   },
+   {
+    "id": "author-dalio",
+    "type": "author",
+    "gate": true,
+    "ndcg": 0.7268,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 115
+   },
+   {
+    "id": "author-harari",
+    "type": "author",
+    "gate": true,
+    "ndcg": 0.9382,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 223
    },
    {
     "id": "nl-ai-marketing",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.84,
+    "ndcg": 0.8922,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 302
+    "ms": 274
    },
    {
     "id": "nl-python-beginner",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6192,
-    "p5": 1.0,
-    "hit3": false,
+    "ndcg": 0.5209,
+    "p5": 0.6,
+    "hit3": true,
     "bad5": 0,
-    "ms": 297
+    "ms": 265
    },
    {
     "id": "nl-ming-figures",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.7368,
+    "ndcg": 0.5241,
     "p5": 1.0,
-    "hit3": true,
+    "hit3": false,
     "bad5": 0,
-    "ms": 284
+    "ms": 254
    },
    {
     "id": "nl-sleep-dream",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8141,
-    "p5": 1.0,
+    "ndcg": 0.7446,
+    "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 263
+    "ms": 236
    },
    {
     "id": "nl-value-investing",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.6499,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 285
-   },
-   {
-    "id": "nl-ml-beginner",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.6676,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 210
-   },
-   {
-    "id": "nl-behavioral-econ",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.3445,
-    "p5": 0.8,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 260
-   },
-   {
-    "id": "nl-cosmos",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 1.0,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 125
-   },
-   {
-    "id": "nl-negotiation",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.9052,
-    "p5": 0.8,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 259
-   },
-   {
-    "id": "nl-product-manager",
     "type": "nl",
     "gate": true,
     "ndcg": 0.8533,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 243
+    "ms": 262
    },
    {
-    "id": "nl-parenting",
+    "id": "nl-ml-beginner",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8392,
+    "ndcg": 0.8716,
     "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 251
-   },
-   {
-    "id": "nl-wwii",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.6616,
-    "p5": 0.8,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 325
-   },
-   {
-    "id": "nl-quantum-intro",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.5559,
-    "p5": 0.6,
     "hit3": true,
     "bad5": 0,
     "ms": 184
    },
    {
-    "id": "nl-taoism",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.8338,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 187
-   },
-   {
-    "id": "nl-stoic",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.6983,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 283
-   },
-   {
-    "id": "nl-llm",
+    "id": "nl-behavioral-econ",
     "type": "nl",
     "gate": true,
     "ndcg": 1.0,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 234
+    "ms": 253
+   },
+   {
+    "id": "nl-cosmos",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.8105,
+    "p5": 0.8,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 109
+   },
+   {
+    "id": "nl-negotiation",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.9537,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 228
+   },
+   {
+    "id": "nl-product-manager",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 1.0,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 230
+   },
+   {
+    "id": "nl-parenting",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.9364,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 235
+   },
+   {
+    "id": "nl-wwii",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.9511,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 283
+   },
+   {
+    "id": "nl-quantum-intro",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.6983,
+    "p5": 0.8,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 164
+   },
+   {
+    "id": "nl-taoism",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.8905,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 172
+   },
+   {
+    "id": "nl-stoic",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.91,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 250
+   },
+   {
+    "id": "nl-llm",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.6955,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 214
    },
    {
     "id": "nl-financial-crisis",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.5534,
+    "ndcg": 0.6747,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 319
+    "ms": 287
    },
    {
     "id": "nl-nutrition",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.7535,
+    "ndcg": 1.0,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 173
+    "ms": 164
    },
    {
     "id": "nl-mystery",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8624,
+    "ndcg": 0.8943,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 199
+    "ms": 186
    },
    {
     "id": "nl-rome",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8415,
+    "ndcg": 0.3554,
     "p5": 0.8,
-    "hit3": true,
+    "hit3": false,
     "bad5": 0,
-    "ms": 226
+    "ms": 216
    },
    {
     "id": "nl-anxiety",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6741,
+    "ndcg": 0.7478,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 173
+    "ms": 162
    },
    {
     "id": "nl-digital-marketing",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.5954,
+    "ndcg": 0.7407,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 354
+    "ms": 306
    },
    {
     "id": "nl-english-negotiation",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8416,
-    "p5": 0.8,
+    "ndcg": 1.0,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 545
+    "ms": 500
    },
    {
     "id": "nl-bitcoin-tech",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.5826,
-    "p5": 1.0,
-    "hit3": false,
+    "ndcg": 0.8297,
+    "p5": 0.8,
+    "hit3": true,
     "bad5": 0,
-    "ms": 222
+    "ms": 216
    },
    {
     "id": "nl-blockchain-principle",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6517,
+    "ndcg": 0.7838,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 270
+    "ms": 247
    },
    {
     "id": "nl-leadership",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.9014,
+    "ndcg": 0.9558,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 280
+    "ms": 261
    },
    {
     "id": "gen-00-00",
@@ -363,7 +363,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 226
+    "ms": 206
    },
    {
     "id": "gen-00-01",
@@ -373,7 +373,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 121
+    "ms": 109
    },
    {
     "id": "gen-00-02",
@@ -383,7 +383,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 257
+    "ms": 232
    },
    {
     "id": "gen-00-03",
@@ -393,7 +393,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 334
+    "ms": 301
    },
    {
     "id": "gen-00-04",
@@ -403,7 +403,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 245
+    "ms": 231
    },
    {
     "id": "gen-00-05",
@@ -413,7 +413,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 188
+    "ms": 166
    },
    {
     "id": "gen-00-06",
@@ -423,7 +423,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 219
+    "ms": 199
    },
    {
     "id": "gen-00-07",
@@ -433,7 +433,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 597
+    "ms": 584
    },
    {
     "id": "gen-00-08",
@@ -443,7 +443,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 246
+    "ms": 240
    },
    {
     "id": "gen-00-09",
@@ -453,7 +453,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 253
+    "ms": 250
    },
    {
     "id": "gen-01-00",
@@ -463,7 +463,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 185
+    "ms": 171
    },
    {
     "id": "gen-01-01",
@@ -473,7 +473,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 164
+    "ms": 157
    },
    {
     "id": "gen-01-02",
@@ -483,7 +483,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 232
+    "ms": 211
    },
    {
     "id": "gen-01-03",
@@ -493,7 +493,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 118
+    "ms": 111
    },
    {
     "id": "gen-01-04",
@@ -503,7 +503,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 608
+    "ms": 616
    },
    {
     "id": "gen-01-05",
@@ -513,7 +513,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 177
+    "ms": 162
    },
    {
     "id": "gen-01-06",
@@ -523,7 +523,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 276
+    "ms": 252
    },
    {
     "id": "gen-01-07",
@@ -533,7 +533,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 335
+    "ms": 307
    },
    {
     "id": "gen-01-08",
@@ -543,7 +543,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 352
+    "ms": 326
    },
    {
     "id": "gen-01-09",
@@ -553,7 +553,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 311
+    "ms": 274
    },
    {
     "id": "gen-02-00",
@@ -563,7 +563,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 285
+    "ms": 258
    },
    {
     "id": "gen-02-01",
@@ -573,7 +573,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 131
+    "ms": 112
    },
    {
     "id": "gen-02-02",
@@ -583,7 +583,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 170
+    "ms": 154
    },
    {
     "id": "gen-02-03",
@@ -593,7 +593,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 204
+    "ms": 189
    },
    {
     "id": "gen-02-04",
@@ -603,7 +603,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 583
+    "ms": 533
    },
    {
     "id": "gen-02-05",
@@ -613,7 +613,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 233
+    "ms": 219
    },
    {
     "id": "gen-02-06",
@@ -623,7 +623,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 250
+    "ms": 236
    },
    {
     "id": "gen-02-07",
@@ -633,7 +633,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 286
+    "ms": 261
    },
    {
     "id": "gen-02-08",
@@ -643,7 +643,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 182
+    "ms": 169
    },
    {
     "id": "gen-02-09",
@@ -653,7 +653,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 335
+    "ms": 292
    },
    {
     "id": "gen-03-00",
@@ -663,7 +663,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 164
+    "ms": 145
    },
    {
     "id": "gen-03-01",
@@ -673,7 +673,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 240
+    "ms": 209
    },
    {
     "id": "gen-03-02",
@@ -683,7 +683,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 242
+    "ms": 205
    },
    {
     "id": "gen-03-03",
@@ -693,7 +693,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 123
+    "ms": 107
    },
    {
     "id": "gen-03-04",
@@ -703,7 +703,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 735
+    "ms": 678
    },
    {
     "id": "gen-03-05",
@@ -713,7 +713,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 216
+    "ms": 200
    },
    {
     "id": "gen-03-06",
@@ -723,7 +723,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 298
+    "ms": 263
    },
    {
     "id": "gen-03-07",
@@ -733,7 +733,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 275
+    "ms": 253
    },
    {
     "id": "gen-03-08",
@@ -743,7 +743,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 337
+    "ms": 305
    },
    {
     "id": "gen-03-09",
@@ -753,7 +753,7 @@
     "p5": 0.2,
     "hit3": false,
     "bad5": 0,
-    "ms": 193
+    "ms": 173
    },
    {
     "id": "gen-04-00",
@@ -763,7 +763,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 329
+    "ms": 310
    },
    {
     "id": "gen-04-01",
@@ -773,7 +773,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 116
+    "ms": 114
    },
    {
     "id": "gen-04-02",
@@ -783,7 +783,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 185
+    "ms": 174
    },
    {
     "id": "gen-04-03",
@@ -793,7 +793,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 240
+    "ms": 232
    },
    {
     "id": "gen-04-04",
@@ -813,7 +813,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 311
+    "ms": 282
    },
    {
     "id": "gen-04-06",
@@ -823,7 +823,7 @@
     "p5": 0.2,
     "hit3": false,
     "bad5": 0,
-    "ms": 113
+    "ms": 106
    },
    {
     "id": "gen-04-07",
@@ -833,7 +833,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 122
+    "ms": 114
    },
    {
     "id": "gen-04-08",
@@ -843,7 +843,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 579
+    "ms": 561
    },
    {
     "id": "gen-04-09",
@@ -853,7 +853,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 244
+    "ms": 230
    },
    {
     "id": "gen-05-00",
@@ -863,7 +863,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 168
+    "ms": 153
    },
    {
     "id": "gen-05-01",
@@ -873,7 +873,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 163
+    "ms": 157
    },
    {
     "id": "gen-05-02",
@@ -883,7 +883,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 166
+    "ms": 160
    },
    {
     "id": "gen-05-03",
@@ -893,7 +893,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 234
+    "ms": 229
    },
    {
     "id": "gen-05-04",
@@ -903,7 +903,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 244
+    "ms": 233
    },
    {
     "id": "gen-05-05",
@@ -913,7 +913,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 134
+    "ms": 120
    },
    {
     "id": "gen-05-06",
@@ -923,7 +923,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 114
+    "ms": 103
    },
    {
     "id": "gen-05-07",
@@ -933,7 +933,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 422
+    "ms": 398
    },
    {
     "id": "gen-05-08",
@@ -943,7 +943,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 174
+    "ms": 167
    },
    {
     "id": "gen-05-09",
@@ -953,7 +953,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 254
+    "ms": 244
    },
    {
     "id": "gen-06-00",
@@ -963,7 +963,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 219
+    "ms": 209
    },
    {
     "id": "gen-06-01",
@@ -973,7 +973,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 122
+    "ms": 112
    },
    {
     "id": "gen-06-02",
@@ -983,7 +983,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 216
+    "ms": 213
    },
    {
     "id": "gen-06-03",
@@ -993,7 +993,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 218
+    "ms": 197
    },
    {
     "id": "gen-06-04",
@@ -1003,7 +1003,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 578
+    "ms": 547
    },
    {
     "id": "gen-06-05",
@@ -1013,7 +1013,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 251
+    "ms": 242
    },
    {
     "id": "gen-06-06",
@@ -1023,7 +1023,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 313
+    "ms": 297
    },
    {
     "id": "gen-06-07",
@@ -1033,7 +1033,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 240
+    "ms": 231
    },
    {
     "id": "gen-06-08",
@@ -1043,7 +1043,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 317
+    "ms": 277
    },
    {
     "id": "gen-06-09",
@@ -1053,7 +1053,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 312
+    "ms": 278
    },
    {
     "id": "gen-07-00",
@@ -1063,7 +1063,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 288
+    "ms": 272
    },
    {
     "id": "gen-07-01",
@@ -1073,7 +1073,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 238
+    "ms": 229
    },
    {
     "id": "gen-07-02",
@@ -1083,7 +1083,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 240
+    "ms": 234
    },
    {
     "id": "gen-07-03",
@@ -1093,7 +1093,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 129
+    "ms": 125
    },
    {
     "id": "gen-07-04",
@@ -1103,7 +1103,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 516
+    "ms": 513
    },
    {
     "id": "gen-07-05",
@@ -1113,7 +1113,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 210
+    "ms": 208
    },
    {
     "id": "gen-07-06",
@@ -1143,7 +1143,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 267
+    "ms": 250
    },
    {
     "id": "gen-07-09",
@@ -1153,7 +1153,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 156
+    "ms": 149
    },
    {
     "id": "gen-08-00",
@@ -1163,7 +1163,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 207
+    "ms": 191
    },
    {
     "id": "gen-08-01",
@@ -1173,7 +1173,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 199
+    "ms": 190
    },
    {
     "id": "gen-08-02",
@@ -1183,7 +1183,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 163
+    "ms": 161
    },
    {
     "id": "gen-08-03",
@@ -1193,7 +1193,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 211
+    "ms": 209
    },
    {
     "id": "gen-08-04",
@@ -1203,7 +1203,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 103
+    "ms": 99
    },
    {
     "id": "gen-08-05",
@@ -1213,7 +1213,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 562
+    "ms": 549
    },
    {
     "id": "gen-08-06",
@@ -1223,7 +1223,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 205
+    "ms": 222
    },
    {
     "id": "gen-08-07",
@@ -1233,7 +1233,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 181
+    "ms": 180
    },
    {
     "id": "gen-08-08",
@@ -1243,7 +1243,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 171
+    "ms": 167
    },
    {
     "id": "gen-08-09",
@@ -1253,7 +1253,7 @@
     "p5": 0.4,
     "hit3": false,
     "bad5": 0,
-    "ms": 186
+    "ms": 178
    },
    {
     "id": "gen-09-00",
@@ -1263,7 +1263,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 172
+    "ms": 150
    },
    {
     "id": "gen-09-01",
@@ -1273,7 +1273,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 191
+    "ms": 179
    },
    {
     "id": "gen-09-02",
@@ -1283,7 +1283,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 223
+    "ms": 219
    },
    {
     "id": "gen-09-03",
@@ -1293,7 +1293,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 248
+    "ms": 228
    },
    {
     "id": "gen-09-04",
@@ -1303,7 +1303,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 547
+    "ms": 529
    },
    {
     "id": "gen-09-05",
@@ -1313,7 +1313,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 243
+    "ms": 241
    },
    {
     "id": "gen-09-06",
@@ -1323,7 +1323,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 313
+    "ms": 303
    },
    {
     "id": "gen-09-07",
@@ -1333,7 +1333,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 260
+    "ms": 251
    },
    {
     "id": "gen-09-08",
@@ -1343,7 +1343,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 169
+    "ms": 164
    },
    {
     "id": "gen-09-09",
@@ -1353,7 +1353,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 211
+    "ms": 207
    },
    {
     "id": "gen-10-00",
@@ -1363,7 +1363,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 263
+    "ms": 246
    },
    {
     "id": "gen-10-01",
@@ -1373,7 +1373,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 136
+    "ms": 130
    },
    {
     "id": "gen-10-02",
@@ -1383,7 +1383,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 294
+    "ms": 276
    },
    {
     "id": "gen-10-03",
@@ -1393,7 +1393,7 @@
     "p5": 0.6,
     "hit3": false,
     "bad5": 0,
-    "ms": 327
+    "ms": 314
    },
    {
     "id": "gen-10-04",
@@ -1403,7 +1403,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 708
+    "ms": 716
    },
    {
     "id": "gen-10-05",
@@ -1413,7 +1413,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 168
+    "ms": 169
    },
    {
     "id": "gen-10-06",
@@ -1423,7 +1423,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 332
+    "ms": 325
    },
    {
     "id": "gen-10-07",
@@ -1433,7 +1433,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 267
+    "ms": 263
    },
    {
     "id": "gen-10-08",
@@ -1443,7 +1443,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 323
+    "ms": 318
    },
    {
     "id": "gen-10-09",
@@ -1453,7 +1453,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 319
+    "ms": 301
    },
    {
     "id": "gen-11-00",
@@ -1463,7 +1463,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 245
+    "ms": 226
    },
    {
     "id": "gen-11-01",
@@ -1473,7 +1473,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 216
+    "ms": 200
    },
    {
     "id": "gen-11-02",
@@ -1483,7 +1483,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 182
+    "ms": 174
    },
    {
     "id": "gen-11-03",
@@ -1493,7 +1493,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 218
+    "ms": 206
    },
    {
     "id": "gen-11-04",
@@ -1503,7 +1503,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 583
+    "ms": 557
    },
    {
     "id": "gen-11-05",
@@ -1513,7 +1513,7 @@
     "p5": 0.8,
     "hit3": false,
     "bad5": 0,
-    "ms": 180
+    "ms": 156
    },
    {
     "id": "gen-11-06",
@@ -1523,7 +1523,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 309
+    "ms": 293
    },
    {
     "id": "gen-11-07",
@@ -1533,7 +1533,7 @@
     "p5": 0.8,
     "hit3": false,
     "bad5": 0,
-    "ms": 291
+    "ms": 278
    },
    {
     "id": "gen-11-08",
@@ -1543,7 +1543,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 261
+    "ms": 255
    },
    {
     "id": "gen-11-09",
@@ -1553,7 +1553,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 329
+    "ms": 320
    },
    {
     "id": "gen-12-00",
@@ -1563,7 +1563,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 351
+    "ms": 326
    },
    {
     "id": "gen-12-01",
@@ -1573,7 +1573,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 230
+    "ms": 218
    },
    {
     "id": "gen-12-02",
@@ -1583,7 +1583,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 317
+    "ms": 294
    },
    {
     "id": "gen-12-03",
@@ -1593,7 +1593,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 327
+    "ms": 318
    },
    {
     "id": "gen-12-04",
@@ -1603,7 +1603,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 256
+    "ms": 240
    },
    {
     "id": "gen-12-05",
@@ -1613,7 +1613,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 275
+    "ms": 261
    },
    {
     "id": "gen-12-06",
@@ -1623,7 +1623,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 320
+    "ms": 291
    },
    {
     "id": "gen-12-07",
@@ -1633,7 +1633,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 224
+    "ms": 201
    },
    {
     "id": "gen-12-08",
@@ -1643,7 +1643,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 240
+    "ms": 224
    },
    {
     "id": "gen-12-09",
@@ -1653,7 +1653,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 612
+    "ms": 619
    },
    {
     "id": "gen-12-10",
@@ -1663,7 +1663,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 116
+    "ms": 111
    },
    {
     "id": "gen-13-00",
@@ -1673,7 +1673,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 313
+    "ms": 310
    },
    {
     "id": "gen-13-01",
@@ -1683,7 +1683,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 298
+    "ms": 279
    },
    {
     "id": "gen-13-02",
@@ -1693,7 +1693,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 324
+    "ms": 295
    },
    {
     "id": "gen-13-03",
@@ -1703,7 +1703,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 266
+    "ms": 268
    },
    {
     "id": "gen-13-04",
@@ -1713,7 +1713,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 758
+    "ms": 721
    },
    {
     "id": "gen-13-05",
@@ -1723,7 +1723,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 239
+    "ms": 235
    },
    {
     "id": "gen-13-06",
@@ -1733,7 +1733,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 317
+    "ms": 312
    },
    {
     "id": "gen-13-07",
@@ -1743,7 +1743,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 289
+    "ms": 288
    },
    {
     "id": "gen-13-08",
@@ -1753,7 +1753,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 273
+    "ms": 269
    },
    {
     "id": "gen-13-09",
@@ -1763,365 +1763,365 @@
     "p5": 0.8,
     "hit3": false,
     "bad5": 0,
-    "ms": 324
+    "ms": 318
    }
   ]
  },
  "describe": {
   "n": 175,
-  "ndcg": 0.7052,
-  "p5": 0.7909,
-  "hit3": 0.9314,
+  "ndcg": 0.7221,
+  "p5": 0.8011,
+  "hit3": 0.9371,
   "bad5": 0,
-  "p50_ms": 1151,
+  "p50_ms": 1075,
   "gate": {
    "n": 74,
-   "ndcg": 0.7336,
-   "p5": 0.7919,
-   "hit3": 0.9595,
+   "ndcg": 0.7735,
+   "p5": 0.8162,
+   "hit3": 0.973,
    "bad5": 0,
-   "p50_ms": 1156
+   "p50_ms": 1053
   },
   "queries": [
    {
     "id": "known-thinking-fast-slow",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.4585,
-    "p5": 0.2,
+    "ndcg": 0.5774,
+    "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 82
+    "ms": 81
    },
    {
     "id": "known-zhangjuzheng",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.6971,
-    "p5": 0.8,
+    "ndcg": 1.0,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 149
+    "ms": 145
    },
    {
     "id": "known-nanming",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.6268,
-    "p5": 0.4,
+    "ndcg": 1.0,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 106
+    "ms": 104
    },
    {
     "id": "known-pinyin-santi",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.4284,
+    "ndcg": 0.4725,
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 111
+    "ms": 109
    },
    {
     "id": "known-english-title",
     "type": "known_item",
     "gate": true,
-    "ndcg": 0.796,
-    "p5": 0.4,
+    "ndcg": 0.7959,
+    "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 3871
+    "ms": 2132
    },
    {
     "id": "author-liucixin",
     "type": "author",
     "gate": true,
-    "ndcg": 0.7227,
+    "ndcg": 0.6996,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1218
+    "ms": 1027
    },
    {
     "id": "author-dalio",
     "type": "author",
     "gate": true,
-    "ndcg": 0.9233,
+    "ndcg": 0.7454,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 102
+    "ms": 94
    },
    {
     "id": "author-harari",
     "type": "author",
     "gate": true,
-    "ndcg": 0.835,
+    "ndcg": 0.909,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1143
+    "ms": 1099
    },
    {
     "id": "nl-ai-marketing",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8545,
+    "ndcg": 0.8922,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1145
+    "ms": 1095
    },
    {
     "id": "nl-python-beginner",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6329,
-    "p5": 1.0,
-    "hit3": false,
+    "ndcg": 0.4554,
+    "p5": 0.8,
+    "hit3": true,
     "bad5": 0,
-    "ms": 1156
+    "ms": 1072
    },
    {
     "id": "nl-ming-figures",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6764,
+    "ndcg": 0.5423,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 244
+    "ms": 222
    },
    {
     "id": "nl-sleep-dream",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8783,
-    "p5": 1.0,
+    "ndcg": 0.7772,
+    "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1128
+    "ms": 1042
    },
    {
     "id": "nl-value-investing",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.5924,
+    "ndcg": 0.9266,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1189
+    "ms": 1085
    },
    {
     "id": "nl-ml-beginner",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6676,
+    "ndcg": 0.8697,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1102
+    "ms": 997
    },
    {
     "id": "nl-behavioral-econ",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.3192,
-    "p5": 0.6,
-    "hit3": false,
+    "ndcg": 1.0,
+    "p5": 1.0,
+    "hit3": true,
     "bad5": 0,
-    "ms": 1351
+    "ms": 1063
    },
    {
     "id": "nl-cosmos",
     "type": "nl",
     "gate": true,
-    "ndcg": 1.0,
-    "p5": 1.0,
+    "ndcg": 0.8202,
+    "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1394
+    "ms": 919
    },
    {
     "id": "nl-negotiation",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8512,
-    "p5": 0.8,
+    "ndcg": 1.0,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1380
+    "ms": 1037
    },
    {
     "id": "nl-product-manager",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8109,
+    "ndcg": 0.9576,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1421
+    "ms": 1031
    },
    {
     "id": "nl-parenting",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8392,
+    "ndcg": 0.9364,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1291
+    "ms": 1142
    },
    {
     "id": "nl-wwii",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6537,
-    "p5": 0.8,
+    "ndcg": 0.9432,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1397
+    "ms": 1124
    },
    {
     "id": "nl-quantum-intro",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.5478,
-    "p5": 0.4,
+    "ndcg": 0.6922,
+    "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1258
+    "ms": 1002
    },
    {
     "id": "nl-taoism",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8275,
+    "ndcg": 0.9008,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1296
+    "ms": 990
    },
    {
     "id": "nl-stoic",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6983,
+    "ndcg": 0.91,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 224
+    "ms": 215
    },
    {
     "id": "nl-llm",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.7064,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 1107
+   },
+   {
+    "id": "nl-financial-crisis",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.6951,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 1130
+   },
+   {
+    "id": "nl-nutrition",
     "type": "nl",
     "gate": true,
     "ndcg": 1.0,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1250
-   },
-   {
-    "id": "nl-financial-crisis",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.5433,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 1372
-   },
-   {
-    "id": "nl-nutrition",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.7557,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 1150
+    "ms": 995
    },
    {
     "id": "nl-mystery",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8624,
+    "ndcg": 0.8943,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 1023
+   },
+   {
+    "id": "nl-rome",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.3693,
+    "p5": 0.8,
+    "hit3": false,
+    "bad5": 0,
+    "ms": 1066
+   },
+   {
+    "id": "nl-anxiety",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.7623,
+    "p5": 1.0,
+    "hit3": true,
+    "bad5": 0,
+    "ms": 1018
+   },
+   {
+    "id": "nl-digital-marketing",
+    "type": "nl",
+    "gate": true,
+    "ndcg": 0.7407,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
     "ms": 1132
    },
    {
-    "id": "nl-rome",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.8553,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 1084
-   },
-   {
-    "id": "nl-anxiety",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.6868,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 1166
-   },
-   {
-    "id": "nl-digital-marketing",
-    "type": "nl",
-    "gate": true,
-    "ndcg": 0.5967,
-    "p5": 1.0,
-    "hit3": true,
-    "bad5": 0,
-    "ms": 1365
-   },
-   {
     "id": "nl-english-negotiation",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8512,
-    "p5": 0.8,
+    "ndcg": 1.0,
+    "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1230
+    "ms": 1121
    },
    {
     "id": "nl-bitcoin-tech",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6087,
-    "p5": 1.0,
+    "ndcg": 0.8375,
+    "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1187
+    "ms": 1042
    },
    {
     "id": "nl-blockchain-principle",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.6575,
+    "ndcg": 0.8146,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1250
+    "ms": 1109
    },
    {
     "id": "nl-leadership",
     "type": "nl",
     "gate": true,
-    "ndcg": 0.8944,
+    "ndcg": 0.9537,
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1278
+    "ms": 1078
    },
    {
     "id": "gen-00-00",
@@ -2131,7 +2131,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1189
+    "ms": 1048
    },
    {
     "id": "gen-00-01",
@@ -2141,7 +2141,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 97
+    "ms": 94
    },
    {
     "id": "gen-00-02",
@@ -2151,7 +2151,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1243
+    "ms": 1055
    },
    {
     "id": "gen-00-03",
@@ -2161,7 +2161,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1273
+    "ms": 1115
    },
    {
     "id": "gen-00-04",
@@ -2171,7 +2171,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1149
+    "ms": 1056
    },
    {
     "id": "gen-00-05",
@@ -2181,7 +2181,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1098
+    "ms": 1043
    },
    {
     "id": "gen-00-06",
@@ -2191,7 +2191,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1238
+    "ms": 1076
    },
    {
     "id": "gen-00-07",
@@ -2201,7 +2201,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 1341
+    "ms": 1191
    },
    {
     "id": "gen-00-08",
@@ -2211,7 +2211,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1156
+    "ms": 1072
    },
    {
     "id": "gen-00-09",
@@ -2221,7 +2221,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1168
+    "ms": 1096
    },
    {
     "id": "gen-01-00",
@@ -2231,7 +2231,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1100
+    "ms": 1011
    },
    {
     "id": "gen-01-01",
@@ -2241,7 +2241,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1092
+    "ms": 1029
    },
    {
     "id": "gen-01-02",
@@ -2251,7 +2251,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1139
+    "ms": 1039
    },
    {
     "id": "gen-01-03",
@@ -2261,7 +2261,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1048
+    "ms": 954
    },
    {
     "id": "gen-01-04",
@@ -2271,7 +2271,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2284
+    "ms": 2217
    },
    {
     "id": "gen-01-05",
@@ -2281,7 +2281,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1177
+    "ms": 1017
    },
    {
     "id": "gen-01-06",
@@ -2291,7 +2291,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1205
+    "ms": 1087
    },
    {
     "id": "gen-01-07",
@@ -2301,7 +2301,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1242
+    "ms": 1158
    },
    {
     "id": "gen-01-08",
@@ -2311,7 +2311,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1227
+    "ms": 1173
    },
    {
     "id": "gen-01-09",
@@ -2321,7 +2321,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1222
+    "ms": 1099
    },
    {
     "id": "gen-02-00",
@@ -2331,7 +2331,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1195
+    "ms": 1068
    },
    {
     "id": "gen-02-01",
@@ -2341,7 +2341,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1055
+    "ms": 980
    },
    {
     "id": "gen-02-02",
@@ -2351,7 +2351,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 1151
+    "ms": 1008
    },
    {
     "id": "gen-02-03",
@@ -2361,7 +2361,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1130
+    "ms": 1060
    },
    {
     "id": "gen-02-04",
@@ -2371,7 +2371,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 2362
+    "ms": 2057
    },
    {
     "id": "gen-02-05",
@@ -2381,7 +2381,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1174
+    "ms": 1075
    },
    {
     "id": "gen-02-06",
@@ -2391,7 +2391,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1229
+    "ms": 1104
    },
    {
     "id": "gen-02-07",
@@ -2401,7 +2401,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1211
+    "ms": 1111
    },
    {
     "id": "gen-02-08",
@@ -2411,7 +2411,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1115
+    "ms": 1001
    },
    {
     "id": "gen-02-09",
@@ -2421,7 +2421,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1238
+    "ms": 1138
    },
    {
     "id": "gen-03-00",
@@ -2431,7 +2431,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1298
+    "ms": 1047
    },
    {
     "id": "gen-03-01",
@@ -2441,7 +2441,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1183
+    "ms": 1121
    },
    {
     "id": "gen-03-02",
@@ -2451,7 +2451,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1136
+    "ms": 1066
    },
    {
     "id": "gen-03-03",
@@ -2461,7 +2461,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1076
+    "ms": 971
    },
    {
     "id": "gen-03-04",
@@ -2471,7 +2471,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 2280
+    "ms": 2204
    },
    {
     "id": "gen-03-05",
@@ -2481,7 +2481,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1126
+    "ms": 1142
    },
    {
     "id": "gen-03-06",
@@ -2491,7 +2491,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1163
+    "ms": 1104
    },
    {
     "id": "gen-03-07",
@@ -2501,7 +2501,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1174
+    "ms": 1121
    },
    {
     "id": "gen-03-08",
@@ -2511,7 +2511,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1194
+    "ms": 1148
    },
    {
     "id": "gen-03-09",
@@ -2521,7 +2521,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1088
+    "ms": 1110
    },
    {
     "id": "gen-04-00",
@@ -2531,7 +2531,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1213
+    "ms": 1142
    },
    {
     "id": "gen-04-01",
@@ -2541,7 +2541,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 99
+    "ms": 93
    },
    {
     "id": "gen-04-02",
@@ -2551,7 +2551,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1072
+    "ms": 1011
    },
    {
     "id": "gen-04-03",
@@ -2561,7 +2561,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1133
+    "ms": 1074
    },
    {
     "id": "gen-04-04",
@@ -2571,7 +2571,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1051
+    "ms": 1044
    },
    {
     "id": "gen-04-05",
@@ -2581,7 +2581,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1261
+    "ms": 1127
    },
    {
     "id": "gen-04-06",
@@ -2591,7 +2591,7 @@
     "p5": 0.4,
     "hit3": false,
     "bad5": 0,
-    "ms": 1023
+    "ms": 943
    },
    {
     "id": "gen-04-07",
@@ -2601,7 +2601,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1077
+    "ms": 1017
    },
    {
     "id": "gen-04-08",
@@ -2611,7 +2611,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2174
+    "ms": 2058
    },
    {
     "id": "gen-04-09",
@@ -2621,7 +2621,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1107
+    "ms": 1053
    },
    {
     "id": "gen-05-00",
@@ -2631,7 +2631,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1057
+    "ms": 988
    },
    {
     "id": "gen-05-01",
@@ -2641,7 +2641,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1043
+    "ms": 1001
    },
    {
     "id": "gen-05-02",
@@ -2651,7 +2651,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1041
+    "ms": 1014
    },
    {
     "id": "gen-05-03",
@@ -2661,7 +2661,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1099
+    "ms": 1069
    },
    {
     "id": "gen-05-04",
@@ -2671,7 +2671,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1114
+    "ms": 1084
    },
    {
     "id": "gen-05-05",
@@ -2681,7 +2681,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1010
+    "ms": 966
    },
    {
     "id": "gen-05-06",
@@ -2691,7 +2691,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1105
+    "ms": 970
    },
    {
     "id": "gen-05-07",
@@ -2701,7 +2701,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2028
+    "ms": 1944
    },
    {
     "id": "gen-05-08",
@@ -2711,7 +2711,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1085
+    "ms": 1037
    },
    {
     "id": "gen-05-09",
@@ -2721,7 +2721,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1208
+    "ms": 1094
    },
    {
     "id": "gen-06-00",
@@ -2731,7 +2731,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1110
+    "ms": 1031
    },
    {
     "id": "gen-06-01",
@@ -2751,7 +2751,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1099
+    "ms": 1346
    },
    {
     "id": "gen-06-03",
@@ -2761,7 +2761,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1086
+    "ms": 1044
    },
    {
     "id": "gen-06-04",
@@ -2771,7 +2771,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2229
+    "ms": 2309
    },
    {
     "id": "gen-06-05",
@@ -2781,7 +2781,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1198
+    "ms": 1081
    },
    {
     "id": "gen-06-06",
@@ -2791,7 +2791,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1170
+    "ms": 1220
    },
    {
     "id": "gen-06-07",
@@ -2801,7 +2801,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1106
+    "ms": 1072
    },
    {
     "id": "gen-06-08",
@@ -2811,7 +2811,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1179
+    "ms": 1101
    },
    {
     "id": "gen-06-09",
@@ -2821,7 +2821,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1157
+    "ms": 1124
    },
    {
     "id": "gen-07-00",
@@ -2831,7 +2831,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1173
+    "ms": 1088
    },
    {
     "id": "gen-07-01",
@@ -2841,7 +2841,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1131
+    "ms": 1075
    },
    {
     "id": "gen-07-02",
@@ -2851,7 +2851,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1126
+    "ms": 1048
    },
    {
     "id": "gen-07-03",
@@ -2861,7 +2861,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1037
+    "ms": 967
    },
    {
     "id": "gen-07-04",
@@ -2871,7 +2871,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2076
+    "ms": 1975
    },
    {
     "id": "gen-07-05",
@@ -2881,7 +2881,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1087
+    "ms": 1049
    },
    {
     "id": "gen-07-06",
@@ -2891,7 +2891,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1051
+    "ms": 978
    },
    {
     "id": "gen-07-07",
@@ -2901,7 +2901,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1159
+    "ms": 1104
    },
    {
     "id": "gen-07-08",
@@ -2911,7 +2911,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1134
+    "ms": 1071
    },
    {
     "id": "gen-07-09",
@@ -2921,7 +2921,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1017
+    "ms": 992
    },
    {
     "id": "gen-08-00",
@@ -2931,7 +2931,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1101
+    "ms": 1032
    },
    {
     "id": "gen-08-01",
@@ -2941,7 +2941,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1093
+    "ms": 1014
    },
    {
     "id": "gen-08-02",
@@ -2951,7 +2951,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1035
+    "ms": 980
    },
    {
     "id": "gen-08-03",
@@ -2961,7 +2961,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1069
+    "ms": 1034
    },
    {
     "id": "gen-08-04",
@@ -2971,7 +2971,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 974
+    "ms": 939
    },
    {
     "id": "gen-08-05",
@@ -2981,7 +2981,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 2091
+    "ms": 2085
    },
    {
     "id": "gen-08-06",
@@ -2991,7 +2991,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1065
+    "ms": 1021
    },
    {
     "id": "gen-08-07",
@@ -3001,7 +3001,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1076
+    "ms": 1004
    },
    {
     "id": "gen-08-08",
@@ -3011,7 +3011,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1034
+    "ms": 1013
    },
    {
     "id": "gen-08-09",
@@ -3021,7 +3021,7 @@
     "p5": 0.6,
     "hit3": false,
     "bad5": 0,
-    "ms": 1123
+    "ms": 1034
    },
    {
     "id": "gen-09-00",
@@ -3031,7 +3031,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1037
+    "ms": 1004
    },
    {
     "id": "gen-09-01",
@@ -3041,7 +3041,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1059
+    "ms": 1094
    },
    {
     "id": "gen-09-02",
@@ -3051,7 +3051,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1097
+    "ms": 1043
    },
    {
     "id": "gen-09-03",
@@ -3061,7 +3061,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1099
+    "ms": 1140
    },
    {
     "id": "gen-09-04",
@@ -3071,7 +3071,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1204
+    "ms": 1172
    },
    {
     "id": "gen-09-05",
@@ -3081,7 +3081,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1120
+    "ms": 1099
    },
    {
     "id": "gen-09-06",
@@ -3091,7 +3091,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1186
+    "ms": 1235
    },
    {
     "id": "gen-09-07",
@@ -3101,7 +3101,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1216
+    "ms": 1149
    },
    {
     "id": "gen-09-08",
@@ -3111,7 +3111,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1223
+    "ms": 1077
    },
    {
     "id": "gen-09-09",
@@ -3121,7 +3121,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1211
+    "ms": 1026
    },
    {
     "id": "gen-10-00",
@@ -3131,7 +3131,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1176
+    "ms": 1121
    },
    {
     "id": "gen-10-01",
@@ -3141,7 +3141,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1160
+    "ms": 999
    },
    {
     "id": "gen-10-02",
@@ -3151,7 +3151,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1166
+    "ms": 1119
    },
    {
     "id": "gen-10-03",
@@ -3161,7 +3161,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1386
+    "ms": 1130
    },
    {
     "id": "gen-10-04",
@@ -3171,7 +3171,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2227
+    "ms": 2138
    },
    {
     "id": "gen-10-05",
@@ -3181,7 +3181,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1047
+    "ms": 994
    },
    {
     "id": "gen-10-06",
@@ -3191,7 +3191,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1237
+    "ms": 1163
    },
    {
     "id": "gen-10-07",
@@ -3201,7 +3201,7 @@
     "p5": 0.4,
     "hit3": true,
     "bad5": 0,
-    "ms": 1133
+    "ms": 1082
    },
    {
     "id": "gen-10-08",
@@ -3211,7 +3211,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1185
+    "ms": 1142
    },
    {
     "id": "gen-10-09",
@@ -3221,7 +3221,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1162
+    "ms": 1140
    },
    {
     "id": "gen-11-00",
@@ -3231,7 +3231,7 @@
     "p5": 0.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 1098
+    "ms": 1067
    },
    {
     "id": "gen-11-01",
@@ -3241,7 +3241,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1084
+    "ms": 1086
    },
    {
     "id": "gen-11-02",
@@ -3251,7 +3251,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1053
+    "ms": 1047
    },
    {
     "id": "gen-11-03",
@@ -3261,7 +3261,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1078
+    "ms": 1053
    },
    {
     "id": "gen-11-04",
@@ -3271,7 +3271,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2221
+    "ms": 2208
    },
    {
     "id": "gen-11-05",
@@ -3281,7 +3281,7 @@
     "p5": 0.8,
     "hit3": false,
     "bad5": 0,
-    "ms": 1084
+    "ms": 1013
    },
    {
     "id": "gen-11-06",
@@ -3291,7 +3291,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1146
+    "ms": 1124
    },
    {
     "id": "gen-11-07",
@@ -3301,7 +3301,7 @@
     "p5": 0.8,
     "hit3": false,
     "bad5": 0,
-    "ms": 1119
+    "ms": 1077
    },
    {
     "id": "gen-11-08",
@@ -3311,7 +3311,7 @@
     "p5": 0.2,
     "hit3": false,
     "bad5": 0,
-    "ms": 1127
+    "ms": 1073
    },
    {
     "id": "gen-11-09",
@@ -3321,7 +3321,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1144
+    "ms": 1121
    },
    {
     "id": "gen-12-00",
@@ -3331,7 +3331,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1250
+    "ms": 1184
    },
    {
     "id": "gen-12-01",
@@ -3341,7 +3341,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1086
+    "ms": 1119
    },
    {
     "id": "gen-12-02",
@@ -3351,7 +3351,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 1177
+    "ms": 1108
    },
    {
     "id": "gen-12-03",
@@ -3361,7 +3361,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1178
+    "ms": 1158
    },
    {
     "id": "gen-12-04",
@@ -3371,7 +3371,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1135
+    "ms": 1073
    },
    {
     "id": "gen-12-05",
@@ -3381,7 +3381,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1182
+    "ms": 1087
    },
    {
     "id": "gen-12-06",
@@ -3391,7 +3391,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1174
+    "ms": 1134
    },
    {
     "id": "gen-12-07",
@@ -3401,7 +3401,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1080
+    "ms": 1067
    },
    {
     "id": "gen-12-08",
@@ -3411,7 +3411,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1108
+    "ms": 1158
    },
    {
     "id": "gen-12-09",
@@ -3421,7 +3421,7 @@
     "p5": 1.0,
     "hit3": false,
     "bad5": 0,
-    "ms": 2182
+    "ms": 2118
    },
    {
     "id": "gen-12-10",
@@ -3431,7 +3431,7 @@
     "p5": 0.6,
     "hit3": true,
     "bad5": 0,
-    "ms": 97
+    "ms": 95
    },
    {
     "id": "gen-13-00",
@@ -3441,7 +3441,7 @@
     "p5": 0.2,
     "hit3": true,
     "bad5": 0,
-    "ms": 1282
+    "ms": 1164
    },
    {
     "id": "gen-13-01",
@@ -3451,7 +3451,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1173
+    "ms": 1139
    },
    {
     "id": "gen-13-02",
@@ -3461,7 +3461,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1162
+    "ms": 1132
    },
    {
     "id": "gen-13-03",
@@ -3471,7 +3471,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1147
+    "ms": 1109
    },
    {
     "id": "gen-13-04",
@@ -3481,7 +3481,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 2295
+    "ms": 2214
    },
    {
     "id": "gen-13-05",
@@ -3491,7 +3491,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1117
+    "ms": 1077
    },
    {
     "id": "gen-13-06",
@@ -3501,7 +3501,7 @@
     "p5": 0.8,
     "hit3": true,
     "bad5": 0,
-    "ms": 1189
+    "ms": 1129
    },
    {
     "id": "gen-13-07",
@@ -3511,7 +3511,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1164
+    "ms": 1106
    },
    {
     "id": "gen-13-08",
@@ -3521,7 +3521,7 @@
     "p5": 1.0,
     "hit3": true,
     "bad5": 0,
-    "ms": 1227
+    "ms": 1085
    },
    {
     "id": "gen-13-09",
@@ -3531,7 +3531,7 @@
     "p5": 0.8,
     "hit3": false,
     "bad5": 0,
-    "ms": 1184
+    "ms": 1160
    }
   ]
  }
