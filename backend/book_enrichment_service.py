@@ -45,6 +45,11 @@ class NoReadableTextError(ValueError):
     """The book gave no body text, so the model would only be guessing from the title."""
 
 
+class BookFileUnavailableError(OSError):
+    """No file of the book opens: the disk is not mounted or access is denied. Says nothing about the book itself,
+    so it must not be recorded as unreadable."""
+
+
 class ModelRefusedError(ValueError):
     """DeepSeek answered with nothing: its content filter blocks some political books, and does so every time."""
 
@@ -74,6 +79,17 @@ SYSTEM_PROMPT = (
     '  "subfield": "2-6字细分领域方向"\n'
     "}"
 )
+
+
+def _require_openable_file(book_row: Any) -> None:
+    problem = "no file path"
+    for path in (book_row["archived_path"], book_row["primary_path"]):
+        try:
+            with open(path or "", "rb"):
+                return
+        except OSError as error:
+            problem = f"{type(error).__name__} {path}"
+    raise BookFileUnavailableError(f"book {book_row['id']}: {problem}")
 
 
 def _extract_pdf_sample(pdf_path: str) -> str:
@@ -384,6 +400,7 @@ def rewrite_book_metadata(book_id: int, feature: str) -> Tuple[Dict[str, Any], D
 
     sample_text = _extract_sample_content(row)
     if not sample_text.strip():
+        _require_openable_file(row)
         raise NoReadableTextError(f"book {book_id} has no readable text; metadata left unchanged")
     enriched = _call_llm_enrichment(row, sample_text, feature=feature)
 

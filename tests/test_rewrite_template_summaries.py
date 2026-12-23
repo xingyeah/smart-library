@@ -101,6 +101,26 @@ class BulkRunTest(unittest.TestCase):
         self.assertEqual((rewrite.call_count, totals["failed"]), (2, 2))
         bulk.sync_bge_m3_index.assert_not_called()
 
+    def test_the_run_stops_when_the_book_disk_cannot_be_opened(self):
+        ids = self.add_books(4)  # these books have no file path at all
+        with mock.patch.object(bulk, "CHUNK_SIZE", 2):
+            totals = bulk.run(ids, max_cny=40.0)
+        self.assertEqual(dict(totals), {"unopenable": 2})
+
+    def test_only_a_book_whose_file_opens_counts_as_unreadable(self):
+        book_id = self.add_books(1)[0]
+        book_file = self.db_path.with_name("scan.pdf")
+        book_file.write_bytes(b"%PDF-")
+        conn = database.get_conn(self.db_path)
+        try:
+            conn.execute("UPDATE books SET primary_format = 'pdf', primary_path = ? WHERE id = ?", (str(book_file), book_id))
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(bulk.rewrite_one(book_id), "unreadable")
+        book_file.chmod(0)
+        self.assertEqual(bulk.rewrite_one(book_id), "unopenable")
+
     def test_a_bad_reply_is_retried_and_an_unreadable_book_is_not(self):
         with mock.patch.object(bes, "rewrite_book_metadata", side_effect=[ValueError("bad json"), None]) as rewrite:
             self.assertEqual(bulk.rewrite_one(1), "done")

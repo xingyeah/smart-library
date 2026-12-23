@@ -439,12 +439,16 @@ def _enrich_refresh_error(error: Exception) -> Tuple[int, str]:
     import socket
     import urllib.error
     import deepseek_client
-    from book_enrichment_service import BookNotFoundError, ModelRefusedError, NoReadableTextError
+    from book_enrichment_service import (
+        BookFileUnavailableError, BookNotFoundError, ModelRefusedError, NoReadableTextError,
+    )
 
     if isinstance(error, BookNotFoundError):
         return 404, "没有这本书"
     if isinstance(error, NoReadableTextError):
         return 422, "读不到这本书的正文，无法根据内容刷新，书目信息未改动"
+    if isinstance(error, BookFileUnavailableError):
+        return 503, "打不开这本书的文件：书盘没有接上，或没有访问权限，书目信息未改动"
     if isinstance(error, ModelRefusedError):
         return 422, "DeepSeek 的内容审查拒绝处理这本书，书目信息未改动"
     if isinstance(error, deepseek_client.DailyCapReached):

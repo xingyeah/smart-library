@@ -158,6 +158,21 @@ class AutoSummaryRefresherDbTest(unittest.TestCase):
             ok2 = asr._process_candidate(b2, self.db_path)
             self.assertFalse(ok2)
 
+    def test_a_book_whose_file_does_not_open_is_not_marked_unreadable(self):
+        conn = database.get_conn(self.db_path)
+        try:
+            book_id = _insert_book(conn, "k7", "DiskOffline", reading_status="reading", summary="")
+        finally:
+            conn.close()
+        with mock.patch.object(bes, "refresh_book_ai_metadata", side_effect=bes.BookFileUnavailableError("offline")):
+            self.assertTrue(asr._process_candidate(book_id, self.db_path))
+        self.addCleanup(asr._failed_until.pop, book_id, None)
+        conn = database.get_conn(self.db_path)
+        try:
+            self.assertTrue(asr.needs_ai_summary_refresh(conn, book_id))
+        finally:
+            conn.close()
+
     def test_hand_written_summary_is_never_picked_or_replaced(self):
         conn = database.get_conn(self.db_path)
         try:

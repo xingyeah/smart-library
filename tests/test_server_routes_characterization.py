@@ -376,9 +376,9 @@ class TestServerRoutesCharacterization(unittest.TestCase):
         unchanged = lambda: tuple(c.execute("SELECT title, summary, category FROM books WHERE id = ?", (bid,)).fetchone())
         before = unchanged()
         with mock.patch("deepseek_client.chat") as chat:
-            # the file cannot be read: no text, so no paid call and no overwrite
+            # the file does not open: reported as such, no paid call and no overwrite
             status, _, body = self.simulate_request("POST", f"/api/books/{bid}/enrich_refresh", body=b"{}")
-            self.assertEqual((status, unchanged()), (422, before))
+            self.assertEqual((status, unchanged()), (503, before))
             chat.assert_not_called()
             self.assertEqual(self.simulate_request("POST", "/api/books/999999/enrich_refresh", body=b"{}")[0], 404)
         with mock.patch("book_enrichment_service._extract_sample_content", return_value="some real text"), \

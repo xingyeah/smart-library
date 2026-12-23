@@ -100,13 +100,15 @@ def pending_books() -> List[int]:
 
 
 def rewrite_one(book_id: int) -> str:
-    """'done', 'unreadable', 'refused', 'skipped' or 'failed: …' for one book."""
+    """'done', 'unreadable', 'unopenable', 'refused', 'skipped' or 'failed: …' for one book."""
     for attempt in range(1, ATTEMPTS + 1):
         try:
             bes.rewrite_book_metadata(book_id, FEATURE)
             return "done"
         except bes.NoReadableTextError:
             return "unreadable"
+        except bes.BookFileUnavailableError:
+            return "unopenable"
         except bes.ModelRefusedError:
             return "refused"
         except (bes.SummaryProtectedError, bes.BookNotFoundError):
@@ -143,6 +145,9 @@ def run(book_ids: List[int], max_cny: float) -> Counter:
         if outcome["done"]:
             sync_bge_m3_index()
         print(f"[{start + len(chunk)}/{len(book_ids)}] {dict(totals)}，累计 ¥{_spent_cny():.2f}", flush=True)
+        if outcome["unopenable"] > MAX_FAILED_SHARE * len(chunk):
+            print("大多数书的文件打不开，停止。检查书盘有没有接上、终端有没有访问外置硬盘的权限（完全磁盘访问权限）", flush=True)
+            break
         if outcome["failed"] > MAX_FAILED_SHARE * len(chunk):
             print("失败太多，停止。检查网络和 DeepSeek 密钥后再运行同一条命令", flush=True)
             break
