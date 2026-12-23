@@ -95,6 +95,18 @@ update_pipeline.py [--sync-vectors] [--full-optimize] [--no-ai]
 
 让卡片上显示的书名（`book_ai_meta.clean_title`）和书的正式书名重新一致。`preview [--n 20]` 只看，`apply` 写入。
 
+### `backend/rewrite_template_summaries.py`（`--run` 花钱）
+
+找出导入时带来的套话简介（“紧扣日常生活与心智成长实践……”这类很多书共用的句子），让 DeepSeek 读正文重写简介、分类和标签。不带参数只统计，不改任何东西。
+
+| 参数 | 作用 |
+|---|---|
+| `--run` | 真的重写，每本约 0.007 元 |
+| `--max-cny N` | 历次运行合计花到 N 元就停，默认 40 |
+| `--limit N` | 这次最多处理 N 本 |
+
+第一次运行前自动备份数据库。按 Ctrl-C 可以中断，再运行同一条命令接着做。手写的简介和书名不会改。读不到正文的书（扫描版 PDF、DjVu）和 DeepSeek 内容审查拦下的书保持原样。
+
 ### `backend/enrich_ai.py`（`run` 花钱）
 
 为书生成干净书名、关键词、难度和类型标签，存进 `book_ai_meta`，不改原字段。

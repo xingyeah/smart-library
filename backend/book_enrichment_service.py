@@ -23,11 +23,17 @@ import deepseek_client as ds
 from ebook_parser import build_cjk_pinyin_search_tokens, strip_html
 import enrich_ai
 from jobs import spawn_reindex
+from native_bridge import get_native_bridge
 from search.hanzi import preserve_script
 
 logger = logging.getLogger("book_enrichment_service")
 
 SEARCH_TOKEN_SUMMARY_CHARS = 300
+PDF_SAMPLE_MAX_PAGES = 30
+PDF_FRONT_PAGES = 4
+PDF_MIN_PAGE_CHARS = 200  # shorter pages are covers, part titles and running headers
+# Runs nobody asked for by name: they must leave a hand-written synopsis alone
+BACKGROUND_FEATURES = ("auto_refresh", "bulk_refresh")
 FALLBACK_GUIDE_TITLE = "全书内容与章节导览"  # chapter title of book_reader's fallback page
 
 
@@ -37,6 +43,10 @@ class BookNotFoundError(LookupError):
 
 class NoReadableTextError(ValueError):
     """The book gave no body text, so the model would only be guessing from the title."""
+
+
+class ModelRefusedError(ValueError):
+    """DeepSeek answered with nothing: its content filter blocks some political books, and does so every time."""
 
 
 class SummaryProtectedError(ValueError):
@@ -66,8 +76,28 @@ SYSTEM_PROMPT = (
 )
 
 
+def _extract_pdf_sample(pdf_path: str) -> str:
+    """Text of the first real pages of a PDF; '' for a scan without a text layer. The reader shows PDFs as page
+    images, so extract_book_reader_content has no text for them."""
+    bridge = get_native_bridge()
+    snippets: List[str] = []
+    for page_index in range(min(len(bridge.pdf_page_sizes(pdf_path)), PDF_SAMPLE_MAX_PAGES)):
+        page_text = bridge.pdf_page_text(pdf_path, page_index).strip()
+        is_front_matter = page_index < PDF_FRONT_PAGES and any(
+            marker in page_text.lower() for marker in ("copyright", "isbn", "all rights reserved")
+        )
+        if len(page_text) < PDF_MIN_PAGE_CHARS or is_front_matter:
+            continue
+        snippets.append(page_text[:1500])
+        if sum(map(len, snippets)) >= 3500:
+            break
+    return "\n\n---\n\n".join(snippets)[:4000]
+
+
 def _extract_sample_content(book_row: Any) -> str:
     """Extract representative raw body text from the book's first few readable chapters."""
+    if (book_row["primary_format"] or "").lower() == "pdf":
+        return _extract_pdf_sample(book_row["primary_path"] or "")
     snippets: List[str] = []
     total_len = 0
 
@@ -122,6 +152,8 @@ def _call_llm_enrichment(book_row: Any, sample_text: str, feature: str = "refres
         timeout=120.0,
         feature=feature,
     )
+    if not resp_text.strip():
+        raise ModelRefusedError(f"DeepSeek returned no answer for book {book_row['id']}")
     data = _parse_llm_json(resp_text)
     return _sanitize_llm_response(data, fallback_row=book_row)
 
@@ -336,12 +368,11 @@ def _start_cover_fetch(bid: int, row: Any) -> None:
     threading.Thread(target=_fetch_missing_cover, args=(bid, row), daemon=True, name=f"cover-{bid}").start()
 
 
-def refresh_book_ai_metadata(
-    book_id: int,
-    feature: str = "refresh",
-    reindex_fn: Optional[Callable[[int], None]] = None,
-) -> Dict[str, Any]:
-    """Analyze ground-truth content, refresh LLM metadata & summary, and sync vectors."""
+def rewrite_book_metadata(book_id: int, feature: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Rewrite one book's synopsis and tags from its own text. Returns (row before, new metadata).
+
+    Database only: the caller brings the vectors and the catalog files up to date.
+    """
     conn = get_conn()
     try:
         db_row = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
@@ -361,14 +392,23 @@ def refresh_book_ai_metadata(
         enriched["clean_title"] = row["title"]
     with write_tx(conn_factory=get_conn) as conn:
         # Read again inside the transaction: the user may have written a synopsis while the model was working
-        if feature == "auto_refresh" and _has_manual_summary(conn, book_id):
+        if feature in BACKGROUND_FEATURES and _has_manual_summary(conn, book_id):
             raise SummaryProtectedError(f"book {book_id} has a hand-written summary")
         _update_books_metadata(conn, row, enriched)
         _upsert_ai_metadata(conn, book_id, enriched)
-
-    _start_cover_fetch(book_id, row)
     logger.info("book %s refreshed; previous title=%r category=%r", book_id, row["title"], row["category"])
     enriched["previous"] = {"title": row["title"], "category": row["category"], "summary": row["summary"]}
+    return row, enriched
+
+
+def refresh_book_ai_metadata(
+    book_id: int,
+    feature: str = "refresh",
+    reindex_fn: Optional[Callable[[int], None]] = None,
+) -> Dict[str, Any]:
+    """Analyze ground-truth content, refresh LLM metadata & summary, and sync vectors."""
+    row, enriched = rewrite_book_metadata(book_id, feature)
+    _start_cover_fetch(book_id, row)
 
     if reindex_fn is not None:
         reindex_fn(book_id)
