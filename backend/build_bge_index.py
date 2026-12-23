@@ -17,6 +17,7 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
+ENCODE_SUB_BATCH = 4
 BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 
@@ -90,11 +91,31 @@ def _run_session_batch(
     return indices, vec / norms
 
 
+def _print_encode_progress(done: int, total: int, t0: float) -> None:
+    rate = done / max(0.1, time.time() - t0)
+    eta = (total - done) / max(0.1, rate)
+    print(
+        f"  [bge-m3 并行编码进度] {done}/{total} ({round(done*100/total, 1)}%) | 速度: {round(rate, 1)} 本/秒 | 预计剩余: {round(eta, 1)}s",
+        flush=True,
+    )
+
+
+def _collect_encoded(futures: List[Any], total: int, t0: float) -> List[Tuple[List[int], np.ndarray]]:
+    results: List[Tuple[List[int], np.ndarray]] = []
+    done = 0
+    for fut in as_completed(futures):
+        res = fut.result()
+        results.append(res)
+        done += len(res[0])
+        if done == total or done % 40 < ENCODE_SUB_BATCH:
+            _print_encode_progress(done, total, t0)
+    return results
+
+
 def _encode_parallel_sessions(paired_missing: List[Tuple[int, str]], t0: float) -> List[Tuple[List[int], np.ndarray]]:
     """Encode missing passages across multi-session threads using longest-first scheduling."""
     sorted_pairs = sorted(paired_missing, key=lambda x: len(x[1]))
-    sub_batch = 4
-    batches = [sorted_pairs[s : s + sub_batch] for s in range(0, len(sorted_pairs), sub_batch)]
+    batches = [sorted_pairs[s : s + ENCODE_SUB_BATCH] for s in range(0, len(sorted_pairs), ENCODE_SUB_BATCH)]
     batches.reverse()  # longest-first eliminates straggler tail latency
 
     max_workers = min(8, os.cpu_count() or 4, len(batches))
@@ -109,22 +130,12 @@ def _encode_parallel_sessions(paired_missing: List[Tuple[int, str]], t0: float) 
         finally:
             sess_pool.put(bundle)
 
-    results: List[Tuple[List[int], np.ndarray]] = []
-    done, total = 0, len(sorted_pairs)
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = [pool.submit(_work, b) for b in batches]
-        for fut in as_completed(futures):
-            res = fut.result()
-            results.append(res)
-            done += len(res[0])
-            if done == total or done % 40 < sub_batch:
-                rate = done / max(0.1, time.time() - t0)
-                eta = (total - done) / max(0.1, rate)
-                print(
-                    f"  [bge-m3 并行编码进度] {done}/{total} ({round(done*100/total, 1)}%) | 速度: {round(rate, 1)} 本/秒 | 预计剩余: {round(eta, 1)}s",
-                    flush=True,
-                )
-    return results
+        try:
+            return _collect_encoded(futures, len(sorted_pairs), t0)
+        finally:  # after Ctrl-C or an error, leaving the pool would otherwise wait for every queued batch
+            pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _row_str(row: Any, key: str) -> str:
