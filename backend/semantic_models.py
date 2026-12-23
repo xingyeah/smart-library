@@ -31,9 +31,23 @@ EMBED_DIM = 1024
 MIN_VECTOR_NORM = 1e-12  # a vector shorter than this has no direction to compare
 
 
+COPIED_TIME_STEP_NS = 10_000_000  # exFAT keeps 10 ms steps, rsync whole seconds
+COPIED_TIME_DRIFT_NS = 2_000_000_000  # FAT keeps even seconds only
+
+
 def vector_file_stamp(stat: os.stat_result) -> List[int]:
     """[size, mtime_ns] of a vector file; the meta file records it so a reader can tell the two belong together."""
     return [stat.st_size, stat.st_mtime_ns]
+
+
+def _is_stamped_file(stamp: List[int], stat: os.stat_result) -> bool:
+    """True for the very file the stamp was taken from, and for a copy of it: macOS rsync and exFAT disks round the
+    modification time. A file written here has a full-precision time, so a rebuild never passes for a copy."""
+    size, mtime_ns = stamp
+    if [size, mtime_ns] == vector_file_stamp(stat):
+        return True
+    is_rounded = stat.st_mtime_ns % COPIED_TIME_STEP_NS == 0
+    return stat.st_size == size and is_rounded and abs(stat.st_mtime_ns - mtime_ns) < COPIED_TIME_DRIFT_NS
 
 
 def load_vectors_for_meta(meta: Dict[str, Any], npy_path: Path) -> Optional[np.ndarray]:
@@ -44,7 +58,8 @@ def load_vectors_for_meta(meta: Dict[str, Any], npy_path: Path) -> Optional[np.n
     """
     with open(npy_path, "rb") as vector_file:
         stamp = meta.get("vectors_stamp")
-        if stamp is not None and list(stamp) != vector_file_stamp(os.fstat(vector_file.fileno())):
+        if stamp is not None and not _is_stamped_file(stamp, os.fstat(vector_file.fileno())):
+            logging.getLogger(__name__).warning("%s does not match its meta file; its vectors are ignored", npy_path)
             return None
         return np.load(vector_file)
 

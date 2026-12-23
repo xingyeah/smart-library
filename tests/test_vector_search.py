@@ -1,6 +1,7 @@
 """Nearest-neighbour search over the book vectors: filters, bad input, and similar books that skip hidden ones."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -107,6 +108,23 @@ class HalfPublishedIndexTest(VectorIndexCase):
         self.write_stamped_meta(list(range(BOOK_COUNT, 0, -1)))
         self.assertEqual(self.nearest_ids(query_axis(), top_k=1), [1])
         self.assertEqual(self.engine.get_book_matrix()[0][0], BOOK_COUNT)
+
+    def test_a_copy_with_a_rounded_time_is_loaded(self):
+        npy = self.root / Path(semantic_models.BGE_VEC_NPY_PATH).name
+        written_ns = 1_797_970_646_829_202_146
+        os.utime(npy, ns=(written_ns, written_ns))
+        self.write_stamped_meta(list(range(1, BOOK_COUNT + 1)))
+        for copied_ns in (1_797_970_646_000_000_000, 1_797_970_646_820_000_000):  # rsync, exFAT
+            os.utime(npy, ns=(copied_ns, copied_ns))
+            self.engine = semantic_models.BgeM3Engine()
+            self.assertTrue(self.engine.load_vector_index(), copied_ns)
+
+    def test_another_file_with_a_rounded_time_is_not_loaded(self):
+        self.write_stamped_meta(list(range(1, BOOK_COUNT + 1)))
+        npy = self.root / Path(semantic_models.BGE_VEC_NPY_PATH).name
+        os.utime(npy, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+        with self.assertLogs("semantic_models", "WARNING"):
+            self.assertFalse(self.engine.load_vector_index())
 
     def test_mismatched_pair_is_not_loaded_cold(self):
         self.write_stamped_meta(list(range(1, BOOK_COUNT + 1)))
