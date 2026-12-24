@@ -88,7 +88,8 @@ class QueryTranslationCacheTest(unittest.TestCase):
     def test_a_failed_translation_is_not_remembered(self):
         se._QUERY_TRANSLATION_CACHE.clear()
         question = "books about existentialism for beginners"
-        with mock.patch("translator._translate_batch_via_apple", side_effect=[[], ["存在主义入门书"]]) as apple:
+        with mock.patch("translator._translate_batch_via_apple", side_effect=[[], ["存在主义入门书"]]) as apple, \
+                mock.patch("search.query_translation.translate_query_via_deepseek", return_value=""):
             self.assertEqual(se._translate_english_query(question), "")  # the helper timed out
             self.assertEqual(se._translate_english_query(question), "存在主义入门书")  # asked again, answered
             self.assertEqual(se._translate_english_query(question), "存在主义入门书")  # now cached

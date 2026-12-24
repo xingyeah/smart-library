@@ -24,7 +24,7 @@
 | `LIBRARY_BACKGROUND_JOBS` | `1` | 设为 `0` 时服务不启动定时整理、早报定时生成、外部评分补全和简介重写，只留每日备份。用在开发机上，让这些事只在正式运行的那台电脑上做 |
 | `LIBRARY_DATA_DIR` | `<根目录>/data` | 数据目录：数据库、向量、封面、模型、口令 |
 | `LIBRARY_CONFIG_PATH` | 无 | 配置文件的位置，优先于 `local/config.json` |
-| `DEEPSEEK_API_KEY` | 无 | 开启 AI 精排、今晚页的 AI 找书、DeepSeek 翻译、书目整理、早报 |
+| `DEEPSEEK_API_KEY` | 无 | 开启 AI 精排、今晚页的 AI 找书、DeepSeek 翻译、书目整理、早报；没有 Apple 本机翻译时，还用来翻译英文搜索词 |
 | `DEEPSEEK_MODEL` | `deepseek-flash` | DeepSeek 默认模型 |
 | `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` | 无 | Claude 翻译 |
 | `GOOGLE_BOOKS_API_KEY` 或 `GOOGLE_API_KEY` | 无 | Google Books 评分和简介；也可以写在配置文件的 `google_books_api_key` |

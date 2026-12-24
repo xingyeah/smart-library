@@ -472,16 +472,17 @@ _QUERY_TRANSLATION_CACHE_MAX = 512
 
 
 def _translate_english_query(query: str) -> str:
-    """Chinese rendering of an English natural-language query (on-device Apple translation), '' when not applicable."""
+    """Chinese rendering of an English natural-language query (Apple on device, else DeepSeek), '' when not applicable."""
     q = query.strip()
     if not re.fullmatch(r"[A-Za-z0-9\s,.'?!:&+#-]+", q) or len(q.split()) < ENGLISH_SENTENCE_MIN_WORDS:
         return ""
     if q in _QUERY_TRANSLATION_CACHE:
         return _QUERY_TRANSLATION_CACHE[q]
     from translator import _translate_batch_via_apple  # local import: translator is not needed for Chinese queries
+    from search.query_translation import translate_query_via_deepseek
 
     out = _translate_batch_via_apple([q], "en", "zh-CN")
-    zh = out[0].strip() if out else ""
+    zh = out[0].strip() if out else translate_query_via_deepseek(q)
     if not zh:
         return ""  # a failed or timed-out translation must not turn this query into a single-language one for good
     if len(_QUERY_TRANSLATION_CACHE) >= _QUERY_TRANSLATION_CACHE_MAX:
