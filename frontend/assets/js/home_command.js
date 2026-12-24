@@ -4,7 +4,7 @@
 import { SHELF_FILTER_GROUPS, appState, shelfFilters, shelfGroupValues } from './state.js';
 import { escapeHtml, showMobileNotice } from './utils.js';
 import { splitBilingualTitle } from './shelf_render.js';
-import { MAX_BATCH_BOOKS, applyMarksToBooks, focusFirstHomeRow, homeItems, isDesktopHome } from './home.js';
+import { MAX_BATCH_BOOKS, applyMarksToBooks, homeItems, isDesktopHome } from './home.js';
 import { fetchSearchHistory, recordSearch } from './search_history.js';
 
 const app = /** @type {any} */ (window);
@@ -76,8 +76,16 @@ function searchSuggestion(command) {
   const scope = [...new Set(statusNames), command.query].filter(Boolean).join(' · ');
   const isSearching = Boolean(document.querySelector('.search-input-wrap.is-searching'));
   const found = isSearching ? '搜索中…' : `找到 ${appState.shelfLastTotal.toLocaleString()} 本`;
-  return { kind: '搜索', label: `${scope || '全部'} · ${found}`, hint: '回车',
-    run: () => { rememberCommandText(); /** @type {HTMLElement} */ (document.activeElement).blur(); focusFirstHomeRow(); } };
+  return { kind: '搜索', label: `${scope || '全部'} · ${found}`, hint: '回车', run: searchAndRerank };
+}
+
+/** Same as Enter in the bar. Only a finished search is reranked: the model needs seconds and every core, so the
+ * lists that follow each keystroke stay in standard order. */
+function searchAndRerank() {
+  rememberCommandText();
+  clearTimeout(appState.searchTimer);  // the pending typing search would replace this one and drop its rerank
+  /** @type {HTMLElement} */ (document.activeElement).blur();
+  app.loadShelfBooks(1, { ai: true });
 }
 
 function actionSuggestion(command) {

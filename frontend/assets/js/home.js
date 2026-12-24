@@ -132,13 +132,6 @@ export function selectHomeRow(index) {
   app.openBookModal(homeState.items[index].id);
 }
 
-/** Puts the cursor on the first row, so j/k carry on from there after a search. */
-export function focusFirstHomeRow() {
-  if (!homeState.items.length) return;
-  homeState.activeIndex = -1;
-  moveHomeRow(1);
-}
-
 function moveHomeRow(delta) {
   if (!homeState.items.length) return;
   homeState.activeIndex = Math.max(0, Math.min(homeState.items.length - 1, homeState.activeIndex + delta));
