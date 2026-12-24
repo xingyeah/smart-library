@@ -1,5 +1,5 @@
 {
- "_doc": "Hand-written queries. intent = what the reader wants; judged = {book_id: grade 0/1/2}, graded book by book (backend/eval_build.py label --hand) from the shelf top 40, the describe top 20 and up to 20 library books search had missed. bad = regexes for known wrong results that must not reach the top 5, matched against 'title | author | category'. On 2026-12-24, after 5,300 filler synopses were rewritten, Claude re-graded (not a human) the rewritten or not yet judged books in the shelf top 20 and describe top 10, reading the new synopses.",
+ "_doc": "Hand-written queries. intent = what the reader wants; judged = {book_id: grade 0/1/2}, graded book by book (backend/eval_build.py label --hand) from the shelf top 40, the describe top 20 and up to 20 library books search had missed. bad = regexes for known wrong results that must not reach the top 5, matched against 'title | author | category'. On 2026-12-24, after 5,300 filler synopses were rewritten, Claude re-graded (not a human) the rewritten or not yet judged books in the shelf top 20 and describe top 10, reading the new synopses. On 2026-12-25, after a second round of 2,987 rewrites, Claude re-graded 275 more pairs the same way.",
  "queries": [
   {
    "id": "known-thinking-fast-slow",
@@ -62,7 +62,9 @@
     "3270": 1,
     "10757": 1,
     "3278": 1,
-    "14165": 0
+    "14165": 2,
+    "14064": 1,
+    "14140": 1
    }
   },
   {
@@ -282,7 +284,8 @@
     "988": 0,
     "14008": 1,
     "10013": 1,
-    "13744": 0
+    "13744": 0,
+    "13908": 0
    }
   },
   {
@@ -735,7 +738,9 @@
     "13501": 2,
     "7319": 0,
     "7231": 2,
-    "7352": 1
+    "7352": 1,
+    "21537": 2,
+    "19638": 1
    }
   },
   {
@@ -748,7 +753,7 @@
     "14601": 2,
     "14682": 2,
     "3650": 2,
-    "14615": 0,
+    "14615": 1,
     "14683": 2,
     "3641": 1,
     "3653": 2,
@@ -757,8 +762,8 @@
     "3730": 1,
     "3796": 1,
     "14689": 1,
-    "14696": 0,
-    "21321": 1,
+    "14696": 2,
+    "21321": 2,
     "3636": 1,
     "22664": 2,
     "3685": 2,
@@ -806,7 +811,9 @@
     "14663": 0,
     "14666": 1,
     "3648": 1,
-    "24571": 2
+    "24571": 2,
+    "14446": 1,
+    "3651": 2
    },
    "bad": [
     "元宇宙",
@@ -1124,7 +1131,10 @@
     "14397": 0,
     "14437": 0,
     "14522": 0,
-    "9573": 1
+    "9573": 1,
+    "14696": 1,
+    "13755": 1,
+    "14475": 1
    },
    "bad": [
     "量子领导者"
@@ -1230,7 +1240,8 @@
     "18980": 0,
     "4185": 2,
     "19813": 1,
-    "21489": 0
+    "21489": 0,
+    "19682": 1
    }
   },
   {
@@ -1353,7 +1364,8 @@
     "1660": 1,
     "11768": 0,
     "12305": 2,
-    "8538": 1
+    "8538": 1,
+    "10171": 2
    },
    "bad": [
     "波音",
@@ -1381,7 +1393,7 @@
     "1089": 2,
     "77": 2,
     "3772": 2,
-    "14486": 1,
+    "14486": 2,
     "14656": 2,
     "14301": 1,
     "3821": 2,
@@ -1493,7 +1505,8 @@
     "18972": 0,
     "4946": 1,
     "11780": 1,
-    "13317": 1
+    "13317": 1,
+    "8641": 1
    },
    "bad": [
     "因果推理"
@@ -1662,7 +1675,7 @@
     "20518": 0,
     "9758": 2,
     "4352": 1,
-    "19950": 0,
+    "19950": 1,
     "4391": 1,
     "4367": 1,
     "1413": 2,
@@ -1758,7 +1771,7 @@
    "judged": {
     "7168": 2,
     "7166": 2,
-    "20754": 0,
+    "20754": 2,
     "20936": 2,
     "20819": 1,
     "1587": 1,
@@ -1848,7 +1861,7 @@
     "9888": 0,
     "4412": 0,
     "22932": 0,
-    "20754": 0,
+    "20754": 2,
     "4719": 1,
     "4533": 0,
     "6562": 0,
