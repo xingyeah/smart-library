@@ -1,4 +1,4 @@
-"""Bulk rewrite of filler synopses, with DeepSeek mocked and a temporary database (library DB untouched)."""
+"""Bulk rewrite of bad synopses, with DeepSeek mocked and a temporary database (library DB untouched)."""
 
 import json
 import sys
@@ -17,19 +17,30 @@ FILLER = "紧扣日常生活与心智成长实践，以生动贴切的语言分�
 HONEST = "价值投资，记录爱因斯坦在伯尔尼专利局的奇迹年突破，以及晚年投身反战与统一场论的探索"
 
 
-class FindFillerTest(unittest.TestCase):
+class FindBadSummariesTest(unittest.TestCase):
     def test_stock_phrases_are_found_and_an_honest_synopsis_is_not(self):
         summaries = {number: FILLER.format(f"第{number}本书") for number in range(1, 21)}
         summaries.update({100: HONEST, 101: ""})
-        self.assertEqual(bulk.find_filler_books(summaries), [*range(1, 21), 101])
+        self.assertEqual(bulk.find_bad_summaries(summaries), [*range(1, 21), 101])
 
-    def test_a_short_term_many_books_share_is_not_filler(self):
-        summaries = {number: f"价值投资，讲述第{number}位投资人的完整经历" for number in range(1, 31)}
-        self.assertEqual(bulk.find_filler_books(summaries), [])
+    def test_stock_wording_between_different_phrases_is_found(self):
+        summaries = {number: f"Author{number}代表性学术著作，深入讲授{chr(0x4E00 + number) * 12}" for number in range(1, 21)}
+        self.assertEqual(bulk.find_bad_summaries(summaries), list(range(1, 21)))
 
-    def test_phrases_only_a_few_books_share_are_not_filler(self):
+    def test_a_series_name_many_books_share_is_not_stock(self):
+        summaries = {number: f"讲谈社兴亡的世界史，{chr(0x4E00 + number) * 60}" for number in range(1, 31)}
+        self.assertEqual(bulk.find_bad_summaries(summaries), [])
+
+    def test_wording_only_a_few_books_share_is_not_stock(self):
         summaries = {number: FILLER.format(number) for number in range(1, bulk.MIN_BOOKS_SHARING)}
-        self.assertEqual(bulk.find_filler_books(summaries), [])
+        self.assertEqual(bulk.find_bad_summaries(summaries), [])
+
+    def test_a_copyright_page_is_bad_and_a_short_chinese_synopsis_is_not(self):
+        summaries = {
+            1: "Graduate Texts in Mathematics 171 San Francisco State University, San Francisco, CA, USA",
+            2: "从投资视角分析人工智能对金融市场的影响",
+        }
+        self.assertEqual(bulk.find_bad_summaries(summaries), [1])
 
 
 class BulkRunTest(unittest.TestCase):
@@ -43,6 +54,7 @@ class BulkRunTest(unittest.TestCase):
             mock.patch.object(bulk, "get_conn", connect),
             mock.patch.object(bes, "get_conn", connect),
             mock.patch.object(bulk, "CANDIDATES_PATH", Path(folder.name) / "candidates.json"),
+            mock.patch.object(bulk, "FINISHED_ROUND_PATH", Path(folder.name) / "finished.json"),
             mock.patch.object(bulk, "sync_bge_m3_index"),
             mock.patch.object(bulk, "print", create=True),
             mock.patch.object(bulk.time, "sleep"),
@@ -87,6 +99,11 @@ class BulkRunTest(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(bulk.pending_books(), ids[:3])
+
+    def test_books_an_earlier_round_left_behind_are_not_tried_again(self):
+        ids = self.add_books(20)
+        bulk.FINISHED_ROUND_PATH.write_text(json.dumps(ids[:5]), encoding="utf-8")
+        self.assertEqual(bulk.pending_books(), ids[5:])
 
     def test_the_run_stops_at_the_total_budget(self):
         self.spend(40.0)

@@ -1,12 +1,13 @@
 """
-Replace filler synopses with ones written from the book's own text.
+Replace bad imported synopses with ones written from the book's own text.
 
 Thousands of imported synopses are stock phrases with the title dropped in ("紧扣日常生活与心智成长实践，…分享关于X的
-心得感悟"). Search reads the synopsis, so such a book is hard to find by what it is about.
+心得感悟"), others are raw text such as a copyright page. Search reads the synopsis, so such a book is hard to find by
+what it is about.
 
-A phrase shared by many different books is filler; a synopsis that is mostly filler gets rewritten by DeepSeek.
-Hand-written synopses and titles are never changed. Books without readable text (scans, DjVu) and books
-DeepSeek's content filter refuses are left as they are.
+Bad means: empty, raw or foreign-language text instead of a Chinese synopsis, or built from wording that many
+different books share. Hand-written synopses and titles are never changed. Books without readable text (scans, DjVu)
+and books DeepSeek's content filter refuses are left as they are.
 
 Usage:
   .venv/bin/python backend/rewrite_template_summaries.py                    # count the books, change nothing
@@ -18,7 +19,6 @@ earlier runs spent too. The database is backed up before the first run.
 
 import argparse
 import json
-import re
 import sys
 import time
 from collections import Counter
@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import book_enrichment_service as bes  # noqa: E402
 import deepseek_client as ds  # noqa: E402
+from auto_summary_refresher import MIN_VALID_SUMMARY_CHARS, is_summary_valid_chinese  # noqa: E402
 from build_bge_index import sync_bge_m3_index  # noqa: E402
 from catalog_sync import sync_accurate_summaries_to_catalog  # noqa: E402
 from config import DATA_DIR  # noqa: E402
@@ -37,13 +38,13 @@ from database import backup_database, get_conn  # noqa: E402
 
 FEATURE = "bulk_refresh"
 # Fixed at the first run: as filler disappears its phrases stop looking common, and a later count would miss books
-CANDIDATES_PATH = DATA_DIR / "template_summary_books.json"
+CANDIDATES_PATH = DATA_DIR / "bad_summary_books.json"
+# The list of an earlier, finished round: what it left behind can't be read or was refused, so it is not tried again
+FINISHED_ROUND_PATH = DATA_DIR / "template_summary_books.json"
 IMPORTED_SOURCES = ("xlsx_curated", "l2_cleaned")
-PHRASE_BREAKS = re.compile(r"[，。、；：,.;《》“”\"（）()]")
-MIN_PHRASE_CHARS = 4
-MIN_FILLER_PHRASE_CHARS = 7  # shorter ones ("价值投资") are shared by honest synopses too
+STOCK_RUN_CHARS = 8  # shorter runs ("价值投资") are shared by honest synopses too
 MIN_BOOKS_SHARING = 15
-MIN_FILLER_SHARE = 0.35
+MIN_STOCK_SHARE = 0.2  # below this, honest synopses of one book series start to appear
 ESTIMATED_CNY_PER_BOOK = 0.007
 CHUNK_SIZE = 200  # vectors are saved after every chunk, so a stop loses at most one chunk of them
 WORKERS = 8
@@ -51,22 +52,32 @@ ATTEMPTS = 3
 MAX_FAILED_SHARE = 0.5
 
 
-def phrases(summary: str) -> List[str]:
-    return [part for part in PHRASE_BREAKS.split(summary) if len(part) >= MIN_PHRASE_CHARS]
+def _is_raw_text(summary: str) -> bool:
+    """Empty, or not a Chinese synopsis. A short Chinese one is fine: the shared check calls it invalid for its length."""
+    return not summary.strip() or (len(summary) >= MIN_VALID_SUMMARY_CHARS and not is_summary_valid_chinese(summary))
 
 
-def find_filler_books(summaries: Dict[int, str]) -> List[int]:
-    """Ids of the books whose synopsis is empty or mostly phrases that many other books share."""
-    shared_by = Counter(phrase for summary in summaries.values() for phrase in set(phrases(summary)))
-    filler: List[int] = []
-    for book_id, summary in summaries.items():
-        parts = phrases(summary)
-        common_chars = sum(
-            len(part) for part in parts if len(part) >= MIN_FILLER_PHRASE_CHARS and shared_by[part] >= MIN_BOOKS_SHARING
-        )
-        if common_chars >= MIN_FILLER_SHARE * sum(map(len, parts)):
-            filler.append(book_id)
-    return filler
+def _runs(summary: str) -> List[str]:
+    return [summary[start:start + STOCK_RUN_CHARS] for start in range(len(summary) - STOCK_RUN_CHARS + 1)]
+
+
+def _stock_share(summary: str, books_using: Counter) -> float:
+    """How much of the synopsis is wording that many other books use too, from 0 to 1."""
+    stock_positions: Set[int] = set()
+    for start, run in enumerate(_runs(summary)):
+        if books_using[run] >= MIN_BOOKS_SHARING:
+            stock_positions.update(range(start, start + STOCK_RUN_CHARS))
+    return len(stock_positions) / len(summary)
+
+
+def find_bad_summaries(summaries: Dict[int, str]) -> List[int]:
+    """Ids of the books whose synopsis is raw text or built from wording that many other books share."""
+    synopses = {book_id: summary for book_id, summary in summaries.items() if not _is_raw_text(summary)}
+    books_using = Counter(run for summary in synopses.values() for run in set(_runs(summary)))
+    return [
+        book_id for book_id in summaries
+        if book_id not in synopses or _stock_share(synopses[book_id], books_using) >= MIN_STOCK_SHARE
+    ]
 
 
 def _imported_summaries() -> Dict[int, str]:
@@ -90,13 +101,18 @@ def _spent_cny() -> float:
         conn.close()
 
 
+def _load_ids(path: Path) -> Set[int]:
+    return set(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else set()
+
+
 def pending_books() -> List[int]:
     """The candidates of the first run (or of a fresh count) that still have their imported synopsis."""
     imported = _imported_summaries()
     if CANDIDATES_PATH.exists():
-        candidates: Set[int] = set(json.loads(CANDIDATES_PATH.read_text(encoding="utf-8")))
+        candidates = _load_ids(CANDIDATES_PATH)
         return [book_id for book_id in imported if book_id in candidates]
-    return find_filler_books(imported)
+    finished = _load_ids(FINISHED_ROUND_PATH)
+    return [book_id for book_id in find_bad_summaries(imported) if book_id not in finished]
 
 
 def rewrite_one(book_id: int) -> str:
@@ -165,7 +181,7 @@ def _parse_args() -> Any:
 def main() -> None:
     args = _parse_args()
     book_ids = pending_books()
-    print(f"套话简介还有 {len(book_ids)} 本，最多约 ¥{len(book_ids) * ESTIMATED_CNY_PER_BOOK:.0f}（读不到正文的不花钱），已花 ¥{_spent_cny():.2f}")
+    print(f"有问题的简介还有 {len(book_ids)} 本，最多约 ¥{len(book_ids) * ESTIMATED_CNY_PER_BOOK:.0f}（读不到正文的不花钱），已花 ¥{_spent_cny():.2f}")
     if not args.run or not book_ids:
         return
     if not ds.api_key():
