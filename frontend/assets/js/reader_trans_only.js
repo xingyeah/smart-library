@@ -2,7 +2,7 @@
 // goes only once its translation is there (class has-trans), so nothing is ever blank: see reader_bilingual.css.
 import { readerScroller, readingWindow } from './eink_page.js';
 import { showWholeLines } from './reader_eink.js';
-import { alignAllPdfTransBlocks, scrollToPdfPage } from './reader_pdf_view.js';
+import { alignAllPdfTransBlocks, scrollAtOnce, scrollToPdfPage } from './reader_pdf_view.js';
 import { isEinkMode, pdfState, readerState } from './state.js';
 
 const PARAGRAPHS = 'h1, h2, h3, h4, h5, h6, p, div, li, blockquote';
@@ -53,32 +53,8 @@ export function keepParagraphInPlace(change) {
   const translation = isTranslation ? paragraph : paragraph.nextElementSibling;
   change();
   const after = (isShown(original) ? original : translation).getBoundingClientRect();
-  jump(() => { scroller.scrollTop += after.top + readShare * after.height - gapAbove - top; });
+  scrollAtOnce(() => { scroller.scrollTop += after.top + readShare * after.height - gapAbove - top; });
   if (isEinkMode()) showWholeLines();
-}
-
-/** The desktop reader scrolls smoothly; while it glides, pages change height and it ends up on another one. */
-function jump(scroll) {
-  const scroller = readerScroller();
-  scroller.style.scrollBehavior = 'auto';
-  scroll();
-  scroller.style.scrollBehavior = '';
-}
-
-/**
- * Puts a page's translation in with `change`. In 仅看译文 the page image goes at that moment, so pages above the
- * one being read change height; that page stays where it is. (The e-ink reader keeps its own place.)
- * @param {() => void} change
- */
-export function keepPdfPageInPlace(change) {
-  const page = document.getElementById(`pdf-page-container-${pdfState.currentPage}`);
-  if (!page || !readerState.transOnly || isEinkMode()) {
-    change();
-    return;
-  }
-  const before = page.getBoundingClientRect().top;
-  change();
-  jump(() => { readerScroller().scrollTop += page.getBoundingClientRect().top - before; });
 }
 
 export function toggleTransOnly() {
@@ -95,7 +71,7 @@ export function toggleTransOnly() {
   const page = pdfState.currentPage || 1;
   applyTransOnly();
   alignAllPdfTransBlocks();
-  jump(() => scrollToPdfPage(page, false));  // layout height changes; stay on the same page
+  scrollToPdfPage(page);  // layout height changes; stay on the same page
 }
 
 /** Tables and code keep their original: their translation is one run of words without the columns or line breaks. */

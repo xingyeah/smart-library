@@ -101,7 +101,7 @@ export function renderMobileProgressSheet() {
       <div class="m-sheet-title" id="m-progress-label">第 ${pdfState.currentPage || 1} / ${pages} 页</div>
       <div class="m-row"><input class="m-range" type="range" min="1" max="${pages}" value="${pdfState.currentPage || 1}"
         oninput="document.getElementById('m-progress-label').textContent = '第 ' + this.value + ' / ${pages} 页'"
-        onchange="scrollToPdfPage(Number(this.value), false)"></div>
+        onchange="scrollToPdfPage(Number(this.value))"></div>
       <div class="m-row">
         <button class="m-pill" onclick="stepReaderChapter(-1)">上一节</button><span class="m-grow"></span>
         <button class="m-pill" onclick="stepReaderChapter(1)">下一节</button>

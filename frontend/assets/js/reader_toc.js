@@ -214,7 +214,7 @@ export async function onReaderTocClick(chapterIdx, anchor, pdfPage, tocNodeIdx) 
   readerState.activeAnchor = anchor || '';
   if (isMobileReader()) setMobileChrome(false);
   if (readerState.mode === 'pdf') {
-    scrollToPdfPage(pdfPage || 1, true);
+    scrollToPdfPage(pdfPage || 1);
     syncActiveTocNode(tocNodeIdx);
     return;
   }
@@ -235,12 +235,12 @@ export async function stepReaderChapter(delta) {
   if (readerState.mode === 'pdf') {
     const toc = readerState.toc || [];
     if (!toc.length) {
-      scrollToPdfPage(pdfState.currentPage + delta * 5, true);
+      scrollToPdfPage(pdfState.currentPage + delta * 5);
       return;
     }
     const nextIdx = Math.max(0, Math.min(toc.length - 1, (pdfState.currentTocIdx || 0) + delta));
     if (toc[nextIdx] && toc[nextIdx].page) {
-      scrollToPdfPage(toc[nextIdx].page, true);
+      scrollToPdfPage(toc[nextIdx].page);
     }
     return;
   }

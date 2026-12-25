@@ -1,11 +1,11 @@
 import {
-  alignAllPdfTransBlocks, alignPdfTransBlocks, applyPdfScale, getPdfPageBlocks,
+  alignAllPdfTransBlocks, alignPdfTransBlocks, applyPdfScale, getPdfPageBlocks, keepPdfPageInPlace,
 } from './reader_pdf_view.js';
 import {
   PDF_SPLIT_CHROME_PX, PDF_SPLIT_KEY, PDF_SPLIT_MAX, PDF_SPLIT_MIN, getTransEngine, noteTransEngine,
   speakEnglishText,
 } from './reader_translate.js';
-import { applyTransOnly, keepParagraphInPlace, keepPdfPageInPlace, markTranslated } from './reader_trans_only.js';
+import { applyTransOnly, keepParagraphInPlace, markTranslated } from './reader_trans_only.js';
 import { isEinkMode, pdfState, readerState } from './state.js';
 import { escapeHtml } from './utils.js';
 
@@ -147,12 +147,14 @@ export async function togglePdfBilingualMode() {
   if (readerState.isBilingual) {
     // Turn OFF PDF bilingual mode
     readerState.isBilingual = false;
-    overlay.classList.remove('pdf-bilingual-active');
-    document.querySelectorAll('.pdf-trans-panel').forEach(p => p.classList.add('hidden'));
+    keepPdfPageInPlace(() => {
+      overlay.classList.remove('pdf-bilingual-active');
+      document.querySelectorAll('.pdf-trans-panel').forEach(p => p.classList.add('hidden'));
+      applyTransOnly();
+    });
     if (btn) { btn.textContent = '📖 双语对照'; btn.classList.remove('active'); }
     if (drawerBtn) { drawerBtn.textContent = '开启对照'; drawerBtn.className = 'btn btn-emerald'; }
 
-    applyTransOnly();
     // Restore scale if we saved it
     if (pdfState.preBilingualScale) {
       applyPdfScale(pdfState.preBilingualScale);
@@ -167,7 +169,7 @@ export async function togglePdfBilingualMode() {
   // Turn ON PDF bilingual mode
   readerState.isBilingual = true;
   pdfState.preBilingualScale = pdfState.scale;
-  overlay.classList.add('pdf-bilingual-active');
+  keepPdfPageInPlace(() => overlay.classList.add('pdf-bilingual-active'));
 
   // Smart auto-scale: adjust zoom so PDF canvas and translation panel fit comfortably side-by-side
   if (pdfState.doc && savedPdfSplitShare()) {
@@ -185,10 +187,12 @@ export async function togglePdfBilingualMode() {
     } catch (e) {}
   }
 
-  document.querySelectorAll('.pdf-trans-panel').forEach(p => p.classList.remove('hidden'));
+  keepPdfPageInPlace(() => {
+    document.querySelectorAll('.pdf-trans-panel').forEach(p => p.classList.remove('hidden'));
+    applyTransOnly();
+  });
   if (btn) { btn.textContent = '📖 关闭对照'; btn.classList.add('active'); }
   if (drawerBtn) { drawerBtn.textContent = '关闭对照'; drawerBtn.className = 'btn'; }
-  applyTransOnly();
 
   alignAllPdfTransBlocks();  // pages translated before the panels were hidden
   // Immediately translate currently visible page and adjacent pages
@@ -293,8 +297,8 @@ export async function translatePdfPage(pageNo) {
     keepPdfPageInPlace(() => {
       panelBody.innerHTML = translationHtml;
       panelBody.closest('.pdf-page-container').classList.toggle('has-trans', data.results.some(item => item.translation));
+      alignPdfTransBlocks(pageNo);
     });
-    alignPdfTransBlocks(pageNo);
 
   } catch (err) {
     pdfState.bilingualPages.delete(pageNo); // Allow retry

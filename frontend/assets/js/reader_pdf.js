@@ -116,7 +116,7 @@ export async function initPdfReaderEngine(d, initialChapterIdx) {
     watchPdfPages(scrollEl);
     const initialPage = pdfInitialPage(initialChapterIdx);
     setTimeout(() => {
-      scrollToPdfPage(initialPage, false);
+      scrollToPdfPage(initialPage);
       renderPdfPage(initialPage);
       if (initialPage + 1 <= doc.numPages) renderPdfPage(initialPage + 1);
     }, 60);
@@ -177,7 +177,7 @@ export async function initPdfImageReader(initialChapterIdx) {
   const scrollEl = document.getElementById('reader-main-scroll');
   watchPdfPages(scrollEl);
   const initialPage = Math.min(pdfInitialPage(initialChapterIdx), layout.page_count);
-  setTimeout(() => scrollToPdfPage(initialPage, false), 60);
+  setTimeout(() => scrollToPdfPage(initialPage), 60);
   return true;
 }
 

@@ -277,7 +277,6 @@
   padding-bottom: calc((100% - 8px) * var(--page-ratio));  /* the page's height; aspect-ratio needs Chrome 88 */
   margin: 0 auto 12px;
   background: #eef0f3;
-  transition: none;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;

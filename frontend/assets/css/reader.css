@@ -201,7 +201,6 @@
   background: var(--r-paper);
   border-radius: 4px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
-  transition: width 0.15s ease, min-height 0.15s ease;
 }
 .pdf-page-slot canvas {
   display: block;

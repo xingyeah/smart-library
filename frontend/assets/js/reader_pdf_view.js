@@ -9,6 +9,39 @@ import { readerHooks } from './reader_hooks.js';
 // app's downloads ask for the same one
 const EINK_PDF_PAGE_WIDTH_PX = 1860;
 const EINK_PDF_FIT_KEY = 'lib_reader_eink_pdf_fit';
+const PDF_JUMP_SETTLE_MS = 50;
+
+/**
+ * Scrolls at once. The desktop reader has `scroll-behavior: smooth`, and a glide draws every page it passes: those
+ * grow to their real height, the target moves away and the scroll stops many pages early.
+ * @param {() => void} scroll
+ */
+export function scrollAtOnce(scroll) {
+  const scroller = document.getElementById('reader-main-scroll');
+  scroller.style.scrollBehavior = 'auto';
+  scroll();
+  scroller.style.scrollBehavior = '';
+}
+
+/**
+ * Runs a `change` of page heights and leaves the page being read where it is: a page gets its real height only when
+ * it is drawn, and its translation comes later still. (The e-ink reader keeps its own place.)
+ * @param {() => void} change
+ * @param {number} zoomRatio new zoom / old zoom, so that the same spot of the page stays at the top
+ */
+export function keepPdfPageInPlace(change, zoomRatio = 1) {
+  const page = document.getElementById(`pdf-page-container-${pdfState.currentPage}`);
+  if (!page || isEinkMode()) {
+    change();
+    return;
+  }
+  const scroller = document.getElementById('reader-main-scroll');
+  const distance = () => page.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  const before = distance();
+  change();
+  const moved = distance() - (before < 0 ? before * zoomRatio : before);
+  if (Math.abs(moved) >= 1) scrollAtOnce(() => { scroller.scrollTop += moved; });
+}
 
 export async function renderPdfPage(pageNo) {
   if (pdfState.imageMode) {
@@ -31,13 +64,15 @@ export async function renderPdfPage(pageNo) {
     const cssW = Math.round(vp.width / dpr);
     const cssH = Math.round(vp.height / dpr);
 
-    canvas.width = vp.width;
-    canvas.height = vp.height;
-    canvas.style.width = `${cssW}px`;
-    canvas.style.height = `${cssH}px`;
-    slot.style.width = `${cssW}px`;
-    slot.style.minHeight = `${cssH}px`;
-    slot.style.height = 'auto';
+    keepPdfPageInPlace(() => {
+      canvas.width = vp.width;
+      canvas.height = vp.height;
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+      slot.style.width = `${cssW}px`;
+      slot.style.minHeight = `${cssH}px`;
+      slot.style.height = 'auto';
+    });
 
     const ctx = canvas.getContext('2d');
     await page.render({
@@ -180,15 +215,15 @@ export function syncPdfActiveTocNode(activeIdx) {
   });
 }
 
-export function scrollToPdfPage(pageNo, smooth = true) {
+export function scrollToPdfPage(pageNo) {
   pageNo = Math.max(1, Math.min(pdfState.pageCount, parseInt(pageNo, 10) || 1));
   pdfState.currentPage = pageNo;
   releaseDistantPdfPages();
   const slot = document.getElementById(`pdf-slot-${pageNo}`);
   if (slot) {
     pdfState.isJumping = true;
-    slot.scrollIntoView({ behavior: smooth ? jumpBehavior() : 'auto', block: 'start' });
-    setTimeout(() => { pdfState.isJumping = false; }, smooth ? 500 : 50);
+    scrollAtOnce(() => slot.scrollIntoView({ block: 'start' }));
+    setTimeout(() => { pdfState.isJumping = false; }, PDF_JUMP_SETTLE_MS);
 
     renderPdfPage(pageNo);
     if (pageNo + 1 <= pdfState.pageCount) renderPdfPage(pageNo + 1);
@@ -250,14 +285,17 @@ export function isPdfFitWidth() {
 export function setPdfPageFit(fit) {
   localStorage.setItem(EINK_PDF_FIT_KEY, fit);
   document.getElementById('pdf-stream-wrapper')?.classList.toggle('fit-width', fit === 'width');
-  scrollToPdfPage(pdfState.currentPage || 1, false);
+  scrollToPdfPage(pdfState.currentPage || 1);
 }
 
 export function applyPdfScale(scale) {
+  const zoomRatio = scale / pdfState.scale;
   pdfState.scale = scale;
   document.getElementById('reader-pdf-zoom-label').textContent = `${Math.round(scale * 100)}%`;
   if (pdfState.imageMode) {
-    document.getElementById('pdf-stream-wrapper').style.width = `${scale * 100}%`;
+    keepPdfPageInPlace(() => {
+      document.getElementById('pdf-stream-wrapper').style.width = `${scale * 100}%`;
+    }, zoomRatio);
     return;
   }
   pdfState.renderedPages.clear();
@@ -273,14 +311,16 @@ export function applyPdfScale(scale) {
     const unscaled = p.getViewport({ scale: 1.0 });
     const w = Math.round(unscaled.width * scale);
     const h = Math.round(unscaled.height * scale);
-    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.pdf-page-slot')).forEach(slot => {
-      slot.style.width = `${w}px`;
-      slot.style.minHeight = `${h}px`;
-      slot.style.height = `${h}px`;
-    });
-    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.pdf-trans-panel')).forEach(panel => {
-      panel.style.minHeight = `${h}px`;
-    });
+    keepPdfPageInPlace(() => {
+      /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.pdf-page-slot')).forEach(slot => {
+        slot.style.width = `${w}px`;
+        slot.style.minHeight = `${h}px`;
+        slot.style.height = `${h}px`;
+      });
+      /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.pdf-trans-panel')).forEach(panel => {
+        panel.style.minHeight = `${h}px`;
+      });
+    }, zoomRatio);
     /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.textLayer')).forEach(tl => {
       tl.innerHTML = '';
       tl.style.width = `${w}px`;
@@ -352,5 +392,7 @@ export function alignPdfTransBlocks(pageNo) {
 
 export function alignAllPdfTransBlocks() {
   if (readerState.mode !== 'pdf') return;
-  requestAnimationFrame(() => pdfState.pageTranslations.forEach((_, pageNo) => alignPdfTransBlocks(pageNo)));
+  requestAnimationFrame(() => keepPdfPageInPlace(() => {
+    pdfState.pageTranslations.forEach((_, pageNo) => alignPdfTransBlocks(pageNo));
+  }));
 }
