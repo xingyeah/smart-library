@@ -141,6 +141,7 @@ html.eink .reader-article-body pre { white-space: pre-wrap; overflow: visible; }
 html.eink .m-tab-btn[onclick*="'theme'"] { display: none; }
 html.eink .m-fab { border: 1px solid #000; }
 html.eink .reader-toc-item.active { background: #000; color: #fff; border-left-color: #000; }
+html.eink .reader-toc-item.active span { color: #fff !important; }  /* the page number has its own colour inline */
 html.eink .reader-anchor-flash { outline: none; background: none; }
 html.eink .reader-selection-bubble,
 html.eink .reader-trans-popover { background: #fff; border-color: #000; color: #000; }

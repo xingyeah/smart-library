@@ -201,7 +201,8 @@ export function renderReaderTocList(filterKw = '') {
   if (activeTocId >= 0 && !kw) {
     const activeEl = document.getElementById(`reader-toc-node-${activeTocId}`);
     if (activeEl) {
-      activeEl.scrollIntoView({ block: 'nearest', behavior: jumpBehavior() });
+      // Scrolling the list is slow on an e-ink screen, so the chapters after this one show at once
+      activeEl.scrollIntoView({ block: isEinkMode() ? 'center' : 'nearest', behavior: jumpBehavior() });
     }
   }
 }
