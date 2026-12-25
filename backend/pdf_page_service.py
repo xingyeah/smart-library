@@ -13,7 +13,7 @@ import queue
 import shutil
 import threading
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, NamedTuple
 
 import pdf_text_layout
 from config import DATA_DIR
@@ -24,12 +24,23 @@ logger = logging.getLogger("pdf_page_service")
 
 PAGE_CACHE_DIR = DATA_DIR / "pdf_pages"
 PAGE_WIDTH_PX = 1242  # 3x a 414 pt iPhone screen: sharp up to 2x zoom on any phone
+EINK_PAGE_WIDTH_PX = 1860  # a 10.3-inch 300 ppi e-ink screen is this wide; 1242 looks soft on it
 JPEG_QUALITY = 0.4  # text pages stay crisp; ~300 KB a page against ~600 KB at 0.8
 PREFETCH_PAGES = 5
 CACHE_LIMIT_BYTES = 2 * 1024 ** 3
 LAYOUT_FILE = "layout.json"
 
-_prefetch_queue: "queue.Queue[tuple]" = queue.Queue()
+
+class PageJob(NamedTuple):
+    """One page image to render."""
+
+    book_id: int
+    pdf_path: str
+    page_no: int
+    width_px: int
+
+
+_prefetch_queue: "queue.Queue[PageJob]" = queue.Queue()
 _prefetch_pending = set()
 _prefetch_lock = threading.Lock()
 _prefetch_thread = None
@@ -102,23 +113,29 @@ def _check_page(layout: Dict[str, Any], page_no: int) -> None:
         raise ValueError(f"page {page_no} outside 1..{layout['page_count']}")
 
 
-def _render(book_id: int, pdf_path: str, page_no: int) -> Path:
-    image_path = PAGE_CACHE_DIR / str(book_id) / f"{page_no}.jpg"
+def _render(job: PageJob) -> Path:
+    suffix = "" if job.width_px == PAGE_WIDTH_PX else f"-w{job.width_px}"
+    image_path = PAGE_CACHE_DIR / str(job.book_id) / f"{job.page_no}{suffix}.jpg"
     if image_path.exists():
         return image_path
-    if not get_native_bridge().render_pdf_page(pdf_path, page_no - 1, PAGE_WIDTH_PX, JPEG_QUALITY, str(image_path)):
-        raise PdfPagesUnavailable(f"book {book_id}: rendering page {page_no} failed")
+    if not get_native_bridge().render_pdf_page(
+        job.pdf_path, job.page_no - 1, job.width_px, JPEG_QUALITY, str(image_path)
+    ):
+        raise PdfPagesUnavailable(f"book {job.book_id}: rendering page {job.page_no} failed")
     return image_path
 
 
-def page_image(book_id: int, page_no: int) -> Path:
-    """JPEG of page `page_no` (1-based), rendered now if not cached; the next pages render in the background."""
+def page_image(book_id: int, page_no: int, width_px: int = PAGE_WIDTH_PX) -> Path:
+    """JPEG of page `page_no` (1-based), rendered now if not cached; the next pages render in the background.
+
+    Any width other than EINK_PAGE_WIDTH_PX gives PAGE_WIDTH_PX, so a request cannot fill the disk with sizes."""
     layout = page_layout(book_id)
     _check_page(layout, page_no)
-    pdf_path = layout["source"]["path"]
-    image_path = _render(book_id, pdf_path, page_no)
+    width_px = EINK_PAGE_WIDTH_PX if width_px == EINK_PAGE_WIDTH_PX else PAGE_WIDTH_PX
+    job = PageJob(book_id, layout["source"]["path"], page_no, width_px)
+    image_path = _render(job)
     last = min(layout["page_count"], page_no + PREFETCH_PAGES)
-    _schedule_prefetch([(book_id, pdf_path, p) for p in range(page_no + 1, last + 1)])
+    _schedule_prefetch([job._replace(page_no=p) for p in range(page_no + 1, last + 1)])
     return image_path
 
 
@@ -132,7 +149,7 @@ def page_blocks(book_id: int, page_no: int) -> List[Dict[str, Any]]:
     return pdf_text_layout.page_blocks(page["lines"], page["width"], page["height"])
 
 
-def _schedule_prefetch(jobs: List[tuple]) -> None:
+def _schedule_prefetch(jobs: List[PageJob]) -> None:
     global _prefetch_thread
     with _prefetch_lock:
         for job in jobs:
@@ -148,14 +165,14 @@ def _prefetch_worker() -> None:
     while True:
         job = _prefetch_queue.get()
         try:
-            _render(*job)
+            _render(job)
         except Exception as e:  # a failed prefetch only means the page renders on request instead
-            logger.warning("Prefetch of book %s page %s failed: %s", job[0], job[2], e)
+            logger.warning("Prefetch of book %s page %s failed: %s", job.book_id, job.page_no, e)
         finally:
             with _prefetch_lock:
                 _prefetch_pending.discard(job)
         if _prefetch_queue.empty():
-            _evict_over_limit(keep_book=job[0])
+            _evict_over_limit(keep_book=job.book_id)
 
 
 def _evict_over_limit(keep_book: int) -> None:

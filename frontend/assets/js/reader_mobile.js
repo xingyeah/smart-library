@@ -1,7 +1,7 @@
 import { chapterOffset } from './eink_page.js';
 import { toggleBilingualMode } from './reader_bilingual.js';
 import { isDroppingSelection, tapStep, turnScreen } from './reader_eink.js';
-import { setPdfZoomFitWidth } from './reader_pdf_view.js';
+import { isPdfFitWidth, setPdfZoomFitWidth } from './reader_pdf_view.js';
 import { computeReadProgress } from './reader_progress.js';
 import { renderReaderTocList } from './reader_toc.js';
 import { toggleReaderTransDrawer } from './reader_translate.js';
@@ -73,6 +73,26 @@ export function openMobileSheet(name) {
   document.getElementById('m-sheet-backdrop').classList.add('open');
 }
 
+function pdfZoomRowHtml() {
+  return `
+      <div class="m-row">
+        <button class="m-pill" onclick="adjustPdfZoom(-0.15); renderMobileProgressSheet()">缩小</button>
+        <span class="m-grow">${Math.round(pdfState.scale * 100)}%</span>
+        <button class="m-pill" onclick="adjustPdfZoom(0.15); renderMobileProgressSheet()">放大</button>
+        <button class="m-pill" onclick="setPdfZoomFitWidth(); setTimeout(renderMobileProgressSheet, 300)">适合屏宽</button>
+      </div>`;
+}
+
+// Screens turn as a whole in e-ink mode, so a page wider than the screen could not be moved sideways: two sizes only
+function pdfFitRowHtml() {
+  const isWidth = isPdfFitWidth();
+  return `
+      <div class="m-row">
+        <button class="m-pill ${isWidth ? '' : 'active'}" onclick="setPdfPageFit('page'); renderMobileProgressSheet()">整页</button>
+        <button class="m-pill ${isWidth ? 'active' : ''}" onclick="setPdfPageFit('width'); renderMobileProgressSheet()">适合屏宽</button>
+      </div>`;
+}
+
 export function renderMobileProgressSheet() {
   const sheet = document.getElementById('m-sheet-progress');
   if (readerState.mode === 'pdf') {
@@ -86,12 +106,7 @@ export function renderMobileProgressSheet() {
         <button class="m-pill" onclick="stepReaderChapter(-1)">上一节</button><span class="m-grow"></span>
         <button class="m-pill" onclick="stepReaderChapter(1)">下一节</button>
       </div>
-      <div class="m-row">
-        <button class="m-pill" onclick="adjustPdfZoom(-0.15); renderMobileProgressSheet()">缩小</button>
-        <span class="m-grow">${Math.round(pdfState.scale * 100)}%</span>
-        <button class="m-pill" onclick="adjustPdfZoom(0.15); renderMobileProgressSheet()">放大</button>
-        <button class="m-pill" onclick="setPdfZoomFitWidth(); setTimeout(renderMobileProgressSheet, 300)">适合屏宽</button>
-      </div>`;
+      ${isEinkMode() && pdfState.imageMode ? pdfFitRowHtml() : pdfZoomRowHtml()}`;
     return;
   }
   const total = readerState.totalChapters || 1;

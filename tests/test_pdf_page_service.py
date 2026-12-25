@@ -71,6 +71,13 @@ class RenderedPagesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pps.page_image(1, 3)
 
+    def test_eink_width_has_its_own_image_and_other_widths_fall_back(self):
+        phone_image = pps.page_image(1, 1)
+        eink_image = pps.page_image(1, 1, pps.EINK_PAGE_WIDTH_PX)
+        self.assertNotEqual(eink_image, phone_image)
+        self.assertGreater(eink_image.stat().st_size, phone_image.stat().st_size)
+        self.assertEqual(pps.page_image(1, 1, 99999), phone_image)
+
     def test_changed_file_drops_cached_pages(self):
         old_image = pps.page_image(1, 1)
         time.sleep(0.01)

@@ -134,6 +134,23 @@ class OfflineStoreTest {
     }
 
     @Test
+    fun offlinePdfPageFallsBackToTheOtherWidth() {
+        fun page(path: String, body: String) =
+            store.put(jsonResponse(body), OfflineStore.key(ProxyRequest("GET", path)), 7)
+        page("/api/books/7/pdf_page/1", "phone 1")
+        page("/api/books/7/pdf_page/2$EINK_PDF_PAGE_QUERY", "eink 2")
+        page("/api/books/7/pdf_page/3", "phone 3")
+        page("/api/books/7/pdf_page/3$EINK_PDF_PAGE_QUERY", "eink 3")
+        val responder = OfflineResponder(store)
+        fun answer(path: String) = responder.respond(ProxyRequest("GET", path))
+
+        assertEquals("phone 1", String(answer("/api/books/7/pdf_page/1?v=x&w=1860").body))
+        assertEquals("eink 2", String(answer("/api/books/7/pdf_page/2?v=x").body))
+        assertEquals("eink 3", String(answer("/api/books/7/pdf_page/3?v=x&w=1860").body))
+        assertEquals(503, answer("/api/books/7/pdf_page/4?v=x&w=1860").status)
+    }
+
+    @Test
     fun offlineShelfFiltersBySearchAndAuthor() {
         store.saveDetail("""{"id":1,"title":"Alpha","author":"Ann Lee"}""".toByteArray(), 1)
         store.markComplete(1)

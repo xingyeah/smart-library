@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +35,8 @@ private const val LOG_TAG = "BrowserScreen"
 /** The connection notice shows this long; while offline the page itself keeps a small marker. */
 private const val NOTICE_DURATION_MS = 3_000L
 private val OVERLAY_BOTTOM_PADDING = 72.dp
+/** Just under the 768 px where the page changes to its desktop layout. */
+private val PHONE_LAYOUT_MAX_WIDTH = 767.dp
 
 private enum class ConnectionNotice { OFFLINE, RECONNECTED }
 
@@ -54,7 +57,9 @@ fun BrowserScreen(connection: Connection, model: AppModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        LibraryWebView(connection, model, listener, onPageReady = { isPageReady = true }, modifier = Modifier.fillMaxSize())
+        // Android 11 ignores an app's portrait lock on a nearly square screen, and a 10-inch e-ink screen is one
+        val pageSize = if (LocalEinkMode.current) Modifier.widthIn(max = PHONE_LAYOUT_MAX_WIDTH).fillMaxSize() else Modifier.fillMaxSize()
+        LibraryWebView(connection, model, listener, onPageReady = { isPageReady = true }, modifier = pageSize.align(Alignment.TopCenter))
         BrowserOverlays(connection, isOffline, Modifier.align(Alignment.BottomCenter))
         AnimatedVisibility(visible = !isPageReady, exit = if (LocalEinkMode.current) ExitTransition.None else fadeOut()) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

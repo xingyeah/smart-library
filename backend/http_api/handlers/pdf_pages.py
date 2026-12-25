@@ -4,7 +4,7 @@ import logging
 from typing import Any, Dict, List
 
 from http_api.responses import send_json
-from pdf_page_service import PdfPagesUnavailable, page_blocks, page_image, page_layout
+from pdf_page_service import PAGE_WIDTH_PX, PdfPagesUnavailable, page_blocks, page_image, page_layout
 
 logger = logging.getLogger("http_api.pdf_pages")
 
@@ -29,9 +29,10 @@ def handle_get_pdf_layout(handler: Any, qs: Dict[str, List[str]], body: Dict[str
 def handle_get_pdf_page(
     handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any], book_id: str, page_no: str
 ) -> None:
-    """GET /api/books/<id>/pdf_page/<n>: JPEG of page n (1-based)."""
+    """GET /api/books/<id>/pdf_page/<n>: JPEG of page n (1-based); `w=1860` asks for the e-ink reader's width."""
+    width = (qs.get("w") or [""])[0]
     try:
-        image_path = page_image(int(book_id), int(page_no))
+        image_path = page_image(int(book_id), int(page_no), int(width) if width.isdecimal() else PAGE_WIDTH_PX)
     except ValueError as e:
         handler.send_error(404, str(e))
         return

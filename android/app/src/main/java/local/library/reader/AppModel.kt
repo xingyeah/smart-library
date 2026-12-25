@@ -73,7 +73,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         configStore.save(config)
         replacedConfigState.value = null
         connectionState.value?.close()
-        connectionState.value = Connection(config, configStore, store)
+        connectionState.value = Connection(config, configStore, store).also { connection ->
+            connection.downloader.pdfPageQuery = { if (isEinkMode.value) EINK_PDF_PAGE_QUERY else "" }
+        }
     }
 
     /** Re-picks the server address; called on network changes and when the app comes back to the foreground. */

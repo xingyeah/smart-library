@@ -80,7 +80,7 @@
 | `GET /api/books/<id>/stream` | 原文件，支持 `Range` 分段请求（PDF 阅读器用） |
 | `GET /api/books/<id>/download` | 原文件，作为附件下载 |
 | `GET /api/books/<id>/pdf_layout` | PDF 页数、每页尺寸（点）和缓存版本 |
-| `GET /api/books/<id>/pdf_page/<n>` | 第 n 页渲染成的 JPEG（从 1 开始），手机阅读用 |
+| `GET /api/books/<id>/pdf_page/<n>` | 第 n 页渲染成的 JPEG（从 1 开始），手机阅读用，宽 1242px；`?w=1860` 取墨水屏模式用的宽图 |
 | `GET /api/books/<id>/pdf_text/<n>` | 第 n 页的文字块：`{"ok", "blocks": [{"text", "role", "top"}], "paragraphs"}`，双语对照用 |
 | `POST /api/translate` | 翻译一句话：`text`、`source_lang`、`target_lang`、`engine`（`auto`、`claude`、`deepseek`、`apple`、`google`、`mymemory`）、`book_id` |
 | `POST /api/translate/batch` | 翻译多段：`paragraphs` 数组，其余同上 |

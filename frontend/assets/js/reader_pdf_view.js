@@ -1,9 +1,14 @@
 import { saveReaderProgress } from './reader_progress.js';
 import {
   PDF_IMAGE_SETTLE_MS, PDF_IMAGE_ZOOM_MAX, PDF_IMAGE_ZOOM_MIN, PDF_KEPT_PAGE_RADIUS, PDF_MAX_PIXEL_RATIO,
-  isMobileReader, jumpBehavior, pdfState, readerState,
+  isEinkMode, isMobileReader, jumpBehavior, pdfState, readerState,
 } from './state.js';
 import { readerHooks } from './reader_hooks.js';
+
+// The server renders this width for e-ink screens (EINK_PAGE_WIDTH_PX in backend/pdf_page_service.py); the Android
+// app's downloads ask for the same one
+const EINK_PDF_PAGE_WIDTH_PX = 1860;
+const EINK_PDF_FIT_KEY = 'lib_reader_eink_pdf_fit';
 
 export async function renderPdfPage(pageNo) {
   if (pdfState.imageMode) {
@@ -116,7 +121,8 @@ export function onPdfViewScroll() {
   const scrollEl = document.getElementById('reader-main-scroll');
   if (!scrollEl) return;
   const containerTop = scrollEl.getBoundingClientRect().top;
-  const slots = document.querySelectorAll('.pdf-page-slot');
+  // An e-ink screen can hold nothing but a page's translation, which still counts as that page
+  const slots = document.querySelectorAll(isEinkMode() ? '.pdf-page-container' : '.pdf-page-slot');
   if (!slots.length) return;
 
   let visiblePage = 1;
@@ -235,6 +241,18 @@ export function setPdfZoomFitWidth() {
   });
 }
 
+/** E-ink mode shows a whole page per screen unless the reader chose the screen's width. */
+export function isPdfFitWidth() {
+  return localStorage.getItem(EINK_PDF_FIT_KEY) === 'width';
+}
+
+/** @param {'page' | 'width'} fit */
+export function setPdfPageFit(fit) {
+  localStorage.setItem(EINK_PDF_FIT_KEY, fit);
+  document.getElementById('pdf-stream-wrapper')?.classList.toggle('fit-width', fit === 'width');
+  scrollToPdfPage(pdfState.currentPage || 1, false);
+}
+
 export function applyPdfScale(scale) {
   pdfState.scale = scale;
   document.getElementById('reader-pdf-zoom-label').textContent = `${Math.round(scale * 100)}%`;
@@ -288,13 +306,13 @@ export function loadPdfPageImage(pageNo) {
   const img = new Image();
   img.className = 'pdf-page-img';
   img.alt = '';
-  img.decoding = 'async';
+  img.decoding = isEinkMode() ? 'sync' : 'async';  // a page that appears after the turn is one more refresh
   img.onerror = () => {
     console.warn(`PDF page ${pageNo} image failed to load`);
     img.remove();
     pdfState.renderedPages.delete(pageNo);
   };
-  img.src = `/api/books/${readerState.bookId}/pdf_page/${pageNo}?v=${pdfState.imageVersion}`;
+  img.src = `/api/books/${readerState.bookId}/pdf_page/${pageNo}?v=${pdfState.imageVersion}${isEinkMode() ? `&w=${EINK_PDF_PAGE_WIDTH_PX}` : ''}`;
   slot.appendChild(img);
   pdfState.renderedPages.add(pageNo);
   if (readerState.isBilingual) readerHooks.translatePdfPage(pageNo);

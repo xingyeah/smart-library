@@ -3,7 +3,7 @@ import {
 } from './state.js';
 import { escapeHtml } from './utils.js';
 import { hideReaderSelectionBubble, hideReaderTransPopover } from './reader_translate.js';
-import { getPdfPageBlocks, onPdfViewScroll, renderPdfPage, scrollToPdfPage } from './reader_pdf_view.js';
+import { getPdfPageBlocks, isPdfFitWidth, onPdfViewScroll, renderPdfPage, scrollToPdfPage } from './reader_pdf_view.js';
 import { readerHooks } from './reader_hooks.js';
 
 export function cleanupPdfReader() {
@@ -170,10 +170,10 @@ export async function initPdfImageReader(initialChapterIdx) {
   document.getElementById('reader-pdf-total-badge').textContent = `/ ${layout.page_count} 页`;
   const slots = layout.sizes.map(([w, h], i) => `
     <div class="pdf-page-container" id="pdf-page-container-${i + 1}" data-page="${i + 1}">
-      <div class="pdf-page-slot" id="pdf-slot-${i + 1}" data-page="${i + 1}" style="aspect-ratio:${w} / ${h};"><span class="pdf-img-num">${i + 1}</span></div>
+      <div class="pdf-page-slot" id="pdf-slot-${i + 1}" data-page="${i + 1}" style="--page-ratio:${h / w};"><span class="pdf-img-num">${i + 1}</span></div>
     </div>`).join('');
   document.getElementById('reader-article-body').innerHTML =
-    `<div id="pdf-stream-wrapper" class="pdf-image-mode" style="width:100%;">${slots}</div>`;
+    `<div id="pdf-stream-wrapper" class="pdf-image-mode${isPdfFitWidth() ? ' fit-width' : ''}" style="width:100%;">${slots}</div>`;
   const scrollEl = document.getElementById('reader-main-scroll');
   watchPdfPages(scrollEl);
   const initialPage = Math.min(pdfInitialPage(initialChapterIdx), layout.page_count);

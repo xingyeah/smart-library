@@ -32,6 +32,9 @@ class BookDownloader(private val client: ServerClient, private val store: Offlin
     private val statusState = MutableStateFlow<DownloadStatus?>(null)
     val status: StateFlow<DownloadStatus?> = statusState
 
+    /** Query of the PDF page images; the page asks for the same ones, or the offline copy would not be found. */
+    var pdfPageQuery: () -> String = { "" }
+
     /** Called after a book is added or removed, so the page can update its offline buttons. */
     var onLibraryChange: (() -> Unit)? = null
 
@@ -97,8 +100,9 @@ class BookDownloader(private val client: ServerClient, private val store: Offlin
         val layoutRequest = ProxyRequest("GET", "/api/books/$bookId/pdf_layout")
         store.put(layoutResponse, OfflineStore.key(layoutRequest), bookId)
         statusState.update { it?.copy(total = pageCount * 2 + 2) }
+        val pageQuery = pdfPageQuery()
         for (page in 1..maxOf(pageCount, 1)) {
-            fetch("/api/books/$bookId/pdf_page/$page", bookId)
+            fetch("/api/books/$bookId/pdf_page/$page$pageQuery", bookId)
             fetch("/api/books/$bookId/pdf_text/$page", bookId)
         }
     }

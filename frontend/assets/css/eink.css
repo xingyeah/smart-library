@@ -125,9 +125,10 @@ html.eink .tonight-ask input::placeholder { color: #000; }
 /* ---------- Reader ---------- */
 /* The reading window is the space between the two status lines: fixed heights, whatever text they hold */
 html.eink .m-status { height: 32px; padding: 7px 20px; font-size: 12px; line-height: 18px; }
-/* Turned a screen at a time by reader_eink.js. The room at the bottom lets a chapter's last lines reach the top */
+/* Turned a screen at a time by reader_eink.js. The room at the bottom lets a chapter's last line reach the top; both
+   paddings together stay under the screen's height, or they would stretch this box past it */
 html.eink .reader-main-scroll {
-  padding: 32px 0 100vh;
+  padding: 32px 0 calc(100vh - 40px);
   scroll-padding-top: 32px;
   touch-action: none;
   overflow-anchor: none;
@@ -154,3 +155,23 @@ html.eink .pdf-trans-orig { opacity: 1; }
 html.eink .trans-action-icon-btn { opacity: 1; }
 html.eink .bilingual-trans-block { background: #fff; border-left-color: #000; border-radius: 0; }
 html.eink .reader-overlay ::selection { background: #000; color: #fff; }
+
+/* PDF: every page takes one screen, the page itself as large as fits; .fit-width uses the full width instead */
+html.eink .reader-overlay .pdf-page-container { margin: 0; gap: 0 !important; }
+html.eink .reader-overlay .pdf-image-mode .pdf-page-slot {
+  --window: calc(100vh - 64px);
+  width: min(100%, calc(var(--window) / var(--page-ratio)));
+  padding-bottom: min(calc(100% * var(--page-ratio)), var(--window));
+  margin: 0 auto calc(var(--window) - min(calc(100% * var(--page-ratio)), var(--window))) !important;
+  background: #fff;
+}
+html.eink .reader-overlay .pdf-image-mode.fit-width .pdf-page-slot {
+  width: 100%;
+  padding-bottom: calc(100% * var(--page-ratio));
+  margin: 0 !important;
+}
+html.eink .pdf-image-mode .pdf-page-img { border-radius: 0; }
+html.eink .pdf-img-num { color: #000; }
+html.eink .reader-overlay .pdf-trans-panel { max-width: none !important; border: none; padding: 8px 20px; overflow: visible; }
+/* Its title and buttons would take the first line of every translation; the font sheet has the same size buttons */
+html.eink .pdf-trans-header { display: none; }

@@ -43,7 +43,7 @@ import {
   previewMobileChapter, renderMobileFontSheet, renderMobileProgressSheet, toggleMobileMenu,
 } from './reader_mobile.js';
 import {
-  adjustPdfZoom, alignAllPdfTransBlocks, scrollToPdfPage, setPdfZoomFitWidth,
+  adjustPdfZoom, alignAllPdfTransBlocks, scrollToPdfPage, setPdfPageFit, setPdfZoomFitWidth,
 } from './reader_pdf_view.js';
 import {
   flushReaderProgress, migrateLocalReaderProgress, onReaderScrollProgress,
@@ -130,7 +130,7 @@ Object.assign(window, {
   loadMismergedBooks, triggerSplitSingleBook, triggerBatchSplitMismerged,
   openBookModal, closeBookModal, saveBookMeta, triggerAiRefresh, acceptProposedTitle,
   triggerDeleteBook, triggerSplitFromModal, toggleModalWant, toggleModalFavorite, setModalUserRating,
-  openPdfPageTextSheet, scrollToPdfPage, adjustPdfZoom, setPdfZoomFitWidth,
+  openPdfPageTextSheet, scrollToPdfPage, adjustPdfZoom, setPdfPageFit, setPdfZoomFitWidth,
   speakEnglishText, hideReaderTransPopover, toggleReaderTransDrawer,
   executeDrawerTranslate, speakDrawerCurrent, copyDrawerCurrent,
   reselectHistoryItem, clearTransHistory, onTransEngineChange,

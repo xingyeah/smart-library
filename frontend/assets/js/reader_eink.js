@@ -4,6 +4,7 @@ import {
   readingWindow, scrollToTopOfWindow, wholeLineTop,
 } from './eink_page.js';
 import { isEinkMode, readerState } from './state.js';
+import { onPdfViewScroll } from './reader_pdf_view.js';
 import { setMobileChrome } from './reader_prefs.js';
 import { stepReaderChapter } from './reader_toc.js';
 import { showMobileNotice } from './utils.js';
@@ -38,6 +39,7 @@ function settleScreen() {
   place = placeBeingRead();
   placeDistance = place ? placeTop(place) - readingWindow().top : 0;
   settledScrollTop = readerScroller().scrollTop;
+  if (readerState.mode === 'pdf') onPdfViewScroll();  // before the status line reads the page number
 }
 
 function showScreenFrom(top) {
@@ -144,6 +146,7 @@ export function initEinkReader() {
   const scroller = readerScroller();
   bindSwipe(scroller);
   scroller.addEventListener('scroll', onJump, { passive: true });
+  window.addEventListener('resize', onLayoutChange);
   if (window.ResizeObserver) new ResizeObserver(onLayoutChange).observe(document.getElementById('reader-article-body'));
   reportReaderToApp(document.getElementById('immersive-reader-overlay'));
   window.libraryAppTurnPage = turnScreen;

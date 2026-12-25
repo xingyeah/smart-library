@@ -5,6 +5,10 @@ import org.json.JSONObject
 
 private const val SHELF_PATH = "/api/books"
 private const val INDEX_PATH = "/index.html"
+private const val PDF_PAGE_PATH = "/pdf_page/"
+
+/** The wider PDF page images of e-ink mode; same as EINK_PDF_PAGE_WIDTH_PX in frontend/assets/js/reader_pdf_view.js. */
+const val EINK_PDF_PAGE_QUERY = "?w=1860"
 
 /** Answers the web page's requests while the server cannot be reached, from what [OfflineStore] holds. */
 class OfflineResponder(private val store: OfflineStore) {
@@ -16,7 +20,14 @@ class OfflineResponder(private val store: OfflineStore) {
             return resumeChapter(bookId)
         }
         val cached = store.get(OfflineStore.key(shellRequest(request)), bookId)
-        return cached ?: ProxyResponse.offlineUnavailable()
+        return cached ?: pdfPageInOtherWidth(request, bookId) ?: ProxyResponse.offlineUnavailable()
+    }
+
+    /** A book downloaded before e-ink mode was switched (on or off) holds its pages in the other width. */
+    private fun pdfPageInOtherWidth(request: ProxyRequest, bookId: Int?): ProxyResponse? {
+        if (request.method != "GET" || PDF_PAGE_PATH !in request.path) return null
+        val otherQuery = if (request.query("w") == null) EINK_PDF_PAGE_QUERY else ""
+        return store.get(OfflineStore.key(ProxyRequest("GET", request.path + otherQuery)), bookId)
     }
 
     /**

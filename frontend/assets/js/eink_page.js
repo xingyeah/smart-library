@@ -4,9 +4,8 @@ import { isEinkMode } from './state.js';
 
 const UNBREAKABLE = 'img, svg, video, canvas, tr, .pdf-page-slot';
 const EDGE_SLACK_PX = 1;
-// A text box is taller than its letters, and the boxes of tight lines overlap: only this inner part counts
-const TEXT_TOP_INSET = 0.12;
-const TEXT_BOTTOM_INSET = 0.03;
+// The boxes of tight lines overlap a little. More than this would cut into Chinese letters, which fill their box
+const TEXT_INSET = 0.03;
 // Moving past boxes one by one settles after a few steps; a longer chain means the boxes overlap without a gap
 const MAX_GAP_STEPS = 40;
 const MIN_ADVANCE_PX = 8;
@@ -34,7 +33,7 @@ export function readingWindow() {
 
 /** @returns {Box} */
 function letterBox(rect) {
-  return { top: rect.top + rect.height * TEXT_TOP_INSET, bottom: rect.bottom - rect.height * TEXT_BOTTOM_INSET };
+  return { top: rect.top + rect.height * TEXT_INSET, bottom: rect.bottom - rect.height * TEXT_INSET };
 }
 
 /** One box per line of a text node, none for blank text. @returns {Box[]} */
@@ -136,7 +135,11 @@ function screenTopEndingAt(end) {
   const start = end - (bottom - top);
   if (start <= firstBoxTop(chapterBody(), -Infinity)) return top - readerScroller().scrollTop;
   const gap = gapBelow(start);
-  return gap < end - MIN_ADVANCE_PX ? skipBlank(gap) : start + SLICE_OVERLAP_PX;
+  const lineTop = skipBlank(gap);
+  if (lineTop < end - MIN_ADVANCE_PX) return lineTop;
+  // One block fills the screen: show all of it if it fits, otherwise its last slice
+  const blockTop = gapAbove(start);
+  return gap - blockTop <= bottom - top + EDGE_SLACK_PX ? blockTop : start + SLICE_OVERLAP_PX;
 }
 
 /** Where the previous screen starts, or null when this one shows the start. @returns {number | null} */

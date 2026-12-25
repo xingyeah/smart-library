@@ -21,7 +21,7 @@ Reproduce on the `android11-aosp` emulator (WebView 83.0.4103.120).
 | Paging | A turn jumps one screen at once, aligned to whole lines. Left third: back. Right third: forward. Middle third: show or hide the bars. A swipe turns one screen. Turning past a chapter's end or start opens the neighbouring chapter. |
 | Keys | Volume keys and `PAGE_UP` / `PAGE_DOWN` turn screens while the reader is open; elsewhere they keep their normal job. |
 | Ghosting | No forced full refresh in this version; the device's own refresh mode handles it. |
-| Orientation | Locked to portrait: landscape on a 10-inch screen is wider than 768 px and would get the desktop layout. |
+| Orientation | Locked to portrait: landscape on a 10-inch screen is wider than 768 px and would get the desktop layout. Android 11 ignores such a lock on a nearly square screen (4:3 is one), so the page is also never wider than 767 dp: turned on its side it keeps the phone layout between white margins. |
 | PDF | One whole page per screen, with "适合屏宽" as the alternative. Page images are 1860 px wide instead of 1242. |
 | Offline PDF | New downloads store the 1860 px images. A page missing in the wanted width falls back to the other width, so older downloads keep working. |
 | Bilingual | EPUB translations are inserted a batch at a time, without a placeholder, and the text at the top of the screen stays where it is. PDF order is page, its translation, next page. |
@@ -37,12 +37,16 @@ Reproduce on the `android11-aosp` emulator (WebView 83.0.4103.120).
 - **Staying in place.** After every turn the text at the top of the window is remembered. When the layout changes (an
   image loads, the font size changes, a translation arrives) a `ResizeObserver` puts that text back at the top before
   the next frame is drawn.
+- **Images.** A chapter's images load at once instead of lazily, and are never taller than a screen, so nothing moves
+  after a turn.
 - **Progress.** The saved offset keeps its meaning (0 is the chapter's start, 1 its last screen), so a book moves
   between an e-ink reader and a phone without losing its place.
 - **Keys.** The page reports `readerOpen` / `readerClose` to the app. `MainActivity` consumes the page keys only in
   between, and calls `libraryAppTurnPage(step)` in the page.
+- **PDF.** Every page container is exactly one screen high, so the same line-gap code turns pages. The title row of a
+  page's translation (size, read aloud, copy) is hidden: it would open every translation, and the font sheet has the size.
 - **PDF page height.** Page slots get their height from `padding-bottom` instead of `aspect-ratio`, which needs
-  Chrome 88 and left every page 0 px high on the baseline device.
+  Chrome 88 and left every page 0 px high on the baseline device, with the mode on or off.
 
 ## Verification
 - Unit tests: page keys, the offline width fallback, page image widths on the server.
