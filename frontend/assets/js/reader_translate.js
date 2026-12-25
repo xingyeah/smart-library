@@ -160,7 +160,7 @@ const TRANSLATE_TIMEOUT_MS = 10_000;
 const OFFLINE_TRANSLATE_MSG = '当前离线，无法获取译文';
 
 async function fetchTranslation(payload) {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (window.libraryAppIsOffline === true || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     throw new Error(OFFLINE_TRANSLATE_MSG);
   }
   const ctrl = new AbortController();
