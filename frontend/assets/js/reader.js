@@ -7,7 +7,8 @@ import { cleanupPdfReader, initPdfImageReader, initPdfReaderEngine } from './rea
 import {
   hideReaderSelectionBubble, hideReaderTransPopover, showReaderTransPopover,
 } from './reader_translate.js';
-import { applyTransOnly, extractPdfPageParagraphs, toggleHtmlBilingualMode, translatePdfPage } from './reader_bilingual.js';
+import { extractPdfPageParagraphs, toggleHtmlBilingualMode, translatePdfPage } from './reader_bilingual.js';
+import { applyTransOnly } from './reader_trans_only.js';
 import { onMobileReaderLoaded, openMobileSheet } from './reader_mobile.js';
 import { readerHooks } from './reader_hooks.js';
 import { flushReaderProgress, saveReaderProgress } from './reader_progress.js';

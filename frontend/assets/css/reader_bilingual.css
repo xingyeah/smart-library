@@ -57,12 +57,14 @@
   display: none !important;
 }
 
-/* Translation only: the page stays in layout (invisible) so lazy render, translation and page tracking keep working */
+/* Translation only (reader_trans_only.js). A page or paragraph gives way once its translation is there (has-trans);
+   until then, and when there is none, the original stays and the placeholder or error beside it is hidden.
+   PDF: the page stays in layout (invisible) so lazy render, translation and page tracking keep working */
 .reader-overlay.pdf-trans-only .pdf-page-container {
   position: relative;
 }
 
-.reader-overlay.pdf-trans-only .pdf-page-container .pdf-page-slot {
+.reader-overlay.pdf-trans-only .pdf-page-container.has-trans .pdf-page-slot {
   position: absolute !important;
   top: 0;
   left: 0;
@@ -74,6 +76,42 @@
   width: 860px;
   max-width: 100%;
 }
+.reader-overlay.pdf-trans-only .pdf-page-container:not(.has-trans) .pdf-trans-panel,
+.reader-overlay.pdf-trans-only .pdf-trans-para:not(.no-trans) .pdf-trans-orig,
+.reader-overlay.pdf-trans-only .pdf-trans-para.no-trans .pdf-trans-dest { display: none; }
+.reader-overlay.pdf-trans-only .pdf-trans-para.no-trans .pdf-trans-orig { font-size: var(--trans-dest-fs, 15px); }
+
+/* EPUB: the translation reads as the book's own text. An image inside a hidden paragraph stays */
+.reader-overlay.html-trans-only .bilingual-trans-block,
+.reader-overlay.html-trans-only .has-trans:not(.keeps-img) { display: none; }
+.reader-overlay.html-trans-only .has-trans.keeps-img,
+.reader-overlay.html-trans-only .has-trans.keeps-img * { font-size: 0 !important; }
+.reader-overlay.html-trans-only .has-trans + .bilingual-trans-block {
+  display: block;
+  margin: 0 0 1.08em;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: justify;
+}
+/* Stands in for a list item, bullet or number included */
+.reader-overlay.html-trans-only .has-trans + .bilingual-trans-block.trans-li { display: list-item; margin-bottom: 0.4em; }
+.reader-overlay.html-trans-only .has-trans + .bilingual-trans-block.trans-blockquote {
+  padding: 12px 18px;
+  border-left: 4px solid var(--r-accent);
+}
+.reader-overlay.html-trans-only .has-trans + .bilingual-trans-block[class*="trans-h"] {
+  margin: 1.2em 0 0.6em;
+  color: var(--r-heading);
+  font-size: 1.15em;
+  font-weight: 700;
+  line-height: 1.38;
+  text-align: left;
+}
+.reader-overlay.html-trans-only .has-trans + .bilingual-trans-block.trans-h1 { font-size: 1.65em; }
+.reader-overlay.html-trans-only .has-trans + .bilingual-trans-block.trans-h2 { font-size: 1.38em; }
 
 .pdf-trans-header {
   display: flex;

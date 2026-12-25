@@ -1,7 +1,7 @@
 import { readingWindow } from './eink_page.js';
 import { scrollToPdfPage } from './reader_pdf_view.js';
 import { appState, isEinkMode, isMobileReader, jumpBehavior, pdfState, readerState } from './state.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, shownElement } from './utils.js';
 import { setMobileChrome } from './reader_prefs.js';
 import { readerHooks } from './reader_hooks.js';
 
@@ -79,8 +79,9 @@ export function scrollToReaderAnchor(anchorId, title = '') {
     scrollEl.scrollTo({ top: 0, behavior: jumpBehavior() });
     return;
   }
-  const target = findTargetElement(anchorId, title);
-  if (target) {
+  const found = findTargetElement(anchorId, title);
+  if (found) {
+    const target = shownElement(found);
     const cRect = scrollEl.getBoundingClientRect();
     const tRect = target.getBoundingClientRect();
     const gapAboveTarget = isEinkMode() ? readingWindow().top - cRect.top : 24;
@@ -137,7 +138,7 @@ export function initHtmlScrollSpy() {
 
       for (let i = 0; i < resolved.length; i++) {
         const r = resolved[i];
-        const top = r.el.getBoundingClientRect().top;
+        const top = shownElement(r.el).getBoundingClientRect().top;
         if (top <= cTop + 140) {
           bestItem = r.item;
         } else {

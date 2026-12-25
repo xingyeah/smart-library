@@ -181,9 +181,6 @@ export function syncMobileButtons() {
   fab.style.display = offerTranslation;
   topBtn.classList.toggle('active', on);
   fab.classList.toggle('active', on);
-  const transOnlyItem = document.getElementById('m-transonly-item');
-  transOnlyItem.style.display = readerState.mode === 'pdf' && on ? '' : 'none';
-  transOnlyItem.textContent = readerState.transOnly ? '显示原页' : '仅看译文';
   document.getElementById('m-pagetext-item').style.display = pdfState.imageMode ? '' : 'none';
 }
 

@@ -69,6 +69,11 @@ function onJump() {
   showScreenFrom(wholeLineTop());
 }
 
+/** After a change of layout that already put the right paragraph at the top. */
+export function showWholeLines() {
+  showScreenFrom(wholeLineTop());
+}
+
 async function openNeighbourChapter(step) {
   const target = readerState.currentChapter + step;
   if (readerState.mode === 'pdf' || target < 0 || target >= readerState.totalChapters) {

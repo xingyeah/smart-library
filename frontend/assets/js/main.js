@@ -36,8 +36,9 @@ import {
 import { closeOnlineReader, openOnlineReader } from './reader.js';
 import {
   applyPdfSplitShare, copyPdfPageTrans, initPdfSplitDrag, savedPdfSplitShare, speakPdfPage,
-  toggleBilingualMode, toggleTransOnly,
+  toggleBilingualMode,
 } from './reader_bilingual.js';
+import { toggleTransOnly } from './reader_trans_only.js';
 import {
   mobileOpenTransDrawer, mobileToggleBilingual, onMobileReaderScroll, onMobileReaderTap, openMobileSheet,
   previewMobileChapter, renderMobileFontSheet, renderMobileProgressSheet, toggleMobileMenu,

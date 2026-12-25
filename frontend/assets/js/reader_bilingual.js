@@ -1,12 +1,18 @@
 import {
-  alignAllPdfTransBlocks, alignPdfTransBlocks, applyPdfScale, getPdfPageBlocks, scrollToPdfPage,
+  alignAllPdfTransBlocks, alignPdfTransBlocks, applyPdfScale, getPdfPageBlocks,
 } from './reader_pdf_view.js';
 import {
   PDF_SPLIT_CHROME_PX, PDF_SPLIT_KEY, PDF_SPLIT_MAX, PDF_SPLIT_MIN, getTransEngine, noteTransEngine,
   speakEnglishText,
 } from './reader_translate.js';
+import { applyTransOnly, keepParagraphInPlace, keepPdfPageInPlace, markTranslated } from './reader_trans_only.js';
 import { isEinkMode, pdfState, readerState } from './state.js';
 import { escapeHtml } from './utils.js';
+
+const HEADINGS = 'h1, h2, h3, h4, h5, h6';
+const TEXT_BLOCKS = 'p, div, li, blockquote';
+const HAS_ENGLISH_WORD = /[a-zA-Z]{3,}/;
+const MIN_PARAGRAPH_CHARS = 8;  // anything shorter is a page number or a stray mark
 
 export async function toggleBilingualMode() {
   if (readerState.mode === 'pdf') {
@@ -130,26 +136,6 @@ export function ensurePdfTransPanels() {
       container.insertBefore(handle, document.getElementById(`pdf-trans-${p}`));
     }
   });
-}
-
-// PDF only: hide the original page and keep the translation panel, remembered across books
-export function applyTransOnly() {
-  const bilingualPdf = readerState.mode === 'pdf' && readerState.isBilingual;
-  document.getElementById('immersive-reader-overlay')?.classList.toggle('pdf-trans-only', bilingualPdf && readerState.transOnly);
-  const btn = document.getElementById('reader-transonly-btn');
-  if (!btn) return;
-  btn.style.display = bilingualPdf ? '' : 'none';
-  btn.classList.toggle('active', readerState.transOnly);
-  btn.textContent = readerState.transOnly ? '📄 显示原页' : '📃 仅译文';
-}
-
-export function toggleTransOnly() {
-  readerState.transOnly = !readerState.transOnly;
-  try { localStorage.setItem('lib_reader_trans_only', readerState.transOnly ? '1' : '0'); } catch (e) {}
-  const page = pdfState.currentPage || 1;
-  applyTransOnly();
-  alignAllPdfTransBlocks();
-  scrollToPdfPage(page, false);  // layout height changes; stay on the same page
 }
 
 export async function togglePdfBilingualMode() {
@@ -295,15 +281,19 @@ export async function translatePdfPage(pageNo) {
     pdfState.pageTranslations.set(pageNo, data.results);
     noteTransEngine((data.results.find(r => r.engine) || {}).engine);
 
-    panelBody.innerHTML = data.results.map((item, idx) => {
+    const translationHtml = data.results.map((item, idx) => {
       const block = blocks[idx] || {};
       const top = typeof block.top === 'number' ? ` data-top="${block.top}"` : '';
       return `
-      <div class="pdf-trans-para pdf-role-${block.role || 'para'}" id="pdf-trans-p-${pageNo}-${idx}"${top}>
+      <div class="pdf-trans-para pdf-role-${block.role || 'para'}${item.translation ? '' : ' no-trans'}" id="pdf-trans-p-${pageNo}-${idx}"${top}>
         <div class="pdf-trans-orig">${escapeHtml(item.original)}</div>
         <div class="pdf-trans-dest">${escapeHtml(item.translation || '（暂无译文）')}</div>
       </div>`;
     }).join('');
+    keepPdfPageInPlace(() => {
+      panelBody.innerHTML = translationHtml;
+      panelBody.closest('.pdf-page-container').classList.toggle('has-trans', data.results.some(item => item.translation));
+    });
     alignPdfTransBlocks(pageNo);
 
   } catch (err) {
@@ -332,6 +322,22 @@ export async function copyPdfPageTrans(pageNo, btn = null) {
   } catch (e) {}
 }
 
+/** Text of `el` outside its headings: a <div> that only wraps headings has none. */
+function textOutsideHeadings(el) {
+  return Array.from(el.childNodes).filter(node => !(node instanceof Element && node.matches(HEADINGS)))
+    .map(node => node.textContent).join('').trim();
+}
+
+function isTranslatable(el) {
+  const isHeading = el.matches(HEADINGS);
+  const text = isHeading ? el.textContent.trim() : textOutsideHeadings(el);
+  if (!HAS_ENGLISH_WORD.test(text) || el.querySelector('p, div')) return false;
+  if (!isHeading) return el.textContent.trim().length >= MIN_PARAGRAPH_CHARS;
+  // A block with text of its own is translated as a whole, headings included
+  const container = el.parentElement.closest(TEXT_BLOCKS);
+  return !(container && document.getElementById('reader-article-body').contains(container) && isTranslatable(container));
+}
+
 export async function toggleHtmlBilingualMode() {
   const bodyEl = document.getElementById('reader-article-body');
   const btn = document.getElementById('reader-bilingual-btn');
@@ -339,8 +345,12 @@ export async function toggleHtmlBilingualMode() {
 
   if (readerState.isBilingual) {
     // Turn OFF: remove all translation blocks
-    bodyEl.querySelectorAll('.bilingual-trans-block').forEach(el => el.remove());
-    readerState.isBilingual = false;
+    keepParagraphInPlace(() => {
+      bodyEl.querySelectorAll('.bilingual-trans-block').forEach(el => el.remove());
+      bodyEl.querySelectorAll('.has-trans').forEach(el => el.classList.remove('has-trans', 'keeps-img'));
+      readerState.isBilingual = false;
+      applyTransOnly();
+    });
     if (btn) {
       btn.textContent = '📖 双语对照';
       btn.classList.remove('active');
@@ -354,6 +364,7 @@ export async function toggleHtmlBilingualMode() {
 
   // Turn ON
   readerState.isBilingual = true;
+  applyTransOnly();
   if (btn) {
     btn.textContent = '📖 关闭对照';
     btn.classList.add('active');
@@ -364,10 +375,7 @@ export async function toggleHtmlBilingualMode() {
   }
 
   // Collect paragraphs
-  const pEls = Array.from(bodyEl.querySelectorAll('p, div, li, blockquote')).filter(el => {
-    const t = el.textContent.trim();
-    return t.length >= 8 && /[a-zA-Z]{3,}/.test(t) && !el.querySelector('p, div');
-  });
+  const pEls = Array.from(bodyEl.querySelectorAll(`${HEADINGS}, ${TEXT_BLOCKS}`)).filter(isTranslatable);
 
   if (!pEls.length) return;
 
@@ -376,7 +384,7 @@ export async function toggleHtmlBilingualMode() {
   for (const p of pEls) {
     if (p.nextElementSibling && p.nextElementSibling.classList.contains('bilingual-trans-block')) continue;
     const block = document.createElement('div');
-    block.className = 'bilingual-trans-block loading';
+    block.className = `bilingual-trans-block loading trans-${p.tagName.toLowerCase()}`;
     block.textContent = '⏳ 正在翻译段落...';
     // On an e-ink screen a placeholder is one more refresh: the block goes in once its text is here
     if (!isEinkMode()) p.after(block);
@@ -390,6 +398,7 @@ export async function toggleHtmlBilingualMode() {
 
   for (const batch of batches) {
     if (!readerState.isBilingual) break;
+    let translated = [];
     try {
       const resp = await fetch('/api/translate/batch', {
         method: 'POST',
@@ -406,6 +415,7 @@ export async function toggleHtmlBilingualMode() {
             target.el.textContent = resItem.translation || '（未能获取译文）';
           }
         });
+        translated = batch.filter((b, idx) => (d.results[idx] || {}).translation).map(b => b.paragraph);
       }
     } catch (err) {
       batch.forEach(b => {
@@ -418,5 +428,6 @@ export async function toggleHtmlBilingualMode() {
     if (isEinkMode() && readerState.isBilingual) {
       batch.filter(b => !b.el.classList.contains('loading')).forEach(b => b.paragraph.after(b.el));
     }
+    if (readerState.isBilingual) markTranslated(translated);
   }
 }

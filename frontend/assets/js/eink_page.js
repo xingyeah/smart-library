@@ -3,7 +3,10 @@
 import { isEinkMode } from './state.js';
 
 const UNBREAKABLE = 'img, svg, video, canvas, tr, .pdf-page-slot';
+// A page that gave way to its translation stays in the layout, invisible, over that translation
+const INVISIBLE = '.pdf-trans-only .has-trans > .pdf-page-slot';
 const EDGE_SLACK_PX = 1;
+const LINE_FOOT_PX = 2;  // room for the tails of the last line
 // The boxes of tight lines overlap a little. More than this would cut into Chinese letters, which fill their box
 const TEXT_INSET = 0.03;
 // Moving past boxes one by one settles after a few steps; a longer chain means the boxes overlap without a gap
@@ -56,7 +59,7 @@ function hasOwnBox(element) {
 /** The lines and images that the height `y` runs through. @returns {Box[]} */
 function boxesCutAt(node, y) {
   if (node.nodeType === Node.TEXT_NODE) return lineBoxes(node).filter(box => isCutAt(box, y));
-  if (!(node instanceof Element)) return [];
+  if (!(node instanceof Element) || node.matches(INVISIBLE)) return [];
   const box = node.getBoundingClientRect();
   if (!isCutAt(box, y) && hasOwnBox(node)) return [];
   if (node.matches(UNBREAKABLE)) return [box];
@@ -87,7 +90,7 @@ function lastBoxBottom(node) {
     const boxes = lineBoxes(node);
     return boxes.length ? boxes[boxes.length - 1].bottom : null;
   }
-  if (!(node instanceof Element)) return null;
+  if (!(node instanceof Element) || node.matches(INVISIBLE)) return null;
   const rect = node.getBoundingClientRect();
   if (!rect.height && hasOwnBox(node)) return null;
   if (node.matches(UNBREAKABLE)) return rect.bottom;
@@ -108,7 +111,7 @@ function firstBoxTop(node, y, best = Infinity) {
   if (node.nodeType === Node.TEXT_NODE) {
     return Math.min(best, ...lineBoxes(node).filter(box => box.bottom > y + EDGE_SLACK_PX).map(box => box.top));
   }
-  if (!(node instanceof Element)) return best;
+  if (!(node instanceof Element) || node.matches(INVISIBLE)) return best;
   const rect = node.getBoundingClientRect();
   if ((rect.bottom <= y + EDGE_SLACK_PX || rect.top >= best) && hasOwnBox(node)) return best;
   if (node.matches(UNBREAKABLE)) return Math.min(best, rect.top);
@@ -158,11 +161,27 @@ export function wholeLineTop() {
   return gapAbove(readingWindow().top);
 }
 
-/** Height of the unfinished line at the bottom of the window; it is covered and opens the next screen. */
+/** Bottom of the lowest line or image that starts above `y`; `best` is the lowest one found so far. */
+function lastBoxBottomAbove(node, y, best = -Infinity) {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return Math.max(best, ...lineBoxes(node).filter(box => box.top < y - EDGE_SLACK_PX).map(box => box.bottom));
+  }
+  if (!(node instanceof Element) || node.matches(INVISIBLE)) return best;
+  const rect = node.getBoundingClientRect();
+  if ((rect.top >= y - EDGE_SLACK_PX || rect.bottom <= best) && hasOwnBox(node)) return best;
+  if (node.matches(UNBREAKABLE)) return Math.max(best, rect.bottom);
+  return Array.from(node.childNodes).reduce((bottom, child) => lastBoxBottomAbove(child, y, bottom), best);
+}
+
+/**
+ * Height at the bottom of the window that has to be covered: the line that does not fit (it opens the next screen),
+ * with the blank above it, where the border or the letter tops of that line would still show.
+ */
 export function cutLineHeight() {
   const { top, bottom } = readingWindow();
   const gap = gapAbove(bottom);
-  return gap > top + MIN_ADVANCE_PX ? bottom - gap : 0;
+  if (gap <= top + MIN_ADVANCE_PX || gap >= bottom - EDGE_SLACK_PX) return 0;
+  return bottom - Math.min(gap, lastBoxBottomAbove(chapterBody(), gap) + LINE_FOOT_PX);
 }
 
 export function scrollToTopOfWindow(y) {
@@ -199,7 +218,7 @@ function firstPlaceBelow(node, y) {
     const isBelow = boxes.length && boxes[boxes.length - 1].bottom > y + EDGE_SLACK_PX;
     return isBelow ? { node, offset: firstOffsetBelow(node, y) } : null;
   }
-  if (!(node instanceof Element)) return null;
+  if (!(node instanceof Element) || node.matches(INVISIBLE)) return null;
   if (node.getBoundingClientRect().bottom <= y + EDGE_SLACK_PX && hasOwnBox(node)) return null;
   if (node.matches(UNBREAKABLE)) return { node, offset: 0 };
   for (const child of node.childNodes) {

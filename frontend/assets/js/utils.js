@@ -53,6 +53,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 
+/** The element itself, or in 仅看译文 the translation standing right after it in place of a hidden original. */
+export function shownElement(element) {
+  const original = element.closest('.has-trans');
+  const isHidden = original && original.nextElementSibling && getComputedStyle(original).display === 'none';
+  return isHidden ? original.nextElementSibling : element;
+}
+
 export function timeAgo(utcText) {
   const t = Date.parse(String(utcText).replace(' ', 'T') + 'Z');
   if (!t) return '';
