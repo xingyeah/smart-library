@@ -4,6 +4,7 @@ import { appState, isEinkMode, isMobileReader, jumpBehavior, pdfState, readerSta
 import { escapeHtml, shownElement } from './utils.js';
 import { setMobileChrome } from './reader_prefs.js';
 import { readerHooks } from './reader_hooks.js';
+import { tocTitleHtml, tocTranslation } from './reader_toc_trans.js';
 
 export function syncActiveTocNode(activeIdx) {
   if (activeIdx < 0) return;
@@ -182,7 +183,7 @@ export function renderReaderTocList(filterKw = '') {
   }
 
   const itemsHtml = toc.map((t, idx) => {
-    if (kw && !(t.title || '').toLowerCase().includes(kw)) return '';
+    if (kw && !`${t.title || ''}\n${tocTranslation(t.title)}`.toLowerCase().includes(kw)) return '';
     const lvl = Math.min(3, Math.max(0, parseInt(t.level || 0, 10)));
     const isActive = idx === activeTocId;
     const badge = readerState.mode === 'pdf' && t.page ? `P.${t.page}` : `${(t.chapter_idx || 0) + 1}`;
@@ -190,7 +191,7 @@ export function renderReaderTocList(filterKw = '') {
       <div class="reader-toc-item lvl-${lvl} ${isActive ? 'active' : ''}"
            id="reader-toc-node-${idx}"
            onclick="onReaderTocClick(${Number(t.chapter_idx) || 0}, ${escapeHtml(JSON.stringify(String(t.anchor || '')))}, ${Number(t.page) || 1}, ${idx})">
-        <span style="overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.title || `第 ${idx + 1} 节`)}</span>
+        <span class="toc-title">${tocTitleHtml(t.title, `第 ${idx + 1} 节`)}</span>
         <span style="font-size:11px; color:var(--r-muted); flex-shrink:0;">${badge}</span>
       </div>
     `;

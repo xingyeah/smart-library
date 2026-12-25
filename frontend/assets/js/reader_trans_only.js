@@ -2,6 +2,7 @@
 // goes only once its translation is there (class has-trans), so nothing is ever blank: see reader_bilingual.css.
 import { readerScroller, readingWindow } from './eink_page.js';
 import { showWholeLines } from './reader_eink.js';
+import { translateToc } from './reader_toc_trans.js';
 import { alignAllPdfTransBlocks, scrollAtOnce, scrollToPdfPage } from './reader_pdf_view.js';
 import { appState, isEinkMode, pdfState, readerState } from './state.js';
 
@@ -14,6 +15,9 @@ export function applyTransOnly() {
   const overlay = document.getElementById('immersive-reader-overlay');
   overlay.classList.toggle('pdf-trans-only', isOn && readerState.mode === 'pdf');
   overlay.classList.toggle('html-trans-only', isOn && readerState.mode !== 'pdf');
+  overlay.classList.toggle('toc-bilingual', Boolean(readerState.isBilingual));
+  overlay.classList.toggle('toc-trans-only', isOn);
+  if (readerState.isBilingual) translateToc();
   const desktopButton = document.getElementById('reader-transonly-btn');
   desktopButton.style.display = readerState.isBilingual ? '' : 'none';
   desktopButton.classList.toggle('active', readerState.transOnly);
