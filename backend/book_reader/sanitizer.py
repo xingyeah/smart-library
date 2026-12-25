@@ -10,6 +10,10 @@ from parser import strip_html
 logger = logging.getLogger(__name__)
 
 
+VOID_TAGS = frozenset({"area", "br", "col", "hr", "img", "wbr"})
+EMPTY_XHTML_TAG = re.compile(r"""<([a-zA-Z][\w:-]*)((?:\s[^<>]*["'])?)\s*/>""")
+
+
 def resolve_zip_path(base_dir: str, href: str) -> str:
     """Resolve relative href inside EPUB zip against base_dir."""
     href_clean = urllib.parse.unquote(href.split("#")[0].strip())
@@ -59,6 +63,14 @@ def _extract_heading_from_html(raw_html: str) -> str:
             return p_txt
 
     return ""
+
+
+def _close_empty_tags(content: str) -> str:
+    """`<a id="x"/>` is complete in XHTML, but a browser reading HTML ignores the slash and wraps the rest of the
+    chapter in that tag (a tap anywhere then counts as a tap on a link). Tags that never have content stay as they are."""
+    return EMPTY_XHTML_TAG.sub(
+        lambda m: m.group(0) if m.group(1).lower() in VOID_TAGS else f"<{m.group(1)}{m.group(2)}></{m.group(1)}>", content
+    )
 
 
 def sanitize_and_format_book_html(
@@ -160,6 +172,7 @@ def sanitize_and_format_book_html(
         return f'<img src="{url}" class="reader-img" loading="lazy" alt=""/>'
 
     content = re.sub(r"<img\b[^>]*/?>", _rewrite_img, content, flags=re.IGNORECASE)
+    content = _close_empty_tags(content)
 
     def _rewrite_link(m: re.Match) -> str:
         attrs = m.group(1) or ""

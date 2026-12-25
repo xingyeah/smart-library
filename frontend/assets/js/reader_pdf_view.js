@@ -1,7 +1,7 @@
 import { saveReaderProgress } from './reader_progress.js';
 import {
   PDF_IMAGE_SETTLE_MS, PDF_IMAGE_ZOOM_MAX, PDF_IMAGE_ZOOM_MIN, PDF_KEPT_PAGE_RADIUS, PDF_MAX_PIXEL_RATIO,
-  isEinkMode, isMobileReader, jumpBehavior, pdfState, readerState,
+  appState, isEinkMode, isMobileReader, jumpBehavior, pdfState, readerState,
 } from './state.js';
 import { readerHooks } from './reader_hooks.js';
 
@@ -40,7 +40,9 @@ export function keepPdfPageInPlace(change, zoomRatio = 1) {
   const before = distance();
   change();
   const moved = distance() - (before < 0 ? before * zoomRatio : before);
-  if (Math.abs(moved) >= 1) scrollAtOnce(() => { scroller.scrollTop += moved; });
+  if (Math.abs(moved) < 1) return;
+  scrollAtOnce(() => { scroller.scrollTop += moved; });
+  appState.chromeScrollTop = scroller.scrollTop;  // not the reader's own scroll, which would hide the bars
 }
 
 export async function renderPdfPage(pageNo) {

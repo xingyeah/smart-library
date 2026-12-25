@@ -19,7 +19,8 @@ import {
 // and selected text keep their own meaning
 export function onMobileReaderTap(e) {
   if (!isMobileReader() || !readerState.isOpen) return;
-  if (e.target.closest('a, button, input, select, textarea')) return;
+  // An <a> without href is only a jump target; in some books one stays open around the rest of the chapter
+  if (e.target.closest('a[href], button, input, select, textarea')) return;
   if (Date.now() - appState.pdfLongPressAt < PDF_LONG_PRESS_TAP_GUARD_MS) return;
   const sel = window.getSelection();
   if ((sel && !sel.isCollapsed) || isDroppingSelection()) return;
@@ -33,7 +34,9 @@ export function onMobileReaderScroll() {
   if (!isMobileReader() || !readerState.isOpen) return;
   const scrollEl = document.getElementById('reader-main-scroll');
   const chromeShown = document.getElementById('immersive-reader-overlay').classList.contains('m-chrome');
-  if (chromeShown && Math.abs(scrollEl.scrollTop - appState.chromeScrollTop) > CHROME_HIDE_SCROLL_PX) setMobileChrome(false);
+  // The e-ink reader never scrolls under a finger: there a scroll is only the text making room for a translation
+  const isScrolledAway = !isEinkMode() && Math.abs(scrollEl.scrollTop - appState.chromeScrollTop) > CHROME_HIDE_SCROLL_PX;
+  if (chromeShown && isScrolledAway) setMobileChrome(false);
   updateMobileStatus();
 }
 

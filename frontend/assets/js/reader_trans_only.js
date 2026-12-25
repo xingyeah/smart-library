@@ -3,7 +3,7 @@
 import { readerScroller, readingWindow } from './eink_page.js';
 import { showWholeLines } from './reader_eink.js';
 import { alignAllPdfTransBlocks, scrollAtOnce, scrollToPdfPage } from './reader_pdf_view.js';
-import { isEinkMode, pdfState, readerState } from './state.js';
+import { appState, isEinkMode, pdfState, readerState } from './state.js';
 
 const PARAGRAPHS = 'h1, h2, h3, h4, h5, h6, p, div, li, blockquote';
 const TRANSLATION = '.bilingual-trans-block';
@@ -54,6 +54,7 @@ export function keepParagraphInPlace(change) {
   change();
   const after = (isShown(original) ? original : translation).getBoundingClientRect();
   scrollAtOnce(() => { scroller.scrollTop += after.top + readShare * after.height - gapAbove - top; });
+  appState.chromeScrollTop = scroller.scrollTop;  // not the reader's own scroll, which would hide the bars
   if (isEinkMode()) showWholeLines();
 }
 
