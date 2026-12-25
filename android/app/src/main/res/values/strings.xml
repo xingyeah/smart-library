@@ -56,6 +56,7 @@
     <string name="settings_downloaded">已下载（%1$d 本，%2$s）</string>
     <string name="settings_downloaded_empty">在书籍详情的 ⋯ 菜单里选「下载离线」</string>
     <string name="settings_book_fallback_title">第 %1$d 本书</string>
+    <string name="settings_version">版本 %1$s (%2$d)</string>
 
     <string name="notice_offline">离线模式：只显示本机缓存的书</string>
     <string name="notice_reconnected">已重新连接</string>

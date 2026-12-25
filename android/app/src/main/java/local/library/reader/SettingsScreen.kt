@@ -119,6 +119,7 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
             serverSection(data, actions)
             cacheSection(data, actions, context)
             downloadedSection(data, actions, context)
+            item { VersionFooter(context) }
         }
     }
 }
@@ -259,6 +260,16 @@ private fun SectionTitle(titleRes: Int) {
 @Composable
 private fun Footnote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun VersionFooter(context: Context) {
+    val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
+    val code = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+    Column(Modifier.padding(top = 16.dp, bottom = 8.dp)) {
+        Footnote(stringResource(R.string.settings_version, info.versionName.orEmpty(), code))
+    }
 }
 
 private suspend fun loadSettings(connection: Connection): SettingsData = withContext(Dispatchers.IO) {
