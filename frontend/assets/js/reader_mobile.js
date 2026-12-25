@@ -1,6 +1,6 @@
 import { chapterOffset } from './eink_page.js';
 import { toggleBilingualMode } from './reader_bilingual.js';
-import { isDroppingSelection, tapStep, turnScreen } from './reader_eink.js';
+import { isDroppingSelection, pageTurnHand, tapStep, turnScreen } from './reader_eink.js';
 import { isPdfFitWidth, setPdfZoomFitWidth } from './reader_pdf_view.js';
 import { computeReadProgress } from './reader_progress.js';
 import { renderReaderTocList } from './reader_toc.js';
@@ -131,6 +131,8 @@ export function previewMobileChapter(idx) {
   document.getElementById('m-progress-label').textContent = mobileChapterTitle(idx);
 }
 
+const PAGE_TURN_HANDS = [['left', '左手'], ['right', '右手']];
+
 export function renderMobileFontSheet() {
   const isPdf = readerState.mode === 'pdf';
   const font = effectiveReaderFont();
@@ -148,7 +150,9 @@ export function renderMobileFontSheet() {
     <div class="m-sheet-title">字体</div>
     <div class="m-row m-chips">${chips(MOBILE_FONTS, v => v === font, v => `setReaderFont('${v}')`)}</div>
     <div class="m-sheet-title">行距</div>
-    <div class="m-row m-chips">${chips(MOBILE_LINE_HEIGHTS, v => Number(v) === lineHeight, v => `setReaderLineHeight(${v})`)}</div>`;
+    <div class="m-row m-chips">${chips(MOBILE_LINE_HEIGHTS, v => Number(v) === lineHeight, v => `setReaderLineHeight(${v})`)}</div>
+    ${isEinkMode() ? `<div class="m-sheet-title">翻页（点这一侧到下一屏）</div>
+    <div class="m-row m-chips">${chips(PAGE_TURN_HANDS, v => v === pageTurnHand(), v => `setPageTurnHand('${v}')`)}</div>` : ''}`;
 }
 
 export function toggleMobileMenu(e) {

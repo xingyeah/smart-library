@@ -52,7 +52,7 @@ import {
 import {
   filterReaderToc, navigateReaderChapter, onReaderTocClick, scrollToReaderAnchor, stepReaderChapter,
 } from './reader_toc.js';
-import { initEinkReader } from './reader_eink.js';
+import { initEinkReader, setPageTurnHand } from './reader_eink.js';
 import { cycleReadingStatus, toggleFavorite } from './shelf_actions.js';
 import { closeShelfSheet, openShelfSheet, pickShelfSort } from './shelf_sheets.js';
 import { exitAuthorFilter, showAuthorBooks } from './shelf_author.js';
@@ -137,7 +137,7 @@ Object.assign(window, {
   reselectHistoryItem, clearTransHistory, onTransEngineChange,
   toggleBilingualMode, toggleTransOnly, speakPdfPage, copyPdfPageTrans,
   setMobileChrome, openMobileSheet, closeMobileSheets, renderMobileProgressSheet,
-  previewMobileChapter, renderMobileFontSheet, setReaderLineHeight,
+  previewMobileChapter, renderMobileFontSheet, setPageTurnHand, setReaderLineHeight,
   toggleMobileMenu, closeMobileMenu, mobileOpenTransDrawer, mobileToggleBilingual,
   setReaderTheme, setReaderFont, adjustReaderFontSize, toggleReaderWidth,
   toggleReaderSidebar, closeOnlineReader, filterReaderToc,

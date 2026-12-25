@@ -10,6 +10,7 @@ import { stepReaderChapter } from './reader_toc.js';
 import { showMobileNotice } from './utils.js';
 
 const TAP_ZONE_SHARE = 1 / 3;
+const TURN_HAND_KEY = 'lib_reader_eink_hand';
 const MIN_SWIPE_PX = 40;
 const MAX_SWIPE_MS = 700;
 const MOVED_PX = 1;
@@ -110,10 +111,21 @@ export function isDroppingSelection() {
   return isEinkMode() && hadSelectionAtTouch;
 }
 
+/** The hand that holds the reader; its side of the screen turns forward. @returns {'left' | 'right'} */
+export function pageTurnHand() {
+  return localStorage.getItem(TURN_HAND_KEY) === 'left' ? 'left' : 'right';
+}
+
+/** @param {'left' | 'right'} hand */
+export function setPageTurnHand(hand) {
+  localStorage.setItem(TURN_HAND_KEY, hand);
+}
+
 /** What a tap at `x` does: -1 back, 1 forward, 0 the bars. */
 export function tapStep(x) {
-  if (x < window.innerWidth * TAP_ZONE_SHARE) return -1;
-  return x > window.innerWidth * (1 - TAP_ZONE_SHARE) ? 1 : 0;
+  const rightSideStep = pageTurnHand() === 'right' ? 1 : -1;
+  if (x < window.innerWidth * TAP_ZONE_SHARE) return -rightSideStep;
+  return x > window.innerWidth * (1 - TAP_ZONE_SHARE) ? rightSideStep : 0;
 }
 
 function bindSwipe(scroller) {

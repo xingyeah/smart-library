@@ -18,7 +18,7 @@ Reproduce on the `android11-aosp` emulator (WebView 83.0.4103.120).
 | Scope | The reader is adapted fully. Shelf, tonight and book detail: no animation, high contrast, usable. Briefing and organize are not adapted. |
 | Switch | "墨水屏模式" in the native settings page, saved per device, off by default, Android only. |
 | Colours | White ground, black text, black hairlines instead of shadows and tinted grounds. Covers and book images keep their colours. The reader's theme picker is hidden. |
-| Paging | A turn jumps one screen at once, aligned to whole lines. Left third: back. Right third: forward. Middle third: show or hide the bars. A swipe turns one screen. Turning past a chapter's end or start opens the neighbouring chapter. |
+| Paging | A turn jumps one screen at once, aligned to whole lines. Left third: back. Right third: forward. Middle third: show or hide the bars. The font sheet has "翻页：左手 / 右手"; left swaps the outer thirds, so the holding hand's side turns forward. Swipes and keys do not change. A swipe turns one screen. Turning past a chapter's end or start opens the neighbouring chapter. |
 | Keys | Volume keys and `PAGE_UP` / `PAGE_DOWN` turn screens while the reader is open; elsewhere they keep their normal job. |
 | Ghosting | No forced full refresh in this version; the device's own refresh mode handles it. |
 | Orientation | Locked to portrait: landscape on a 10-inch screen is wider than 768 px and would get the desktop layout. Android 11 ignores such a lock on a nearly square screen (4:3 is one), so the page is also never wider than 767 dp: turned on its side it keeps the phone layout between white margins. |
