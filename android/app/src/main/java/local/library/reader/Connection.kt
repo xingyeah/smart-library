@@ -20,6 +20,7 @@ class Connection(config: ServerConfig, configStore: ServerConfigStore, val store
     val downloader = BookDownloader(client, store).also { downloader ->
         downloader.onLibraryChange = { libraryVersionState.update { it + 1 } }
     }
+    val koreaderOpener = KoreaderOpener(client, scope)
 
     val config: ServerConfig get() = client.config
 

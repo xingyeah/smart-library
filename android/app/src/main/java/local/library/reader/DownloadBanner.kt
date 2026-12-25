@@ -20,7 +20,12 @@ private val PROGRESS_WIDTH = 80.dp
 
 /** Download progress, or the reason a download stopped with a button to dismiss it. */
 @Composable
-fun DownloadBanner(status: DownloadStatus, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun DownloadBanner(
+    status: DownloadStatus,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onCancel: (() -> Unit)? = null,
+) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
@@ -46,6 +51,9 @@ fun DownloadBanner(status: DownloadStatus, onDismiss: () -> Unit, modifier: Modi
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (onCancel != null) {
+                    TextButton(onClick = onCancel) { Text(stringResource(R.string.dialog_cancel)) }
+                }
             }
         }
     }

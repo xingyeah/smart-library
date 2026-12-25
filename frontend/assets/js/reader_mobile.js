@@ -1,7 +1,7 @@
 import { chapterOffset } from './eink_page.js';
 import { toggleBilingualMode } from './reader_bilingual.js';
 import { isDroppingSelection, pageTurnHand, tapStep, turnScreen } from './reader_eink.js';
-import { isPdfFitWidth, setPdfZoomFitWidth } from './reader_pdf_view.js';
+import { isPdfTextMode, pdfPageFitMode, setPdfZoomFitWidth } from './reader_pdf_view.js';
 import { computeReadProgress } from './reader_progress.js';
 import { renderReaderTocList } from './reader_toc.js';
 import { toggleReaderTransDrawer } from './reader_translate.js';
@@ -86,13 +86,14 @@ function pdfZoomRowHtml() {
       </div>`;
 }
 
-// Screens turn as a whole in e-ink mode, so a page wider than the screen could not be moved sideways: two sizes only
+// Screens turn as a whole in e-ink mode, so a page wider than the screen could not be moved sideways
 function pdfFitRowHtml() {
-  const isWidth = isPdfFitWidth();
+  const mode = pdfPageFitMode();
   return `
       <div class="m-row">
-        <button class="m-pill ${isWidth ? '' : 'active'}" onclick="setPdfPageFit('page'); renderMobileProgressSheet()">整页</button>
-        <button class="m-pill ${isWidth ? 'active' : ''}" onclick="setPdfPageFit('width'); renderMobileProgressSheet()">适合屏宽</button>
+        <button class="m-pill ${mode === 'page' ? 'active' : ''}" onclick="setPdfPageFit('page'); renderMobileProgressSheet()">整页</button>
+        <button class="m-pill ${mode === 'width' ? 'active' : ''}" onclick="setPdfPageFit('width'); renderMobileProgressSheet()">适合屏宽</button>
+        <button class="m-pill ${mode === 'text' ? 'active' : ''}" onclick="setPdfPageFit('text'); renderMobileProgressSheet()">文字</button>
       </div>`;
 }
 
@@ -134,7 +135,7 @@ export function previewMobileChapter(idx) {
 const PAGE_TURN_HANDS = [['left', '左手'], ['right', '右手']];
 
 export function renderMobileFontSheet() {
-  const isPdf = readerState.mode === 'pdf';
+  const isPdf = readerState.mode === 'pdf' && !isPdfTextMode();
   const font = effectiveReaderFont();
   const lineHeight = readerState.lineHeight || MOBILE_DEFAULT_LINE_HEIGHT;
   const size = isPdf ? readerState.transFontSize : readerState.fontSize;
@@ -189,6 +190,17 @@ export function syncMobileButtons() {
   topBtn.classList.toggle('active', on);
   fab.classList.toggle('active', on);
   document.getElementById('m-pagetext-item').style.display = pdfState.imageMode ? '' : 'none';
+  const koBtn = document.getElementById('m-koreader-item');
+  if (koBtn) {
+    const canKoreader = readerState.mode === 'pdf' && Boolean(window.webkit?.messageHandlers?.library);
+    koBtn.style.display = canKoreader ? '' : 'none';
+  }
+}
+
+export function openPdfInKoreader() {
+  closeMobileMenu();
+  if (!readerState.bookId) return;
+  window.webkit?.messageHandlers?.library?.postMessage({ action: 'openInKoreader', bookId: readerState.bookId });
 }
 
 export async function onMobileReaderLoaded(d) {

@@ -3,6 +3,7 @@ import {
   PDF_IMAGE_SETTLE_MS, PDF_IMAGE_ZOOM_MAX, PDF_IMAGE_ZOOM_MIN, PDF_KEPT_PAGE_RADIUS, PDF_MAX_PIXEL_RATIO,
   appState, isEinkMode, isMobileReader, jumpBehavior, pdfState, readerState,
 } from './state.js';
+import { escapeHtml } from './utils.js';
 import { readerHooks } from './reader_hooks.js';
 
 // The server renders this width for e-ink screens (EINK_PAGE_WIDTH_PX in backend/pdf_page_service.py); the Android
@@ -47,7 +48,10 @@ export function keepPdfPageInPlace(change, zoomRatio = 1) {
 
 export async function renderPdfPage(pageNo) {
   if (pdfState.imageMode) {
-    if (!pdfState.renderedPages.has(pageNo)) schedulePdfPageImage(pageNo);
+    if (!pdfState.renderedPages.has(pageNo)) {
+      if (isPdfTextMode()) loadPdfPageText(pageNo);
+      else schedulePdfPageImage(pageNo);
+    }
     return;
   }
   if (!pdfState.doc || pageNo < 1 || pageNo > pdfState.pageCount) return;
@@ -134,10 +138,10 @@ export function isPdfPageDistant(pageNo) {
 
 /** Free the pixels of pages far from the reader: iOS Safari stalls, then reloads the tab, past ~384 MB of canvas. */
 export function releaseDistantPdfPages() {
-  document.querySelectorAll('#pdf-stream-wrapper img.pdf-page-img').forEach(img => {
-    const pageNo = Number(img.parentElement.dataset.page);
+  document.querySelectorAll('#pdf-stream-wrapper img.pdf-page-img, #pdf-stream-wrapper .pdf-text-flow').forEach(node => {
+    const pageNo = Number(node.parentElement.dataset.page);
     if (!isPdfPageDistant(pageNo)) return;
-    img.remove();
+    node.remove();
     pdfState.renderedPages.delete(pageNo);
   });
   /** @type {NodeListOf<HTMLCanvasElement>} */ (document.querySelectorAll('#pdf-stream-wrapper canvas')).forEach(canvas => {
@@ -278,15 +282,31 @@ export function setPdfZoomFitWidth() {
   });
 }
 
-/** E-ink mode shows a whole page per screen unless the reader chose the screen's width. */
-export function isPdfFitWidth() {
-  return localStorage.getItem(EINK_PDF_FIT_KEY) === 'width';
+/** @returns {'page' | 'width' | 'text'} */
+export function pdfPageFitMode() {
+  const saved = localStorage.getItem(EINK_PDF_FIT_KEY);
+  return saved === 'width' || saved === 'text' ? saved : 'page';
 }
 
-/** @param {'page' | 'width'} fit */
+/** E-ink mode shows a whole page per screen unless the reader chose the screen's width. */
+export function isPdfFitWidth() {
+  return pdfPageFitMode() === 'width';
+}
+
+export function isPdfTextMode() {
+  return isEinkMode() && pdfPageFitMode() === 'text';
+}
+
+/** @param {'page' | 'width' | 'text'} fit */
 export function setPdfPageFit(fit) {
   localStorage.setItem(EINK_PDF_FIT_KEY, fit);
-  document.getElementById('pdf-stream-wrapper')?.classList.toggle('fit-width', fit === 'width');
+  const wrapper = document.getElementById('pdf-stream-wrapper');
+  if (wrapper) {
+    wrapper.classList.toggle('fit-width', fit === 'width');
+    wrapper.classList.toggle('text-mode', isPdfTextMode());
+  }
+  document.querySelectorAll('#pdf-stream-wrapper img.pdf-page-img, #pdf-stream-wrapper .pdf-text-flow').forEach(n => n.remove());
+  pdfState.renderedPages.clear();
   scrollToPdfPage(pdfState.currentPage || 1);
 }
 
@@ -358,6 +378,33 @@ export function loadPdfPageImage(pageNo) {
   slot.appendChild(img);
   pdfState.renderedPages.add(pageNo);
   if (readerState.isBilingual) readerHooks.translatePdfPage(pageNo);
+}
+
+export async function loadPdfPageText(pageNo) {
+  const slot = document.getElementById(`pdf-slot-${pageNo}`);
+  if (!pdfState.imageMode || !slot || slot.querySelector('.pdf-text-flow') || isPdfPageDistant(pageNo)) return;
+  pdfState.renderedPages.add(pageNo);
+  const box = document.createElement('div');
+  box.className = 'pdf-text-flow';
+  box.innerHTML = '<p style="color:var(--r-muted);">正在排版文字…</p>';
+  slot.appendChild(box);
+  try {
+    const blocks = await getPdfPageBlocks(pageNo);
+    if (!box.isConnected || !isPdfTextMode()) return;
+    if (!blocks.length) {
+      box.remove();
+      loadPdfPageImage(pageNo);
+      return;
+    }
+    box.innerHTML = blocks.map(b =>
+      b.role === 'heading' ? `<h3>${escapeHtml(b.text)}</h3>` : `<p>${escapeHtml(b.text)}</p>`
+    ).join('');
+    if (readerState.isBilingual) readerHooks.translatePdfPage(pageNo);
+  } catch (e) {
+    if (!box.isConnected) return;
+    box.innerHTML = `<p>第 ${pageNo} 页文字加载失败：${escapeHtml(String(e.message || e))}</p>`
+      + `<button class="m-pill" onclick="this.closest('.pdf-text-flow').remove(); pdfState.renderedPages.delete(${pageNo}); loadPdfPageText(${pageNo})">重试</button>`;
+  }
 }
 
 /** Blocks of a page ({text, role, top}) from the server's layout analysis; pdf.js paragraphs (no role, no

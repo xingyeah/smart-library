@@ -41,10 +41,10 @@ import {
 import { toggleTransOnly } from './reader_trans_only.js';
 import {
   mobileOpenTransDrawer, mobileToggleBilingual, onMobileReaderScroll, onMobileReaderTap, openMobileSheet,
-  previewMobileChapter, renderMobileFontSheet, renderMobileProgressSheet, toggleMobileMenu,
+  openPdfInKoreader, previewMobileChapter, renderMobileFontSheet, renderMobileProgressSheet, toggleMobileMenu,
 } from './reader_mobile.js';
 import {
-  adjustPdfZoom, alignAllPdfTransBlocks, scrollToPdfPage, setPdfPageFit, setPdfZoomFitWidth,
+  adjustPdfZoom, alignAllPdfTransBlocks, loadPdfPageText, scrollToPdfPage, setPdfPageFit, setPdfZoomFitWidth,
 } from './reader_pdf_view.js';
 import {
   flushReaderProgress, migrateLocalReaderProgress, onReaderScrollProgress,
@@ -131,14 +131,14 @@ Object.assign(window, {
   loadMismergedBooks, triggerSplitSingleBook, triggerBatchSplitMismerged,
   openBookModal, closeBookModal, saveBookMeta, triggerAiRefresh, acceptProposedTitle,
   triggerDeleteBook, triggerSplitFromModal, toggleModalWant, toggleModalFavorite, setModalUserRating,
-  openPdfPageTextSheet, scrollToPdfPage, adjustPdfZoom, setPdfPageFit, setPdfZoomFitWidth,
+  openPdfPageTextSheet, loadPdfPageText, scrollToPdfPage, adjustPdfZoom, setPdfPageFit, setPdfZoomFitWidth,
   speakEnglishText, hideReaderTransPopover, toggleReaderTransDrawer,
   executeDrawerTranslate, speakDrawerCurrent, copyDrawerCurrent,
   reselectHistoryItem, clearTransHistory, onTransEngineChange,
   toggleBilingualMode, toggleTransOnly, speakPdfPage, copyPdfPageTrans,
   setMobileChrome, openMobileSheet, closeMobileSheets, renderMobileProgressSheet,
   previewMobileChapter, renderMobileFontSheet, setPageTurnHand, setReaderLineHeight,
-  toggleMobileMenu, closeMobileMenu, mobileOpenTransDrawer, mobileToggleBilingual,
+  toggleMobileMenu, closeMobileMenu, mobileOpenTransDrawer, mobileToggleBilingual, openPdfInKoreader,
   setReaderTheme, setReaderFont, adjustReaderFontSize, toggleReaderWidth,
   toggleReaderSidebar, closeOnlineReader, filterReaderToc,
   onReaderTocClick, stepReaderChapter, navigateReaderChapter, openOnlineReader, scrollToReaderAnchor,

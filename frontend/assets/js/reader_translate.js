@@ -156,6 +156,36 @@ export function hideReaderSelectionBubble() {
 
 /* ==================== TRANSLATION POPOVER & DRAWER ENGINE ==================== */
 
+const TRANSLATE_TIMEOUT_MS = 10_000;
+const OFFLINE_TRANSLATE_MSG = '当前离线，无法获取译文';
+
+async function fetchTranslation(payload) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(OFFLINE_TRANSLATE_MSG);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TRANSLATE_TIMEOUT_MS);
+  try {
+    const resp = await fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    if (resp.status === 503) throw new Error(OFFLINE_TRANSLATE_MSG);
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error || '翻译失败');
+    return data;
+  } catch (err) {
+    if (err && (err.name === 'AbortError' || err instanceof TypeError)) {
+      throw new Error(OFFLINE_TRANSLATE_MSG);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function showReaderTransPopover(rect, text) {
   if (!appState.readerTransPopover) {
     appState.readerTransPopover = document.createElement('div');
@@ -191,13 +221,7 @@ export async function showReaderTransPopover(rect, text) {
   `;
 
   try {
-    const resp = await fetch('/api/translate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, book_id: readerState.bookId, engine: getTransEngine() }),
-    });
-    const data = await resp.json();
-    if (!data.ok) throw new Error(data.error || '翻译失败');
+    const data = await fetchTranslation({ text, book_id: readerState.bookId, engine: getTransEngine() });
 
     noteTransEngine(data.engine, data.cached);
     renderTransPopoverContent(text, data);
@@ -299,13 +323,7 @@ export async function executeDrawerTranslate(text) {
   document.getElementById('drawer-cur-dict').innerHTML = '';
 
   try {
-    const resp = await fetch('/api/translate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, book_id: readerState.bookId, engine: getTransEngine() }),
-    });
-    const data = await resp.json();
-    if (!data.ok) throw new Error(data.error || '翻译失败');
+    const data = await fetchTranslation({ text, book_id: readerState.bookId, engine: getTransEngine() });
 
     updateDrawerCurrentCard(text, data);
     addTransToHistory(text, data);

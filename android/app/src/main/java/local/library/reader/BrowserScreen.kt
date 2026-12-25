@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,10 +49,11 @@ fun BrowserScreen(connection: Connection, model: AppModel) {
     val hasChecked by connection.proxy.hasCheckedServer.collectAsStateWithLifecycle()
     val isOffline by connection.proxy.isOffline.collectAsStateWithLifecycle()
     val isShowingSettings by model.isShowingSettings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val listener = remember(connection) {
         object : PageActionListener {
             override fun onPageAction(action: String, bookId: Int?) {
-                scope.launch { handleAction(action, bookId, connection, model) { isPageReady = true } }
+                scope.launch { handleAction(action, bookId, connection, model, context) { isPageReady = true } }
             }
         }
     }
@@ -73,6 +75,7 @@ fun BrowserScreen(connection: Connection, model: AppModel) {
 @Composable
 private fun BrowserOverlays(connection: Connection, isOffline: Boolean, modifier: Modifier) {
     val downloadStatus by connection.downloader.status.collectAsStateWithLifecycle()
+    val koreaderStatus by connection.koreaderOpener.status.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<ConnectionNotice?>(null) }
     var lastIsOffline by remember { mutableStateOf(isOffline) }
 
@@ -91,6 +94,13 @@ private fun BrowserOverlays(connection: Connection, isOffline: Boolean, modifier
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         downloadStatus?.let { DownloadBanner(it, onDismiss = connection.downloader::dismissError) }
+        koreaderStatus?.let {
+            DownloadBanner(
+                it,
+                onDismiss = connection.koreaderOpener::dismissError,
+                onCancel = connection.koreaderOpener::cancel,
+            )
+        }
         notice?.let { ConnectionNoticeBadge(it) }
     }
 }
@@ -121,6 +131,7 @@ private suspend fun handleAction(
     bookId: Int?,
     connection: Connection,
     model: AppModel,
+    context: android.content.Context,
     onReady: () -> Unit,
 ) {
     when {
@@ -133,6 +144,7 @@ private suspend fun handleAction(
         action == "readerClose" -> model.onReaderOpenChange(isOpen = false)
         action == "download" && bookId != null -> connection.downloader.download(bookId)
         action == "remove" && bookId != null -> withContext(Dispatchers.IO) { connection.downloader.remove(bookId) }
+        action == "openInKoreader" && bookId != null -> connection.koreaderOpener.open(context, bookId)
         else -> Log.w(LOG_TAG, "Ignored page message: action=$action bookId=$bookId")
     }
 }

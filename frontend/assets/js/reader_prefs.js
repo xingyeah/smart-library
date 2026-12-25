@@ -1,4 +1,4 @@
-import { alignAllPdfTransBlocks } from './reader_pdf_view.js';
+import { alignAllPdfTransBlocks, isPdfTextMode } from './reader_pdf_view.js';
 import { appState, isEinkMode, isMobileReader, readerState } from './state.js';
 import { toggleReaderTransDrawer } from './reader_translate.js';
 
@@ -31,7 +31,7 @@ export function applyReaderPreferences() {
   const wideBtn = document.getElementById('reader-width-btn');
   if (wideBtn) wideBtn.textContent = readerState.wide ? '↔ 标准版心' : '↔ 宽屏';
 
-  const isPdf = readerState.mode === 'pdf';
+  const isPdf = readerState.mode === 'pdf' && !isPdfTextMode();
   const destFs = readerState.transFontSize || 15;
   const origFs = Math.max(11, Math.round(destFs * 0.82));
   overlay.style.setProperty('--trans-dest-fs', `${destFs}px`);
@@ -76,7 +76,7 @@ export function setReaderLineHeight(value) {
 }
 
 export function adjustReaderFontSize(delta) {
-  if (readerState.mode === 'pdf') {
+  if (readerState.mode === 'pdf' && !isPdfTextMode()) {
     readerState.transFontSize = Math.max(11, Math.min(26, (readerState.transFontSize || 15) + delta));
     localStorage.setItem('lib_reader_trans_fontsize', String(readerState.transFontSize));
     alignAllPdfTransBlocks();

@@ -68,6 +68,48 @@ class ServerClient(initialConfig: ServerConfig) {
     fun get(pathAndQuery: String): ProxyResponse = send(ProxyRequest("GET", pathAndQuery))
 
     /**
+     * Streams a GET response directly into [destFile], validating `Content-Length` when provided.
+     * Throws [IOException] on HTTP != 200, size mismatch, or cancellation.
+     */
+    @Throws(IOException::class)
+    fun downloadToFile(
+        pathAndQuery: String,
+        destFile: java.io.File,
+        onProgress: (doneBytes: Long, totalBytes: Long) -> Unit,
+    ) {
+        val connection = URL(activeBaseUrl + pathAndQuery).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = REQUEST_TIMEOUT_MS
+            connection.readTimeout = REQUEST_TIMEOUT_MS
+            if (config.token.isNotEmpty()) connection.setRequestProperty("Cookie", "$TOKEN_COOKIE_NAME=${config.token}")
+            val status = connection.responseCode
+            if (status != HttpURLConnection.HTTP_OK) throw DownloadException("服务器返回 $status")
+            val totalBytes = connection.contentLengthLong
+            val buffer = ByteArray(16 * 1024)
+            var written = 0L
+            connection.inputStream.use { input ->
+                destFile.outputStream().use { output ->
+                    while (true) {
+                        if (Thread.currentThread().isInterrupted) throw IOException("下载已取消")
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        onProgress(written, totalBytes)
+                    }
+                    output.flush()
+                }
+            }
+            if (totalBytes > 0 && written != totalBytes) {
+                throw DownloadException("文件大小不完整（$written / $totalBytes 字节）")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
      * Tries every address (staggered, first answer wins) and switches to the one that answered. Returns false
      * when none did. Calls made while a probe runs wait for that probe.
      */

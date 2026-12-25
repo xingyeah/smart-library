@@ -3,7 +3,7 @@ import {
 } from './state.js';
 import { escapeHtml } from './utils.js';
 import { hideReaderSelectionBubble, hideReaderTransPopover } from './reader_translate.js';
-import { getPdfPageBlocks, isPdfFitWidth, onPdfViewScroll, renderPdfPage, scrollToPdfPage } from './reader_pdf_view.js';
+import { getPdfPageBlocks, isPdfFitWidth, isPdfTextMode, onPdfViewScroll, renderPdfPage, scrollToPdfPage } from './reader_pdf_view.js';
 import { readerHooks } from './reader_hooks.js';
 
 export function cleanupPdfReader() {
@@ -173,7 +173,7 @@ export async function initPdfImageReader(initialChapterIdx) {
       <div class="pdf-page-slot" id="pdf-slot-${i + 1}" data-page="${i + 1}" style="--page-ratio:${h / w};"><span class="pdf-img-num">${i + 1}</span></div>
     </div>`).join('');
   document.getElementById('reader-article-body').innerHTML =
-    `<div id="pdf-stream-wrapper" class="pdf-image-mode${isPdfFitWidth() ? ' fit-width' : ''}" style="width:100%;">${slots}</div>`;
+    `<div id="pdf-stream-wrapper" class="pdf-image-mode${isPdfFitWidth() ? ' fit-width' : ''}${isPdfTextMode() ? ' text-mode' : ''}" style="width:100%;">${slots}</div>`;
   const scrollEl = document.getElementById('reader-main-scroll');
   watchPdfPages(scrollEl);
   const initialPage = Math.min(pdfInitialPage(initialChapterIdx), layout.page_count);
