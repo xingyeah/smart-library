@@ -1,7 +1,7 @@
 import { saveReaderProgress } from './reader_progress.js';
 import {
   PDF_IMAGE_SETTLE_MS, PDF_IMAGE_ZOOM_MAX, PDF_IMAGE_ZOOM_MIN, PDF_KEPT_PAGE_RADIUS, PDF_MAX_PIXEL_RATIO,
-  isMobileReader, pdfState, readerState,
+  isMobileReader, jumpBehavior, pdfState, readerState,
 } from './state.js';
 import { readerHooks } from './reader_hooks.js';
 
@@ -169,7 +169,7 @@ export function syncPdfActiveTocNode(activeIdx) {
     const isAct = idx === activeIdx;
     el.classList.toggle('active', isAct);
     if (isAct) {
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'nearest', behavior: jumpBehavior() });
     }
   });
 }
@@ -181,7 +181,7 @@ export function scrollToPdfPage(pageNo, smooth = true) {
   const slot = document.getElementById(`pdf-slot-${pageNo}`);
   if (slot) {
     pdfState.isJumping = true;
-    slot.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+    slot.scrollIntoView({ behavior: smooth ? jumpBehavior() : 'auto', block: 'start' });
     setTimeout(() => { pdfState.isJumping = false; }, smooth ? 500 : 50);
 
     renderPdfPage(pageNo);

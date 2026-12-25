@@ -1,6 +1,6 @@
 import {
   MOBILE_QUERY, QUICK_STATUS_KEYS, SHELF_FILTER_GROUPS, SHELF_MAX_PAGE_SIZE,
-  SHELF_STATUS_OPTIONS, appState, langSelections, shelfFilters, shelfGroupValues, shelfPageSize,
+  SHELF_STATUS_OPTIONS, appState, jumpBehavior, langSelections, shelfFilters, shelfGroupValues, shelfPageSize,
 } from './state.js';
 import { escapeHtml } from './utils.js';
 import { icon } from './icons.js';
@@ -275,7 +275,7 @@ function scrollShelfToTop() {
     return;
   }
   const topEl = document.getElementById('view-shelf');
-  window.scrollTo({ top: Math.max(0, topEl.offsetTop - 60), behavior: 'smooth' });
+  window.scrollTo({ top: Math.max(0, topEl.offsetTop - 60), behavior: jumpBehavior() });
 }
 
 /** The desktop search box takes commands: status words become status filters (shown in the left column) and the

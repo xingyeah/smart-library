@@ -1,5 +1,5 @@
 import { scrollToPdfPage } from './reader_pdf_view.js';
-import { appState, isMobileReader, pdfState, readerState } from './state.js';
+import { appState, isMobileReader, jumpBehavior, pdfState, readerState } from './state.js';
 import { escapeHtml } from './utils.js';
 import { setMobileChrome } from './reader_prefs.js';
 import { readerHooks } from './reader_hooks.js';
@@ -10,7 +10,7 @@ export function syncActiveTocNode(activeIdx) {
     const isAct = idx === activeIdx;
     el.classList.toggle('active', isAct);
     if (isAct) {
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'nearest', behavior: jumpBehavior() });
     }
   });
   const toc = readerState.toc || [];
@@ -75,7 +75,7 @@ export function scrollToReaderAnchor(anchorId, title = '') {
   const scrollEl = document.getElementById('reader-main-scroll');
   if (!scrollEl) return;
   if (!anchorId && !title) {
-    scrollEl.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollEl.scrollTo({ top: 0, behavior: jumpBehavior() });
     return;
   }
   const target = findTargetElement(anchorId, title);
@@ -83,12 +83,12 @@ export function scrollToReaderAnchor(anchorId, title = '') {
     const cRect = scrollEl.getBoundingClientRect();
     const tRect = target.getBoundingClientRect();
     const targetScrollTop = tRect.top - cRect.top + scrollEl.scrollTop - 24;
-    scrollEl.scrollTo({ top: Math.max(0, targetScrollTop), behavior: 'smooth' });
+    scrollEl.scrollTo({ top: Math.max(0, targetScrollTop), behavior: jumpBehavior() });
 
     target.classList.add('reader-anchor-flash');
     setTimeout(() => target.classList.remove('reader-anchor-flash'), 1600);
   } else {
-    scrollEl.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollEl.scrollTo({ top: 0, behavior: jumpBehavior() });
   }
 }
 
@@ -198,7 +198,7 @@ export function renderReaderTocList(filterKw = '') {
   if (activeTocId >= 0 && !kw) {
     const activeEl = document.getElementById(`reader-toc-node-${activeTocId}`);
     if (activeEl) {
-      activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      activeEl.scrollIntoView({ block: 'nearest', behavior: jumpBehavior() });
     }
   }
 }

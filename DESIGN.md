@@ -157,8 +157,19 @@ components:
 - **Reduced Motion:** CSS `@media (prefers-reduced-motion: reduce)` 与 JS `matchMedia('(prefers-reduced-motion: reduce)').matches` 同时禁用一切位移/缩放/脉冲动画。
 - **The one authored moment:** 正在执行 AI 合成或检索时的 `.is-searching::after` 底边 `2px` 滑行刻线（仅在真实加载期间运行，完成即停）。
 
+## 墨水屏（Android「墨水屏模式」）
+
+仅在 `<html class="eink">` 时生效，由 Android app 设置页的开关控制；关闭时手机、iOS 和桌面不受影响。样式集中在 `eink.css`，交互见 `docs/designs/eink-mode.md`。
+
+- **颜色：** 只用纯白 `#FFFFFF` 底和纯黑 `#000000` 字、线。次级文字也用纯黑，层级靠字号、字重和留白区分，不用灰字、浅底色和半透明（墨水屏会抖动成网点并留残影）。封面和书内插图保留彩色。
+- **选中态：** 黑底白字，代替浅色弱底。主按钮同样是黑底白字，次级按钮是白底黑字加 `1px` 黑边。
+- **层次：** 只用 `1px` 黑线，禁止任何阴影、模糊和半透明遮罩；弹层直接盖在页面上，用黑边框分隔。
+- **动效：** 全部为 0ms，包括过渡、动画、平滑滚动、按压缩放和跟手拖动。一次操作只引起一次刷新。
+- **阅读器：** 按屏翻页、整行对齐，隐藏主题选择。
+
 ## Decisions Log
 
 | Date | Decision | Rationale |
 |---|---|---|
 | 2026-12-16 | Initial design system created & verified via `/design-consultation` + `/design-review` + `/design-motion` | 结合 Matter/Noema/Marginalia/The Browser 调研、Claude 子代理与 DeepSeek 双视角评审；经 HTML 预览实测并修复 6 项视觉与 AA 对比度问题（`--text-dim` 提至 `#9296A1`，Primary Display 定为 `Source Serif 4`），按 Product Motion 门控补齐微动效并经 `gstack-design-lint` 零动效违规验证。 |
+| 2026-12-25 | 新增「墨水屏」一节，作为双场景极性之外的第三套配色 | 最低支持 iReader Smart 5C（Android 11，WebView 低于 84）；灰字、浅底和动效在墨水屏上发虚、留残影 |

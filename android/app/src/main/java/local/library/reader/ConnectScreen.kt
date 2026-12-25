@@ -39,6 +39,8 @@ fun ConnectScreen(model: AppModel) {
     var errorText by remember { mutableStateOf<String?>(null) }
     val replacedConfig by model.replacedConfig.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    // The button already says 正在连接…; an endless spinner would keep an e-ink screen refreshing
+    val isSpinning = isChecking && !LocalEinkMode.current
 
     Column(
         modifier = Modifier.fillMaxSize().padding(SCREEN_PADDING),
@@ -87,10 +89,10 @@ fun ConnectScreen(model: AppModel) {
             enabled = address.isNotEmpty() && !isChecking,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            if (isChecking) CircularProgressIndicator(Modifier.size(SPINNER_SIZE).padding(end = 0.dp), strokeWidth = 2.dp)
+            if (isSpinning) CircularProgressIndicator(Modifier.size(SPINNER_SIZE).padding(end = 0.dp), strokeWidth = 2.dp)
             Text(
                 text = stringResource(if (isChecking) R.string.connect_button_busy else R.string.connect_button),
-                modifier = Modifier.padding(start = if (isChecking) 8.dp else 0.dp),
+                modifier = Modifier.padding(start = if (isSpinning) 8.dp else 0.dp),
             )
         }
     }

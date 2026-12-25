@@ -1,6 +1,8 @@
 import { aiRerankOn } from './api.js';
 import { loadShelfBooks, shelfChipHtml } from './shelf.js';
-import { SHEET_CLOSE_DRAG_PX, SHELF_FILTER_GROUPS, SORT_SHORT_LABELS, appState, shelfGroupValues } from './state.js';
+import {
+  SHEET_CLOSE_DRAG_PX, SHELF_FILTER_GROUPS, SORT_SHORT_LABELS, appState, isEinkMode, shelfGroupValues,
+} from './state.js';
 
 // ---------- bottom sheets ----------
 export function openShelfSheet(kind, section) {
@@ -68,7 +70,7 @@ export function initShelfSheetDrag() {
     sheet.style.transition = 'none';
   }, { passive: true });
   sheet.addEventListener('touchmove', e => {
-    if (startY === null) return;
+    if (startY === null || isEinkMode()) return;
     sheet.style.transform = `translateY(${Math.max(0, e.touches[0].clientY - startY)}px)`;
   }, { passive: true });
   sheet.addEventListener('touchend', e => {

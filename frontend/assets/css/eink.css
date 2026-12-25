@@ -1,0 +1,142 @@
+/* ==================== E-INK MODE (html.eink, set by the Android app's 墨水屏模式 switch) ====================
+   Only black and white, lines instead of shadows, and nothing that moves: an e-ink screen dithers greys into dots
+   and every animation frame is one more refresh. Rules in DESIGN.md (墨水屏), behaviour in docs/designs/eink-mode.md.
+   Loaded last. !important only where the page writes the colour inline or where nothing may bring motion back. */
+html.eink,
+html.eink .reader-overlay {
+  --bg: #fff;
+  --bg-elev: #fff;
+  --bg-card: #fff;
+  --bg-hover: #fff;
+  --ground: #fff;
+  --border: #000;
+  --border-soft: #000;
+  --text: #000;
+  --text-muted: #000;
+  --text-dim: #000;
+  --accent: #000;
+  --accent-hover: #000;
+  --accent-soft: #fff;
+  --accent-text: #000;
+  --selected-bg: #000;
+  --emerald: #000;
+  --emerald-soft: #fff;
+  --amber: #000;
+  --amber-soft: #fff;
+  --rose: #000;
+  --rose-soft: #fff;
+  --sky: #000;
+  --shadow: none;
+}
+html.eink .reader-overlay[data-theme="eink"] {
+  --r-bg: #fff;
+  --r-paper: #fff;
+  --r-sidebar: #fff;
+  --r-border: #000;
+  --r-text: #000;
+  --r-muted: #000;
+  --r-heading: #000;
+  --r-accent: #000;
+  --r-quote-bg: #fff;
+  --r-code-bg: #fff;
+  background: #fff;
+}
+html.eink *,
+html.eink *::before,
+html.eink *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+html.eink ::-webkit-scrollbar { display: none; }
+html.eink ::placeholder { color: #000; opacity: 1; }
+/* WebViews before Chrome 86 have no :focus-visible and ring every tapped button in orange */
+html.eink button:focus,
+html.eink a:focus { outline: none; }
+
+/* A picked tab, chip or option: white on black */
+html.eink .nav-tab.active,
+html.eink .chip.active,
+html.eink .page-btn.active,
+html.eink .active-filter,
+html.eink .m-filter-btn.has-picks,
+html.eink .m-pill.active,
+html.eink .m-text-btn.active,
+html.eink .m-fab.active,
+html.eink .btn.fav-active,
+html.eink #modal-want-btn.fav-active,
+html.eink .btn-icon.has-status {
+  background: #000;
+  border-color: #000;
+  color: #fff;
+}
+html.eink .active-filter .icon { color: #fff; }
+html.eink .shelf-sort-option.active { text-decoration: underline; }
+
+/* Quiet blocks lose their tinted ground and get a line instead */
+html.eink .topbar,
+html.eink #view-shelf .search-panel { background: #fff; }
+html.eink .badge-pill,
+html.eink .tag-xs,
+html.eink .cluster-tag,
+html.eink .rank-medal,
+html.eink .rec-reason-box {
+  background: #fff !important;
+  border: 1px solid #000 !important;
+  color: #000 !important;
+}
+html.eink .tonight-bar,
+html.eink .read-progress > div:last-child {
+  height: 7px !important;
+  border: 1px solid #000;
+  border-radius: 0 !important;
+  background: #fff !important;
+}
+html.eink .detail-score .icon { color: #000; fill: #000; }
+html.eink .star-rate-btn { color: #000; opacity: 1; -webkit-text-fill-color: #fff; -webkit-text-stroke: 1px #000; }
+html.eink .star-rate-btn.active { -webkit-text-fill-color: #000; }
+html.eink .page-btn:disabled,
+html.eink .m-pill:disabled,
+html.eink .reader-ctrl-btn:disabled { opacity: 1; border-style: dashed; }
+
+/* Layers cover the page directly; a half-transparent backdrop would dither the whole screen */
+html.eink .shelf-sheet-backdrop,
+html.eink .m-sheet-backdrop,
+html.eink .modal-backdrop { background: transparent; }
+html.eink .shelf-sheet,
+html.eink .m-sheet,
+html.eink .reader-sidebar,
+html.eink .reader-trans-drawer { border: 1px solid #000; border-radius: 0; }
+html.eink .undo-toast,
+html.eink .m-notice { background: #000; color: #fff; }
+html.eink .undo-toast button { color: #fff; text-decoration: underline; }
+
+/* Tonight: one card at a time, so the next one does not show through at the edges */
+html.eink .tonight-card.behind { display: none; }
+html.eink .tonight-ask { background: #fff; border: 1px solid #000; }
+html.eink .tonight-ask input { color: #000; }
+html.eink .tonight-ask input::placeholder { color: #000; }
+
+/* ---------- Reader ---------- */
+html.eink .m-tab-btn[onclick*="'theme'"] { display: none; }
+html.eink .m-fab { border: 1px solid #000; }
+html.eink .reader-toc-item.active { background: #000; color: #fff; border-left-color: #000; }
+html.eink .reader-anchor-flash { outline: none; background: none; }
+html.eink .reader-selection-bubble,
+html.eink .reader-trans-popover { background: #fff; border-color: #000; color: #000; }
+html.eink .reader-selection-btn,
+html.eink .reader-selection-btn.accent-trans { background: #fff; color: #000; }
+html.eink .trans-popover-header,
+html.eink .trans-dict-box { border-color: #000; }
+html.eink .reader-trans-popover *,
+html.eink .reader-trans-drawer *:not(.btn),
+html.eink .pdf-trans-panel * { color: #000 !important; }
+html.eink .pdf-trans-orig { opacity: 1; }
+html.eink .trans-action-icon-btn { opacity: 1; }
+html.eink .bilingual-trans-block { background: #fff; border-left-color: #000; border-radius: 0; }
+html.eink .reader-overlay ::selection { background: #000; color: #fff; }

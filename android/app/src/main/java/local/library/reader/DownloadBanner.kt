@@ -17,7 +17,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private val PROGRESS_WIDTH = 80.dp
-private const val BANNER_ALPHA = 0.92f
 
 /** Download progress, or the reason a download stopped with a button to dismiss it. */
 @Composable
@@ -25,7 +24,8 @@ fun DownloadBanner(status: DownloadStatus, onDismiss: () -> Unit, modifier: Modi
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = BANNER_ALPHA),
+        color = overlayColor(),
+        border = overlayBorder(),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),

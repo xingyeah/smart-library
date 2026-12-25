@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LibraryWebView(
     connection: Connection,
+    model: AppModel,
     actionListener: PageActionListener,
     onPageReady: () -> Unit,
     modifier: Modifier = Modifier,
@@ -34,12 +35,14 @@ fun LibraryWebView(
     var canGoBack by remember { mutableStateOf(false) }
     val isOffline by connection.proxy.isOffline.collectAsStateWithLifecycle()
     val libraryVersion by connection.libraryVersion.collectAsStateWithLifecycle()
+    val isEinkMode by model.isEinkMode.collectAsStateWithLifecycle()
 
     // The state also goes into the page's HTML, but a change after the page loaded has to be pushed
     LaunchedEffect(webView, isOffline, libraryVersion) {
         val downloadedIds = withContext(Dispatchers.IO) { connection.downloadedBookIds() }
         webView?.evaluateJavascript(offlineStateScript(downloadedIds, isOffline), null)
     }
+    LaunchedEffect(webView, isEinkMode) { webView?.evaluateJavascript(einkModeScript(isEinkMode), null) }
 
     // The page keeps its open sheets and the reader in history entries, so back closes the top layer first
     BackHandler(enabled = canGoBack) { webView?.goBack() }
@@ -48,13 +51,19 @@ fun LibraryWebView(
         modifier = modifier,
         factory = { context ->
             val events = PageEvents(actionListener, onPageReady) { canGoBack = it }
-            createWebView(context, connection, events).also { webView = it }
+            createWebView(context, PageState(connection, model), events).also { webView = it }
         },
         onRelease = { view ->
             (view.tag as? PageBridge)?.close()
             view.destroy()
         },
     )
+}
+
+/** What the page shows. */
+private class PageState(val connection: Connection, private val model: AppModel) {
+    fun script(): String = offlineStateScript(connection.downloadedBookIds(), connection.proxy.isOffline.value) +
+        einkModeScript(model.isEinkMode.value)
 }
 
 /** What the page tells the screen around it. */
@@ -65,13 +74,13 @@ private class PageEvents(
 )
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun createWebView(context: Context, connection: Connection, events: PageEvents): WebView {
+private fun createWebView(context: Context, state: PageState, events: PageEvents): WebView {
     // Without explicit params the web view runs in wrap-content mode, where Chromium resolves every vh unit to 0
     val webView = WebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
     val bridge = PageBridge(
-        proxy = connection.proxy,
+        proxy = state.connection.proxy,
         listener = events.actionListener,
         runOnPage = { script -> webView.post { webView.evaluateJavascript(script, null) } },
     )
@@ -86,8 +95,8 @@ private fun createWebView(context: Context, connection: Connection, events: Page
     }
     webView.addJavascriptInterface(bridge, BRIDGE_NAME)
     webView.webViewClient = LibraryWebClient(
-        proxy = connection.proxy,
-        offlineScript = { offlineStateScript(connection.downloadedBookIds(), connection.proxy.isOffline.value) },
+        proxy = state.connection.proxy,
+        stateScript = state::script,
         onPageReady = events.onPageReady,
         onCanGoBackChange = events.onCanGoBackChange,
     )

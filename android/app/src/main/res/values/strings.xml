@@ -26,6 +26,8 @@
 
     <string name="settings_title">设置</string>
     <string name="settings_done">完成</string>
+    <string name="settings_eink">墨水屏模式</string>
+    <string name="settings_eink_footer">黑白高对比，去掉动画，锁定竖屏；阅读时按屏翻页：点左右两侧、滑动，或按音量键和翻页键。</string>
     <string name="settings_servers">服务器</string>
     <string name="settings_in_use">使用中</string>
     <string name="settings_delete">删除</string>

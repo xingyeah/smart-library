@@ -73,12 +73,15 @@ fun offlineStateScript(downloadedBookIds: Collection<Int>, isOffline: Boolean): 
         " window.libraryAppIsOffline = $isOffline;" +
         " if (window.libraryAppSetOffline) window.libraryAppSetOffline($isOffline);"
 
-/** The shell page with the shim and the offline state in front of its own scripts; unchanged if it has no `<head>`. */
-fun injectPageScripts(html: String, offlineState: String): String {
+/** The class `eink` on `<html>` switches the page's e-ink styles and paging on; see docs/designs/eink-mode.md. */
+fun einkModeScript(isEinkMode: Boolean): String = "document.documentElement.classList.toggle('eink', $isEinkMode);"
+
+/** The shell page with the shim and [stateScript] in front of its own scripts; unchanged if it has no `<head>`. */
+fun injectPageScripts(html: String, stateScript: String): String {
     val headEnd = html.indexOf("<head>", ignoreCase = true)
     if (headEnd < 0) return html
     val insertAt = headEnd + "<head>".length
-    return html.substring(0, insertAt) + "<script>$BRIDGE_SHIM$offlineState</script>" + html.substring(insertAt)
+    return html.substring(0, insertAt) + "<script>$BRIDGE_SHIM$stateScript</script>" + html.substring(insertAt)
 }
 
 /** A string as a JavaScript literal. */

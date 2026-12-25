@@ -5,6 +5,16 @@ export function isMobileReader() {
   return IS_TOUCH_SCREEN && window.matchMedia(MOBILE_QUERY).matches;
 }
 
+/** The Android app's 墨水屏模式: the app puts the class on <html> before the page's scripts run. */
+export function isEinkMode() {
+  return document.documentElement.classList.contains('eink');
+}
+
+/** Every step of a smooth scroll is one more refresh of an e-ink screen. @returns {ScrollBehavior} */
+export function jumpBehavior() {
+  return isEinkMode() ? 'auto' : 'smooth';
+}
+
 export const appState = {
   currentTab: 'shelf',
   searchTimer: null,

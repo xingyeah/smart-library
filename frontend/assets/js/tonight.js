@@ -1,6 +1,6 @@
 // The phone home page: the book to carry on with, one swipeable pick at a time, and a line to say what to read.
 // Right = want to read, left = skip (kept as a record of what was turned down), up or tap = details.
-import { READING_STATUS_LABEL } from './state.js';
+import { READING_STATUS_LABEL, isEinkMode } from './state.js';
 import { bookCoverImgHtml, escapeHtml, showMobileNotice, showUndoToast } from './utils.js';
 import { splitBilingualTitle } from './shelf_render.js';
 import { icon } from './icons.js';
@@ -346,6 +346,7 @@ function openCurrent() {
 }
 
 function flyOut(card, direction) {
+  if (isEinkMode()) return Promise.resolve();  // the next card simply replaces this one
   card.classList.add('leaving');
   card.style.transform = `translate(${direction * LEAVE_DISTANCE_PX}px, 0) rotate(${direction * 12}deg)`;
   return new Promise(resolve => setTimeout(resolve, LEAVE_MS));
@@ -403,6 +404,7 @@ function bindSwipe(card) {
     if (!start) return;
     dx = event.clientX - start.x;
     dy = event.clientY - start.y;
+    if (isEinkMode()) return;  // a card that follows the finger would refresh the screen all the way
     card.style.transform = `translate(${dx}px, ${Math.min(0, dy) * 0.4}px) rotate(${dx / 25}deg)`;
     showStamps(card, dx);
   });

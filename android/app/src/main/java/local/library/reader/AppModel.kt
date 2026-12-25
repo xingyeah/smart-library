@@ -24,6 +24,7 @@ class ConnectFailure(val message: String)
 
 class AppModel(application: Application) : AndroidViewModel(application) {
     private val configStore = ServerConfigStore(application)
+    private val display = DisplaySettings(application)
     val store = OfflineStore(File(application.filesDir, OFFLINE_FOLDER))
     private val connectionState = MutableStateFlow<Connection?>(null)
     private val replacedConfigState = MutableStateFlow<ServerConfig?>(null)
@@ -37,6 +38,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
      */
     val replacedConfig: StateFlow<ServerConfig?> = replacedConfigState
     val isShowingSettings: StateFlow<Boolean> = settingsState
+    val isEinkMode: StateFlow<Boolean> = display.isEinkMode
 
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -118,4 +120,6 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun showSettings(isShown: Boolean) {
         settingsState.value = isShown
     }
+
+    fun setEinkMode(isEinkMode: Boolean) = display.setEinkMode(isEinkMode)
 }

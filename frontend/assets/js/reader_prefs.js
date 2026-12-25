@@ -1,12 +1,12 @@
 import { alignAllPdfTransBlocks } from './reader_pdf_view.js';
-import { appState, isMobileReader, readerState } from './state.js';
+import { appState, isEinkMode, isMobileReader, readerState } from './state.js';
 import { toggleReaderTransDrawer } from './reader_translate.js';
 
 export function applyReaderPreferences() {
   const overlay = document.getElementById('immersive-reader-overlay');
   const paper = document.getElementById('reader-paper');
   const bodyEl = document.getElementById('reader-article-body');
-  overlay.setAttribute('data-theme', readerState.theme);
+  overlay.setAttribute('data-theme', isEinkMode() ? 'eink' : readerState.theme);
   overlay.setAttribute('data-font', effectiveReaderFont());
   overlay.setAttribute('data-lang', readerState.isEnglish ? 'en' : 'zh');
   bodyEl.lang = readerState.isEnglish ? 'en' : 'zh-CN';  // hyphenation follows the text's language

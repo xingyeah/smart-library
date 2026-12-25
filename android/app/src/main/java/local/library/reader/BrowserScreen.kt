@@ -2,6 +2,7 @@ package local.library.reader
 
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,6 @@ import kotlinx.coroutines.withContext
 private const val LOG_TAG = "BrowserScreen"
 /** The connection notice shows this long; while offline the page itself keeps a small marker. */
 private const val NOTICE_DURATION_MS = 3_000L
-private const val SURFACE_ALPHA = 0.92f
 private val OVERLAY_BOTTOM_PADDING = 72.dp
 
 private enum class ConnectionNotice { OFFLINE, RECONNECTED }
@@ -54,10 +54,10 @@ fun BrowserScreen(connection: Connection, model: AppModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        LibraryWebView(connection, listener, onPageReady = { isPageReady = true }, modifier = Modifier.fillMaxSize())
+        LibraryWebView(connection, model, listener, onPageReady = { isPageReady = true }, modifier = Modifier.fillMaxSize())
         BrowserOverlays(connection, isOffline, Modifier.align(Alignment.BottomCenter))
-        AnimatedVisibility(visible = !isPageReady, exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(PAGE_BACKGROUND)) {
+        AnimatedVisibility(visible = !isPageReady, exit = if (LocalEinkMode.current) ExitTransition.None else fadeOut()) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 LaunchStatusScreen(launchStage(hasChecked, isOffline))
             }
         }
@@ -94,7 +94,8 @@ private fun BrowserOverlays(connection: Connection, isOffline: Boolean, modifier
 private fun ConnectionNoticeBadge(notice: ConnectionNotice) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = SURFACE_ALPHA),
+        color = overlayColor(),
+        border = overlayBorder(),
     ) {
         Text(
             text = stringResource(if (notice == ConnectionNotice.OFFLINE) R.string.notice_offline else R.string.notice_reconnected),

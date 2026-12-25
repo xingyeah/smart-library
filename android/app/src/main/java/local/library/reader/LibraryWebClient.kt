@@ -33,7 +33,7 @@ const val READY_FALLBACK_MS = 3_000L
  */
 class LibraryWebClient(
     private val proxy: LibraryProxy,
-    private val offlineScript: () -> String,
+    private val stateScript: () -> String,
     private val onPageReady: () -> Unit,
     private val onCanGoBackChange: (Boolean) -> Unit,
 ) : WebViewClient() {
@@ -93,7 +93,7 @@ class LibraryWebClient(
 
     private fun injectShell(body: ByteArray): ByteArray {
         val html = String(body, Charsets.UTF_8)
-        return injectPageScripts(html, offlineScript()).toByteArray(Charsets.UTF_8)
+        return injectPageScripts(html, stateScript()).toByteArray(Charsets.UTF_8)
     }
 
     /** `WebResourceResponse` rejects the 3xx range; the client follows redirects itself, so one here is an error. */

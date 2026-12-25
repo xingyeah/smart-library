@@ -2,11 +2,13 @@ package local.library.reader
 
 import android.content.Context
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +19,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -34,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,7 +68,6 @@ private class SettingsActions(
 )
 
 /** Server addresses and downloaded books, opened from the "App 设置" button the page shows inside the app. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(model: AppModel, connection: Connection) {
     val context = LocalContext.current
@@ -108,16 +112,41 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
 
     if (isAskingAddress) AddAddressDialog(onAdd = ::addTyped, onDismiss = { isAskingAddress = false })
 
-    ModalBottomSheet(
-        onDismissRequest = { model.showSettings(false) },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    SettingsFrame(onDismiss = { model.showSettings(false) }) {
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
             item { SettingsHeader(onDone = { model.showSettings(false) }) }
+            item { EinkModeRow(model) }
             serverSection(data, actions)
             cacheSection(data, actions, context)
             downloadedSection(data, actions, context)
         }
+    }
+}
+
+/** A bottom sheet; on an e-ink screen a plain full page, since the sheet cannot open without sliding. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsFrame(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    if (LocalEinkMode.current) {
+        BackHandler(onBack = onDismiss)
+        Surface(Modifier.fillMaxSize(), content = content)
+        return
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) { content() }
+}
+
+@Composable
+private fun EinkModeRow(model: AppModel) {
+    val isEinkMode by model.isEinkMode.collectAsStateWithLifecycle()
+    Column(Modifier.padding(top = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_eink), modifier = Modifier.weight(1f))
+            Switch(checked = isEinkMode, onCheckedChange = model::setEinkMode)
+        }
+        Footnote(stringResource(R.string.settings_eink_footer))
     }
 }
 

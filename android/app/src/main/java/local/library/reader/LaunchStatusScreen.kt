@@ -51,25 +51,29 @@ enum class LaunchStage(@StringRes val title: Int, @StringRes val detail: Int, va
 /** Covers the web view until the page has drawn, so the first seconds show what the app is doing. */
 @Composable
 fun LaunchStatusScreen(stage: LaunchStage) {
+    val isEinkMode = LocalEinkMode.current
+    val textColor = if (isEinkMode) MaterialTheme.colorScheme.onBackground else Color.White
+    val detailColor = if (isEinkMode) textColor else textColor.copy(alpha = 0.6f)
+    val offlineFill = if (isEinkMode) MaterialTheme.colorScheme.primary else OFFLINE_FILL
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(ICON_DIAMETER), contentAlignment = Alignment.Center) {
-            if (stage != LaunchStage.OPENING_OFFLINE && !isMotionDisabled()) PulseRings()
+            if (stage != LaunchStage.OPENING_OFFLINE && !isEinkMode && !isMotionDisabled()) PulseRings()
             Box(
                 Modifier.fillMaxSize().clip(CircleShape)
-                    .background(if (stage == LaunchStage.OPENING_OFFLINE) OFFLINE_FILL else ACCENT_COLOR),
+                    .background(if (stage == LaunchStage.OPENING_OFFLINE) offlineFill else MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) { Text(stage.symbol, fontSize = 30.sp) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(stage.title), style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text(stringResource(stage.title), style = MaterialTheme.typography.titleMedium, color = textColor)
             Text(
                 text = stringResource(stage.detail),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.6f),
+                color = detailColor,
                 textAlign = TextAlign.Center,
             )
         }
