@@ -43,6 +43,7 @@ fun LibraryWebView(
         webView?.evaluateJavascript(offlineStateScript(downloadedIds, isOffline), null)
     }
     LaunchedEffect(webView, isEinkMode) { webView?.evaluateJavascript(einkModeScript(isEinkMode), null) }
+    LaunchedEffect(webView) { model.pageTurns.collect { step -> webView?.evaluateJavascript(turnPageScript(step), null) } }
 
     // The page keeps its open sheets and the reader in history entries, so back closes the top layer first
     BackHandler(enabled = canGoBack) { webView?.goBack() }

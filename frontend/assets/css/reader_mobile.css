@@ -1,5 +1,5 @@
 /* ==================== MOBILE READER (<= 768px): text only; a tap brings up the bars ==================== */
-.m-reader-ui { display: none; }
+.m-reader-ui, .m-line-mask { display: none; }
 @media (max-width: 768px) {
   .reader-overlay .reader-topbar { display: none; }
   .reader-overlay .m-reader-ui { display: block; }

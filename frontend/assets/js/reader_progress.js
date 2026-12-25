@@ -1,4 +1,8 @@
+import { chapterOffset } from './eink_page.js';
 import { appState, pdfState, readerState } from './state.js';
+
+// Fine enough to find the same line again in a very long chapter
+const OFFSET_STEPS = 100000;
 
 export function computeReadProgress(chapterIdx, offset, pdfPage) {
   if (readerState.mode === 'pdf') return pdfPage && pdfState.pageCount ? Math.min(1, pdfPage / pdfState.pageCount) : null;
@@ -36,11 +40,8 @@ export function flushReaderProgress() {
 
 export function onReaderScrollProgress() {
   if (!readerState.isOpen || readerState.mode === 'pdf' || !readerState.bookId) return;
-  const sc = document.getElementById('reader-main-scroll');
-  const span = sc.scrollHeight - sc.clientHeight;
-  const offset = span > 0 ? Math.min(1, Math.max(0, sc.scrollTop / span)) : 0;
   const ch = (readerState.chapters || [])[readerState.currentChapter] || {};
-  saveReaderProgress(readerState.bookId, readerState.currentChapter, ch.title || '', null, Math.round(offset * 1000) / 1000);
+  saveReaderProgress(readerState.bookId, readerState.currentChapter, ch.title || '', null, Math.round(chapterOffset() * OFFSET_STEPS) / OFFSET_STEPS);
 }
 
 // One-time upload of progress the browser kept locally before it moved to the server

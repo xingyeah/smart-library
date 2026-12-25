@@ -10,7 +10,10 @@ import org.json.JSONObject
 
 private const val LOG_TAG = "PageBridge"
 
-/** What the page asks the app to do: `{action: "download" | "remove", bookId}`, `{action: "settings"}` and `{action: "ready"}`. */
+/**
+ * What the page asks the app to do: `{action: "download" | "remove", bookId}`, `{action: "settings"}` and
+ * `{action: "ready"}`; in e-ink mode also `{action: "readerOpen" | "readerClose"}`.
+ */
 interface PageActionListener {
     fun onPageAction(action: String, bookId: Int?)
 }

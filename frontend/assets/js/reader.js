@@ -1,4 +1,5 @@
-import { appState, isMobileReader, readerState, shelfFilters } from './state.js';
+import { chapterScrollSpan } from './eink_page.js';
+import { appState, isEinkMode, isMobileReader, readerState, shelfFilters } from './state.js';
 import { escapeHtml, releaseScreenWakeLock, showMobileNotice } from './utils.js';
 import { loadShelfBooks, switchTab } from './shelf.js';
 import { closeBookModal } from './book_modal.js';
@@ -44,6 +45,8 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
   chapterIdx = resume ? null : (parseInt(chapterIdx, 10) || 0);
   if (readerState.bookId !== bookId) flushReaderProgress();
 
+  // On an e-ink screen the old chapter stays until the new one is here: a waiting message is one more refresh
+  const isKeepingScreen = isEinkMode() && readerState.isOpen && readerState.bookId === bookId;
   readerState.isOpen = true;
   readerState.bookId = bookId;
   readerState.activeAnchor = anchor || '';
@@ -51,7 +54,7 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
   applyReaderPreferences();
   overlay.classList.add('open');
 
-  bodyEl.innerHTML = `<div style="padding:80px 20px; text-align:center; color:var(--r-muted); font-size:15px;">📖 正在解析电子书章节与排版结构...</div>`;
+  if (!isKeepingScreen) bodyEl.innerHTML = `<div style="padding:80px 20px; text-align:center; color:var(--r-muted); font-size:15px;">📖 正在解析电子书章节与排版结构...</div>`;
   warnEl.classList.add('hidden');
 
   try {
@@ -151,7 +154,8 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
 
       // Render formatted HTML or fallback text
       if (d.html) {
-        bodyEl.innerHTML = d.html;
+        // Lazy images would arrive after the screen was turned and move the text once more
+        bodyEl.innerHTML = isEinkMode() ? d.html.replace(/ loading="lazy"/g, '') : d.html;
       } else {
         bodyEl.innerHTML = `<div style="white-space:pre-wrap;">${escapeHtml(d.content || '')}</div>`;
       }
@@ -165,7 +169,7 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
         setTimeout(() => scrollToReaderAnchor(anchor, targetTitle), 220);
       } else if (startOffset > 0) {
         // Images load after the text and change the height; set the spot again once they settle
-        const toOffset = () => { scrollEl.scrollTop = startOffset * (scrollEl.scrollHeight - scrollEl.clientHeight); };
+        const toOffset = () => { scrollEl.scrollTop = startOffset * chapterScrollSpan(); };
         setTimeout(toOffset, 40);
         setTimeout(toOffset, 400);
       } else {

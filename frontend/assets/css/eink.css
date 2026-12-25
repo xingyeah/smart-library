@@ -123,6 +123,20 @@ html.eink .tonight-ask input { color: #000; }
 html.eink .tonight-ask input::placeholder { color: #000; }
 
 /* ---------- Reader ---------- */
+/* The reading window is the space between the two status lines: fixed heights, whatever text they hold */
+html.eink .m-status { height: 32px; padding: 7px 20px; font-size: 12px; line-height: 18px; }
+/* Turned a screen at a time by reader_eink.js. The room at the bottom lets a chapter's last lines reach the top */
+html.eink .reader-main-scroll {
+  padding: 32px 0 100vh;
+  scroll-padding-top: 32px;
+  touch-action: none;
+  overflow-anchor: none;
+}
+html.eink .reader-nav-footer { display: none; }
+html.eink .m-line-mask { display: block; position: fixed; left: 0; right: 0; bottom: 32px; z-index: 2035; background: #fff; pointer-events: none; }
+/* Nothing taller than a screen where it can be helped, and nothing that needs scrolling sideways */
+html.eink .reader-article-body img { max-height: calc(100vh - 64px); width: auto; margin: 0 auto; border-radius: 0; }
+html.eink .reader-article-body pre { white-space: pre-wrap; overflow: visible; }
 html.eink .m-tab-btn[onclick*="'theme'"] { display: none; }
 html.eink .m-fab { border: 1px solid #000; }
 html.eink .reader-toc-item.active { background: #000; color: #fff; border-left-color: #000; }

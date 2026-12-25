@@ -120,7 +120,12 @@ private suspend fun handleAction(
 ) {
     when {
         action == "settings" -> model.showSettings(true)
-        action == "ready" -> onReady()
+        action == "ready" -> {
+            model.onReaderOpenChange(isOpen = false)
+            onReady()
+        }
+        action == "readerOpen" -> model.onReaderOpenChange(isOpen = true)
+        action == "readerClose" -> model.onReaderOpenChange(isOpen = false)
         action == "download" && bookId != null -> connection.downloader.download(bookId)
         action == "remove" && bookId != null -> withContext(Dispatchers.IO) { connection.downloader.remove(bookId) }
         else -> Log.w(LOG_TAG, "Ignored page message: action=$action bookId=$bookId")

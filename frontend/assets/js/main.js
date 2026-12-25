@@ -51,6 +51,7 @@ import {
 import {
   filterReaderToc, navigateReaderChapter, onReaderTocClick, scrollToReaderAnchor, stepReaderChapter,
 } from './reader_toc.js';
+import { initEinkReader } from './reader_eink.js';
 import { cycleReadingStatus, toggleFavorite } from './shelf_actions.js';
 import { closeShelfSheet, openShelfSheet, pickShelfSort } from './shelf_sheets.js';
 import { exitAuthorFilter, showAuthorBooks } from './shelf_author.js';
@@ -156,6 +157,7 @@ setAiRerank(aiRerankOn());
 document.getElementById('reader-main-scroll').addEventListener('scroll', onReaderScrollProgress, { passive: true });
 document.getElementById('reader-main-scroll').addEventListener('scroll', onMobileReaderScroll, { passive: true });
 document.getElementById('reader-main-scroll').addEventListener('click', onMobileReaderTap);
+initEinkReader();
 initPdfLongPress();
 initPdfSplitDrag();
 window.addEventListener('resize', alignAllPdfTransBlocks);

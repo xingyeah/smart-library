@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -37,6 +38,14 @@ class MainActivity : ComponentActivity() {
             val isEinkMode by model.isEinkMode.collectAsStateWithLifecycle()
             LibraryTheme(isEinkMode) { RootScreen(model) }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val step = pageStepFor(event.keyCode)
+        if (step == null || !model.canTurnPages()) return super.dispatchKeyEvent(event)
+        // A held key repeats faster than an e-ink screen can refresh, so only the press itself counts
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) model.turnPage(step)
+        return true
     }
 
     private fun showAsPhone() {

@@ -1,5 +1,6 @@
+import { readingWindow } from './eink_page.js';
 import { scrollToPdfPage } from './reader_pdf_view.js';
-import { appState, isMobileReader, jumpBehavior, pdfState, readerState } from './state.js';
+import { appState, isEinkMode, isMobileReader, jumpBehavior, pdfState, readerState } from './state.js';
 import { escapeHtml } from './utils.js';
 import { setMobileChrome } from './reader_prefs.js';
 import { readerHooks } from './reader_hooks.js';
@@ -82,7 +83,8 @@ export function scrollToReaderAnchor(anchorId, title = '') {
   if (target) {
     const cRect = scrollEl.getBoundingClientRect();
     const tRect = target.getBoundingClientRect();
-    const targetScrollTop = tRect.top - cRect.top + scrollEl.scrollTop - 24;
+    const gapAboveTarget = isEinkMode() ? readingWindow().top - cRect.top : 24;
+    const targetScrollTop = tRect.top - cRect.top + scrollEl.scrollTop - gapAboveTarget;
     scrollEl.scrollTo({ top: Math.max(0, targetScrollTop), behavior: jumpBehavior() });
 
     target.classList.add('reader-anchor-flash');

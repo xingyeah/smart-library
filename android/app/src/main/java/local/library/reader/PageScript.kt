@@ -76,6 +76,9 @@ fun offlineStateScript(downloadedBookIds: Collection<Int>, isOffline: Boolean): 
 /** The class `eink` on `<html>` switches the page's e-ink styles and paging on; see docs/designs/eink-mode.md. */
 fun einkModeScript(isEinkMode: Boolean): String = "document.documentElement.classList.toggle('eink', $isEinkMode);"
 
+/** Turns the e-ink reader one screen; `libraryAppTurnPage` is set in frontend/assets/js/reader_eink.js. */
+fun turnPageScript(step: Int): String = "if (window.libraryAppTurnPage) window.libraryAppTurnPage($step);"
+
 /** The shell page with the shim and [stateScript] in front of its own scripts; unchanged if it has no `<head>`. */
 fun injectPageScripts(html: String, stateScript: String): String {
     val headEnd = html.indexOf("<head>", ignoreCase = true)

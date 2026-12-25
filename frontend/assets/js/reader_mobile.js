@@ -1,11 +1,13 @@
+import { chapterOffset } from './eink_page.js';
 import { toggleBilingualMode } from './reader_bilingual.js';
+import { isDroppingSelection, tapStep, turnScreen } from './reader_eink.js';
 import { setPdfZoomFitWidth } from './reader_pdf_view.js';
 import { computeReadProgress } from './reader_progress.js';
 import { renderReaderTocList } from './reader_toc.js';
 import { toggleReaderTransDrawer } from './reader_translate.js';
 import {
   CHROME_HIDE_SCROLL_PX, MOBILE_DEFAULT_LINE_HEIGHT, MOBILE_FONTS, MOBILE_LINE_HEIGHTS, MOBILE_SHEET_IDS,
-  PDF_LONG_PRESS_TAP_GUARD_MS, appState, isMobileReader, pdfState, readerState,
+  PDF_LONG_PRESS_TAP_GUARD_MS, appState, isEinkMode, isMobileReader, pdfState, readerState,
 } from './state.js';
 import { isMostlyLatinText, keepScreenOn } from './utils.js';
 import {
@@ -13,14 +15,18 @@ import {
   setReaderFont, setReaderLineHeight,
 } from './reader_prefs.js';
 
-// A tap on the text shows or hides the bars; taps on links, buttons and selected text keep their own meaning
+// A tap on the text shows or hides the bars (in e-ink mode the outer thirds turn the screen); taps on links, buttons
+// and selected text keep their own meaning
 export function onMobileReaderTap(e) {
   if (!isMobileReader() || !readerState.isOpen) return;
   if (e.target.closest('a, button, input, select, textarea')) return;
   if (Date.now() - appState.pdfLongPressAt < PDF_LONG_PRESS_TAP_GUARD_MS) return;
   const sel = window.getSelection();
-  if (sel && !sel.isCollapsed) return;
-  setMobileChrome(!document.getElementById('immersive-reader-overlay').classList.contains('m-chrome'));
+  if ((sel && !sel.isCollapsed) || isDroppingSelection()) return;
+  const isChromeShown = document.getElementById('immersive-reader-overlay').classList.contains('m-chrome');
+  const step = isEinkMode() && !isChromeShown ? tapStep(e.clientX) : 0;
+  if (step) turnScreen(step);
+  else setMobileChrome(!isChromeShown);
 }
 
 export function onMobileReaderScroll() {
@@ -42,11 +48,8 @@ export function updateMobileStatus() {
     title = ((readerState.toc || [])[pdfState.currentTocIdx] || {}).title || `第 ${pdfState.currentPage} 页`;
     progress = computeReadProgress(0, 0, pdfState.currentPage);
   } else {
-    const scrollEl = document.getElementById('reader-main-scroll');
-    const span = scrollEl.scrollHeight - scrollEl.clientHeight;
-    const offset = span > 0 ? Math.min(1, Math.max(0, scrollEl.scrollTop / span)) : 0;
     title = mobileChapterTitle(readerState.currentChapter);
-    progress = computeReadProgress(readerState.currentChapter, offset, null);
+    progress = computeReadProgress(readerState.currentChapter, chapterOffset(), null);
   }
   topEl.textContent = title;
   bottomEl.textContent = progress == null ? '' : `${(progress * 100).toFixed(1)}%`;

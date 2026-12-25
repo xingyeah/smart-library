@@ -5,7 +5,7 @@ import {
   PDF_SPLIT_CHROME_PX, PDF_SPLIT_KEY, PDF_SPLIT_MAX, PDF_SPLIT_MIN, getTransEngine, noteTransEngine,
   speakEnglishText,
 } from './reader_translate.js';
-import { pdfState, readerState } from './state.js';
+import { isEinkMode, pdfState, readerState } from './state.js';
 import { escapeHtml } from './utils.js';
 
 export async function toggleBilingualMode() {
@@ -378,8 +378,9 @@ export async function toggleHtmlBilingualMode() {
     const block = document.createElement('div');
     block.className = 'bilingual-trans-block loading';
     block.textContent = '⏳ 正在翻译段落...';
-    p.after(block);
-    curBatch.push({ el: block, text: p.textContent.trim() });
+    // On an e-ink screen a placeholder is one more refresh: the block goes in once its text is here
+    if (!isEinkMode()) p.after(block);
+    curBatch.push({ el: block, text: p.textContent.trim(), paragraph: p });
     if (curBatch.length >= 8) {
       batches.push(curBatch);
       curBatch = [];
@@ -413,6 +414,9 @@ export async function toggleHtmlBilingualMode() {
           b.el.textContent = '⚠️ 翻译超时，请稍候重试';
         }
       });
+    }
+    if (isEinkMode() && readerState.isBilingual) {
+      batch.filter(b => !b.el.classList.contains('loading')).forEach(b => b.paragraph.after(b.el));
     }
   }
 }

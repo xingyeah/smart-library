@@ -10,7 +10,9 @@ import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,6 +31,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private val connectionState = MutableStateFlow<Connection?>(null)
     private val replacedConfigState = MutableStateFlow<ServerConfig?>(null)
     private val settingsState = MutableStateFlow(false)
+    private val pageTurnEvents = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 
     val connection: StateFlow<Connection?> = connectionState
 
@@ -39,6 +42,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val replacedConfig: StateFlow<ServerConfig?> = replacedConfigState
     val isShowingSettings: StateFlow<Boolean> = settingsState
     val isEinkMode: StateFlow<Boolean> = display.isEinkMode
+
+    /** Screens to turn in the open book, asked for with a key: 1 forward, -1 back. */
+    val pageTurns: SharedFlow<Int> = pageTurnEvents
+    private var isReaderOpen = false
 
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -122,4 +129,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setEinkMode(isEinkMode: Boolean) = display.setEinkMode(isEinkMode)
+
+    fun onReaderOpenChange(isOpen: Boolean) {
+        isReaderOpen = isOpen
+    }
+
+    /** Whether the volume and page keys belong to the book right now; anywhere else they keep their normal job. */
+    fun canTurnPages(): Boolean = isEinkMode.value && isReaderOpen && !settingsState.value
+
+    fun turnPage(step: Int) {
+        pageTurnEvents.tryEmit(step)
+    }
 }
