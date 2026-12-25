@@ -1,5 +1,5 @@
 // Daily Briefing: 3-pane Broadsheet Folio workbench controller, polling state machine, and mutations.
-import { appState } from './state.js';
+import { appState, isEinkMode, jumpBehavior } from './state.js';
 import { escapeHtml, showMobileNotice } from './utils.js';
 import { registerBriefingHost, renderBriefingPanel } from './briefing_panel.js';
 import { registerHistoryHost } from './briefing_history.js';
@@ -26,7 +26,7 @@ const isDrawerVp = () => window.matchMedia('(max-width: 1024px)').matches;
 
 /** @param {HTMLElement | null} el */
 function animateOrient(el) {
-  if (!el || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || typeof el.animate !== 'function') return;
+  if (!el || isEinkMode() || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || typeof el.animate !== 'function') return;
   el.getAnimations().forEach(a => a.cancel());
   el.animate([{ opacity: 0.45, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }],
     { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
@@ -172,7 +172,7 @@ export function selectBriefingSlot(slotIdx, scrollRow = false) {
   renderBriefingView(false); animateOrient(document.getElementById('bf-dossier-body'));
   const rail = document.getElementById('bf-detail-rail');
   if (rail) rail.scrollTop = 0;
-  if (scrollRow) document.querySelector(`#bf-center-slot .ledger-row[data-slot="${slotIdx}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  if (scrollRow) document.querySelector(`#bf-center-slot .ledger-row[data-slot="${slotIdx}"]`)?.scrollIntoView?.({ behavior: jumpBehavior(), block: 'start' });
 }
 
 export function onBriefingCenterScroll() {

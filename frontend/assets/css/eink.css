@@ -3,6 +3,7 @@
    and every animation frame is one more refresh. Rules in DESIGN.md (墨水屏), behaviour in docs/designs/eink-mode.md.
    Loaded last. !important only where the page writes the colour inline or where nothing may bring motion back. */
 html.eink,
+html.eink #view-briefing,
 html.eink .reader-overlay {
   --bg: #fff;
   --bg-elev: #fff;
@@ -18,7 +19,7 @@ html.eink .reader-overlay {
   --accent-hover: #000;
   --accent-soft: #fff;
   --accent-text: #000;
-  --selected-bg: #000;
+  --selected-bg: #fff;  /* the text on it is black; what turns black when picked is listed below */
   --emerald: #000;
   --emerald-soft: #fff;
   --amber: #000;
@@ -70,7 +71,10 @@ html.eink .m-text-btn.active,
 html.eink .m-fab.active,
 html.eink .btn.fav-active,
 html.eink #modal-want-btn.fav-active,
-html.eink .btn-icon.has-status {
+html.eink .btn-icon.has-status,
+html.eink .bf-rail-tab.active,
+html.eink .bf-fb-btn.active,
+html.eink .tag-want.is-set {
   background: #000;
   border-color: #000;
   color: #fff;
@@ -84,6 +88,8 @@ html.eink #view-shelf .search-panel { background: #fff; }
 html.eink .badge-pill,
 html.eink .tag-xs,
 html.eink .cluster-tag,
+html.eink .bf-pool-tag,
+html.eink .bf-hist-fb,
 html.eink .rank-medal,
 html.eink .rec-reason-box {
   background: #fff !important;
@@ -115,6 +121,13 @@ html.eink .reader-trans-drawer { border: 1px solid #000; border-radius: 0; }
 html.eink .undo-toast,
 html.eink .m-notice { background: #000; color: #fff; }
 html.eink .undo-toast button { color: #fff; text-decoration: underline; }
+
+/* Briefing: only kept readable, not redesigned */
+html.eink .bf-banner { border-color: #000; }
+html.eink .ledger-row,
+html.eink .ledger-row * { opacity: 1; }
+html.eink .bf-sheet-backdrop.is-open,
+html.eink .bf-hist-backdrop { background: transparent; }
 
 /* Tonight: one card at a time, so the next one does not show through at the edges */
 html.eink .tonight-card.behind { display: none; }
