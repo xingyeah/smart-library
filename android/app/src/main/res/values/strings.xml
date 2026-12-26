@@ -4,7 +4,7 @@
 
     <string name="connect_title">连接图书馆服务器</string>
     <string name="connect_hint">在电脑上启动服务器后，把终端打印的局域网或 Tailscale 地址（含 token）粘贴到这里，App 会自动记住另一个地址，并在两者间切换。模拟器先执行 adb reverse tcp:8765 tcp:8765，再用 http://127.0.0.1:8765（本机回环不需要 token）</string>
-    <string name="connect_placeholder">http://192.168.1.5:8765/?token=…</string>
+    <string name="connect_template">http://192.168.1.5:8765/?token=</string>
     <string name="connect_button">连接</string>
     <string name="connect_button_busy">正在连接…</string>
     <string name="connect_cancel">取消</string>

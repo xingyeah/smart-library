@@ -23,7 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -34,7 +36,9 @@ private val SPINNER_SIZE = 18.dp
 /** First launch: paste the LAN address the server prints; it is checked against `/api/stats` before saving. */
 @Composable
 fun ConnectScreen(model: AppModel) {
-    var address by remember { mutableStateOf("") }
+    val template = stringResource(R.string.connect_template)
+    // The address template starts in the box so only the IP and token need editing, cursor at the end for the token
+    var address by remember { mutableStateOf(TextFieldValue(template, TextRange(template.length))) }
     var isChecking by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     val replacedConfig by model.replacedConfig.collectAsStateWithLifecycle()
@@ -71,7 +75,6 @@ fun ConnectScreen(model: AppModel) {
         OutlinedTextField(
             value = address,
             onValueChange = { address = it },
-            placeholder = { Text(stringResource(R.string.connect_placeholder)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -82,11 +85,11 @@ fun ConnectScreen(model: AppModel) {
                 scope.launch {
                     errorText = null
                     isChecking = true
-                    errorText = model.connectTo(address)?.message
+                    errorText = model.connectTo(address.text)?.message
                     isChecking = false
                 }
             },
-            enabled = address.isNotEmpty() && !isChecking,
+            enabled = address.text.isNotBlank() && address.text != template && !isChecking,
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (isSpinning) CircularProgressIndicator(Modifier.size(SPINNER_SIZE).padding(end = 0.dp), strokeWidth = 2.dp)
