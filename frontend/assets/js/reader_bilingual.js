@@ -2,17 +2,42 @@ import {
   alignAllPdfTransBlocks, alignPdfTransBlocks, applyPdfScale, getPdfPageBlocks, keepPdfPageInPlace,
 } from './reader_pdf_view.js';
 import {
-  PDF_SPLIT_CHROME_PX, PDF_SPLIT_KEY, PDF_SPLIT_MAX, PDF_SPLIT_MIN, getTransEngine, noteTransEngine,
-  speakEnglishText,
+  PDF_SPLIT_CHROME_PX, PDF_SPLIT_KEY, PDF_SPLIT_MAX, PDF_SPLIT_MIN, getTransEngine, isReaderOffline,
+  noteTransEngine, speakEnglishText,
 } from './reader_translate.js';
 import { applyTransOnly, keepParagraphInPlace, markTranslated } from './reader_trans_only.js';
 import { isEinkMode, pdfState, readerState } from './state.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, showMobileNotice } from './utils.js';
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 const TEXT_BLOCKS = 'p, div, li, blockquote';
 const HAS_ENGLISH_WORD = /[a-zA-Z]{3,}/;
 const MIN_PARAGRAPH_CHARS = 8;  // anything shorter is a page number or a stray mark
+const BATCH_TRANSLATE_TIMEOUT_MS = 10_000;
+const OFFLINE_BILINGUAL_MSG = '当前离线，无法开启双语对照';
+
+async function fetchBatchTranslation(paragraphs) {
+  if (isReaderOffline()) throw new Error(OFFLINE_BILINGUAL_MSG);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), BATCH_TRANSLATE_TIMEOUT_MS);
+  try {
+    const resp = await fetch('/api/translate/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paragraphs, book_id: readerState.bookId, engine: getTransEngine() }),
+      signal: ctrl.signal,
+    });
+    if (resp.status === 503) throw new Error(OFFLINE_BILINGUAL_MSG);
+    return await resp.json();
+  } catch (err) {
+    if (err && (err.name === 'AbortError' || err instanceof TypeError)) {
+      throw new Error(isReaderOffline() ? OFFLINE_BILINGUAL_MSG : '翻译超时，请检查网络后重试');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function toggleBilingualMode() {
   if (readerState.mode === 'pdf') {
@@ -163,6 +188,11 @@ export async function togglePdfBilingualMode() {
     return;
   }
 
+  if (isReaderOffline()) {
+    showMobileNotice(OFFLINE_BILINGUAL_MSG);
+    return;
+  }
+
   // Ensure all trans panels exist in DOM
   ensurePdfTransPanels();
 
@@ -274,12 +304,7 @@ export async function translatePdfPage(pageNo) {
       return;
     }
 
-    const resp = await fetch('/api/translate/batch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ paragraphs: paras, book_id: readerState.bookId, engine: getTransEngine() }),
-    });
-    const data = await resp.json();
+    const data = await fetchBatchTranslation(paras);
     if (!data.ok || !data.results) throw new Error(data.error || '翻译服务响应异常');
 
     pdfState.pageTranslations.set(pageNo, data.results);
@@ -366,6 +391,11 @@ export async function toggleHtmlBilingualMode() {
     return;
   }
 
+  if (isReaderOffline()) {
+    showMobileNotice(OFFLINE_BILINGUAL_MSG);
+    return;
+  }
+
   // Turn ON
   readerState.isBilingual = true;
   applyTransOnly();
@@ -404,12 +434,7 @@ export async function toggleHtmlBilingualMode() {
     if (!readerState.isBilingual) break;
     let translated = [];
     try {
-      const resp = await fetch('/api/translate/batch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paragraphs: batch.map(b => b.text), book_id: readerState.bookId, engine: getTransEngine() }),
-      });
-      const d = await resp.json();
+      const d = await fetchBatchTranslation(batch.map(b => b.text));
       if (d.ok && d.results) {
         noteTransEngine((d.results.find(r => r.engine) || {}).engine);
         d.results.forEach((resItem, idx) => {
@@ -422,10 +447,15 @@ export async function toggleHtmlBilingualMode() {
         translated = batch.filter((b, idx) => (d.results[idx] || {}).translation).map(b => b.paragraph);
       }
     } catch (err) {
+      const msg = `⚠️ ${String(err.message || '翻译超时，请稍候重试')}`;
+      if (isEinkMode()) {
+        showMobileNotice(msg);
+        break;
+      }
       batch.forEach(b => {
         if (b.el) {
           b.el.classList.remove('loading');
-          b.el.textContent = '⚠️ 翻译超时，请稍候重试';
+          b.el.textContent = msg;
         }
       });
     }

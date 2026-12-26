@@ -47,10 +47,11 @@ class KoreaderPdfStoreTest {
     }
 
     @Test
-    fun ensureDownloaded_reusesExistingNonEmptyFileWithoutRedownloading() {
+    fun ensureDownloaded_reusesExistingValidPdfWithoutRedownloading() {
         val dir = tempFolder.newFolder("shared")
         val store = KoreaderPdfStore(dir)
-        val existing = store.fileFor(99).apply { writeBytes("cached-pdf".toByteArray()) }
+        val payload = "%PDF-1.7\ncached-pdf"
+        val existing = store.fileFor(99).apply { writeBytes(payload.toByteArray()) }
         var called = false
 
         val result = store.ensureDownloaded(99) {
@@ -59,7 +60,36 @@ class KoreaderPdfStoreTest {
 
         assertFalse(called)
         assertEquals(existing, result)
-        assertEquals("cached-pdf", result.readText())
+        assertEquals(payload, result.readText())
+    }
+
+    @Test
+    fun ensureDownloaded_replacesCorruptTargetAndPreservesSdrSidecar() {
+        val dir = tempFolder.newFolder("shared")
+        val store = KoreaderPdfStore(dir)
+        store.fileFor(12).writeBytes("corrupt-non-pdf".toByteArray())
+        val sdrDir = File(dir, "12.sdr").apply { mkdirs() }
+        val sdrMeta = File(sdrDir, "metadata.pdf.lua").apply { writeText("return {}") }
+        val freshPdf = "%PDF-1.5\nfresh".toByteArray()
+
+        val result = store.ensureDownloaded(12) { tmp -> tmp.writeBytes(freshPdf) }
+
+        assertArrayEquals(freshPdf, result.readBytes())
+        assertTrue(sdrMeta.isFile)
+    }
+
+    @Test
+    fun ensureDownloaded_rejectsPayloadWithoutPdfHeader() {
+        val dir = tempFolder.newFolder("shared")
+        val store = KoreaderPdfStore(dir)
+
+        val failed = runCatching {
+            store.ensureDownloaded(18) { tmp -> tmp.writeBytes("<html>502 Bad Gateway</html>".toByteArray()) }
+        }.exceptionOrNull()
+
+        assertTrue(failed is IOException)
+        assertFalse(store.fileFor(18).exists())
+        assertFalse(store.tempFileFor(18).exists())
     }
 
     @Test

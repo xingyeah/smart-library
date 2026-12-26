@@ -170,11 +170,14 @@ export function mobileOpenTransDrawer() {
 
 // The 译 choice is remembered: the next chapter and the next book open with it as left
 export async function mobileToggleBilingual() {
-  const translating = toggleBilingualMode();  // flips isBilingual at once; translating a chapter takes a while
-  try {
-    localStorage.setItem('lib_reader_m_bilingual', readerState.isBilingual ? '1' : '0');
-  } catch (e) {
-    console.warn('Could not remember the bilingual setting:', e);
+  const wasBilingual = Boolean(readerState.isBilingual);
+  const translating = toggleBilingualMode();  // flips isBilingual at once unless offline
+  if (Boolean(readerState.isBilingual) !== wasBilingual) {
+    try {
+      localStorage.setItem('lib_reader_m_bilingual', readerState.isBilingual ? '1' : '0');
+    } catch (e) {
+      console.warn('Could not remember the bilingual setting:', e);
+    }
   }
   syncMobileButtons();
   await translating;

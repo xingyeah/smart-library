@@ -159,8 +159,12 @@ export function hideReaderSelectionBubble() {
 const TRANSLATE_TIMEOUT_MS = 10_000;
 const OFFLINE_TRANSLATE_MSG = '当前离线，无法获取译文';
 
+export function isReaderOffline() {
+  return window.libraryAppIsOffline === true || (typeof navigator !== 'undefined' && navigator.onLine === false);
+}
+
 async function fetchTranslation(payload) {
-  if (window.libraryAppIsOffline === true || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+  if (isReaderOffline()) {
     throw new Error(OFFLINE_TRANSLATE_MSG);
   }
   const ctrl = new AbortController();

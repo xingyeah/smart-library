@@ -16,11 +16,12 @@ class Connection(config: ServerConfig, configStore: ServerConfigStore, val store
     val client = ServerClient(config).also { client ->
         client.onAddressesChange = { configStore.saveAddresses(it.addresses) }
     }
+    private val koreaderStore = KoreaderPdfStore(KoreaderOpener.defaultDir())
     val proxy = LibraryProxy(client, store, scope)
-    val downloader = BookDownloader(client, store).also { downloader ->
+    val downloader = BookDownloader(client, store, onRemoveBook = koreaderStore::deleteCorrupt).also { downloader ->
         downloader.onLibraryChange = { libraryVersionState.update { it + 1 } }
     }
-    val koreaderOpener = KoreaderOpener(client, scope)
+    val koreaderOpener = KoreaderOpener(client, scope, koreaderStore)
 
     val config: ServerConfig get() = client.config
 

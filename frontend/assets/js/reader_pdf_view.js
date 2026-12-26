@@ -139,8 +139,13 @@ export function isPdfPageDistant(pageNo) {
 /** Free the pixels of pages far from the reader: iOS Safari stalls, then reloads the tab, past ~384 MB of canvas. */
 export function releaseDistantPdfPages() {
   document.querySelectorAll('#pdf-stream-wrapper img.pdf-page-img, #pdf-stream-wrapper .pdf-text-flow').forEach(node => {
-    const pageNo = Number(node.parentElement.dataset.page);
-    if (!isPdfPageDistant(pageNo)) return;
+    const slot = /** @type {HTMLElement | null} */ (node.parentElement);
+    const pageNo = Number(slot?.dataset.page);
+    if (!slot || !isPdfPageDistant(pageNo)) return;
+    if (node.classList.contains('pdf-text-flow')) {
+      slot.style.minHeight = `${slot.offsetHeight}px`;
+      slot.classList.remove('has-text', 'sized');
+    }
     node.remove();
     pdfState.renderedPages.delete(pageNo);
   });
@@ -305,6 +310,11 @@ export function setPdfPageFit(fit) {
     wrapper.classList.toggle('fit-width', fit === 'width');
     wrapper.classList.toggle('text-mode', isPdfTextMode());
   }
+  document.querySelectorAll('#pdf-stream-wrapper .pdf-page-slot').forEach(el => {
+    const slot = /** @type {HTMLElement} */ (el);
+    slot.style.minHeight = '';
+    slot.classList.remove('has-text', 'sized', 'image-fallback');
+  });
   document.querySelectorAll('#pdf-stream-wrapper img.pdf-page-img, #pdf-stream-wrapper .pdf-text-flow').forEach(n => n.remove());
   pdfState.renderedPages.clear();
   scrollToPdfPage(pdfState.currentPage || 1);
@@ -380,10 +390,27 @@ export function loadPdfPageImage(pageNo) {
   if (readerState.isBilingual) readerHooks.translatePdfPage(pageNo);
 }
 
+/** Keeps the currently read PDF page stationary when an earlier text-mode slot changes height. */
+function keepTextModeAnchor(pageNo, change) {
+  const scroller = document.getElementById('reader-main-scroll');
+  const anchor = document.getElementById(`pdf-page-container-${pdfState.currentPage}`);
+  if (!scroller || !anchor || pageNo === pdfState.currentPage) {
+    change();
+    return;
+  }
+  const beforeTop = anchor.getBoundingClientRect().top;
+  change();
+  const moved = anchor.getBoundingClientRect().top - beforeTop;
+  if (Math.abs(moved) < 1) return;
+  scrollAtOnce(() => { scroller.scrollTop += moved; });
+}
+
 export async function loadPdfPageText(pageNo) {
   const slot = document.getElementById(`pdf-slot-${pageNo}`);
   if (!pdfState.imageMode || !slot || slot.querySelector('.pdf-text-flow') || isPdfPageDistant(pageNo)) return;
   pdfState.renderedPages.add(pageNo);
+  slot.classList.remove('image-fallback');
+  slot.classList.add('has-text');
   const box = document.createElement('div');
   box.className = 'pdf-text-flow';
   box.innerHTML = '<p style="color:var(--r-muted);">正在排版文字…</p>';
@@ -392,18 +419,31 @@ export async function loadPdfPageText(pageNo) {
     const blocks = await getPdfPageBlocks(pageNo);
     if (!box.isConnected || !isPdfTextMode()) return;
     if (!blocks.length) {
-      box.remove();
+      keepTextModeAnchor(pageNo, () => {
+        box.remove();
+        slot.style.minHeight = '';
+        slot.classList.remove('has-text', 'sized');
+        slot.classList.add('image-fallback');
+      });
       loadPdfPageImage(pageNo);
       return;
     }
-    box.innerHTML = blocks.map(b =>
-      b.role === 'heading' ? `<h3>${escapeHtml(b.text)}</h3>` : `<p>${escapeHtml(b.text)}</p>`
-    ).join('');
+    keepTextModeAnchor(pageNo, () => {
+      box.innerHTML = blocks.map(b =>
+        b.role === 'heading' ? `<h3>${escapeHtml(b.text)}</h3>` : `<p>${escapeHtml(b.text)}</p>`
+      ).join('');
+      slot.style.minHeight = '';
+      slot.classList.add('sized');
+    });
     if (readerState.isBilingual) readerHooks.translatePdfPage(pageNo);
   } catch (e) {
     if (!box.isConnected) return;
-    box.innerHTML = `<p>第 ${pageNo} 页文字加载失败：${escapeHtml(String(e.message || e))}</p>`
-      + `<button class="m-pill" onclick="this.closest('.pdf-text-flow').remove(); pdfState.renderedPages.delete(${pageNo}); loadPdfPageText(${pageNo})">重试</button>`;
+    keepTextModeAnchor(pageNo, () => {
+      box.innerHTML = `<p>第 ${pageNo} 页文字加载失败：${escapeHtml(String(e.message || e))}</p>`
+        + `<button class="m-pill" onclick="const s=this.closest('.pdf-page-slot'); this.closest('.pdf-text-flow').remove(); s.classList.remove('has-text','sized'); pdfState.renderedPages.delete(${pageNo}); loadPdfPageText(${pageNo})">重试</button>`;
+      slot.style.minHeight = '';
+      slot.classList.add('sized');
+    });
   }
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +78,13 @@ fun BrowserScreen(connection: Connection, model: AppModel) {
 private fun BrowserOverlays(connection: Connection, isOffline: Boolean, modifier: Modifier) {
     val downloadStatus by connection.downloader.status.collectAsStateWithLifecycle()
     val koreaderStatus by connection.koreaderOpener.status.collectAsStateWithLifecycle()
+    val isDownloading = (downloadStatus != null && downloadStatus?.error == null) ||
+        (koreaderStatus != null && koreaderStatus?.error == null)
+    val view = LocalView.current
+    DisposableEffect(view, isDownloading) {
+        view.keepScreenOn = isDownloading
+        onDispose { view.keepScreenOn = false }
+    }
     var notice by remember { mutableStateOf<ConnectionNotice?>(null) }
     var lastIsOffline by remember { mutableStateOf(isOffline) }
 

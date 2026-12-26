@@ -189,7 +189,26 @@ html.eink .reader-overlay .pdf-image-mode.text-mode .pdf-page-slot {
   padding-bottom: 0;
   margin: 0 0 12px !important;
   height: auto;
+  min-height: calc(100vh - 64px);
+}
+html.eink .reader-overlay .pdf-image-mode.text-mode .pdf-page-slot.sized {
   min-height: 0;
+}
+html.eink .reader-overlay .pdf-image-mode.text-mode .pdf-page-slot.has-text .pdf-img-num {
+  display: none;
+}
+html.eink .reader-overlay .pdf-image-mode.text-mode .pdf-page-slot.image-fallback {
+  --window: calc(100vh - 64px);
+  width: min(100%, calc(var(--window) / var(--page-ratio)));
+  padding-bottom: min(calc(100% * var(--page-ratio)), var(--window));
+  margin: 0 auto calc(var(--window) - min(calc(100% * var(--page-ratio)), var(--window))) !important;
+  min-height: 0;
+}
+html.eink .m-notice {
+  background: #fff;
+  color: #000;
+  border: 1px solid #000;
+  border-radius: 0;
 }
 html.eink .pdf-text-flow {
   padding: 0 20px;

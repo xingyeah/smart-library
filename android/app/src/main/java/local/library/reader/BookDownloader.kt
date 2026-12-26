@@ -28,7 +28,11 @@ data class DownloadStatus(val title: String, val done: Int, val total: Int, val 
  * Downloads everything the reader requests for one book so it opens offline: detail JSON and covers, every
  * chapter with its images, or every PDF page image and its text blocks.
  */
-class BookDownloader(private val client: ServerClient, private val store: OfflineStore) {
+class BookDownloader(
+    private val client: ServerClient,
+    private val store: OfflineStore,
+    private val onRemoveBook: (Int) -> Unit = {},
+) {
     private val statusState = MutableStateFlow<DownloadStatus?>(null)
     val status: StateFlow<DownloadStatus?> = statusState
 
@@ -62,6 +66,7 @@ class BookDownloader(private val client: ServerClient, private val store: Offlin
 
     fun remove(bookId: Int) {
         store.removeBook(bookId)
+        onRemoveBook(bookId)
         onLibraryChange?.invoke()
     }
 

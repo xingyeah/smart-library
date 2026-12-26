@@ -29,10 +29,11 @@ private val KOREADER_PACKAGES = listOf("org.koreader.launcher", "org.koreader.la
 class KoreaderOpener(
     private val client: ServerClient,
     private val scope: CoroutineScope,
-    private val store: KoreaderPdfStore = KoreaderPdfStore(
-        File(Environment.getExternalStorageDirectory(), SHARED_FOLDER),
-    ),
+    private val store: KoreaderPdfStore = KoreaderPdfStore(defaultDir()),
 ) {
+    companion object {
+        fun defaultDir(): File = File(Environment.getExternalStorageDirectory(), SHARED_FOLDER)
+    }
     private val statusState = MutableStateFlow<DownloadStatus?>(null)
     val status: StateFlow<DownloadStatus?> = statusState
     private var activeJob: Job? = null
