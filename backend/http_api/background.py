@@ -12,11 +12,15 @@ import deepseek_client
 from http_api import state
 from http_api.handlers.briefing import _execute_refresh_worker
 from jobs import reindex_in_background, spawn_reindex
+from zlibfetch.pull import PullError, book_list_url, pull_book_list
 
 DAILY_BACKUP_MIN_AGE_SEC = 20 * 3600
+BOOK_LIST_PULL_INTERVAL_SEC = 24 * 3600
+BOOK_LIST_RETRY_SEC = 3600  # the computer that has the list may be asleep
 
 logger = logging.getLogger("http_api.background")
 _bg_stop = threading.Event()
+_next_book_list_pull = 0.0
 
 
 def stop_background_daemons() -> None:
@@ -128,8 +132,23 @@ def briefing_scheduler_tick(now_dt: datetime.datetime) -> bool:
     return True
 
 
+def book_list_tick(now_ts: float) -> bool:
+    """Pull the other computer's wishlist once a day (and after a restart); True when a new copy arrived."""
+    global _next_book_list_pull
+    if now_ts < _next_book_list_pull or not book_list_url():
+        return False
+    _next_book_list_pull = now_ts + BOOK_LIST_RETRY_SEC
+    try:
+        pull_book_list()
+    except PullError as exc:
+        logger.warning("Wishlist not pulled, next try in an hour: %s", exc)
+        return False
+    _next_book_list_pull = now_ts + BOOK_LIST_PULL_INTERVAL_SEC
+    return True
+
+
 def scheduler_daemon() -> None:
-    """Periodic background scheduler that checks every 60s whether a scheduled book organization is due."""
+    """Checks every 60s whether a book organization, the daily briefing or the wishlist pull is due."""
     while not _bg_stop.is_set():
         if _bg_stop.wait(60):
             break
@@ -141,6 +160,10 @@ def scheduler_daemon() -> None:
             briefing_scheduler_tick(datetime.datetime.now())
         except Exception:
             logger.exception("Briefing scheduler tick failed in background daemon")
+        try:
+            book_list_tick(time.time())
+        except Exception:
+            logger.exception("Wishlist pull failed in background daemon")
 
 
 def backup_daemon() -> None:

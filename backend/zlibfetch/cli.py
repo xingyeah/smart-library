@@ -4,12 +4,14 @@ import argparse
 import sys
 from typing import List, Optional
 
+import config
 from zlibfetch.booklist import BookEntry, parse_book_list
 from zlibfetch.ingest import IngestError, count_inbox_books, load_ingest_plan, run_ingest
-from zlibfetch.library import load_library_books
+from zlibfetch.library import find_library_match, load_library_books
+from zlibfetch.pull import PullError, pull_book_list, with_pulled_books
 from zlibfetch.report import write_report
 from zlibfetch.runner import DEFAULT_MAX_DOWNLOADS, RunOptions, Runner, RunnerDeps, StopRunError
-from zlibfetch.settings import Settings, SettingsError, load_settings
+from zlibfetch.settings import STATE_FILE_NAME, Settings, SettingsError, load_settings
 from zlibfetch.state import StateStore
 from zlibfetch.strategy import SearchStrategy
 from zlibfetch.textnorm import norm_text
@@ -30,6 +32,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("--dry-run", action="store_true", help="search and grade only: no download, nothing saved but the report")
     run.add_argument("--retry-not-found", action="store_true", help="search again the books zlib did not have before")
     run.add_argument("--retry-review", action="store_true", help="search again the books left in 待确认 (after a matching rule changed)")
+    commands.add_parser("pull", help="fetch the wishlist from book_list_url and name the books that are new, no zlib calls")
     commands.add_parser("refresh", help="update stored records from the current wishlist and library, no zlib calls")
     commands.add_parser("ingest", help="take the inbox through stage 1, stage 2 and title translation")
     accept = commands.add_parser("accept", help="download one zlib id for one wishlist book")
@@ -90,6 +93,21 @@ def _accept_command(args: argparse.Namespace, settings: Settings, entries: List[
     return 0 if record.file_path else 1
 
 
+def _pull_command() -> int:
+    parsed = pull_book_list()
+    store = StateStore(config.DATA_DIR / STATE_FILE_NAME)
+    try:
+        unseen = [entry for entry in parsed.entries if store.get(entry.key) is None]
+    finally:
+        store.close()
+    library_books = load_library_books(config.DB_PATH)
+    new_books = [entry for entry in unseen if find_library_match(entry, library_books) is None]
+    print(f"{len(parsed.entries)} books pulled, {len(new_books)} new")
+    for entry in new_books:
+        print(f"  {entry.english_title} / {entry.chinese_title}")
+    return 0
+
+
 def _ingest_command() -> int:
     waiting = run_ingest(load_ingest_plan())
     print(f"ingest finished ({waiting} books were in the inbox)")
@@ -101,11 +119,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         if args.command == "ingest":
             return _ingest_command()
+        if args.command == "pull":
+            return _pull_command()
         settings = load_settings(args.book_list)
         parsed = parse_book_list(settings.book_list_path)
-        print(f"{len(parsed.entries)} books in the wishlist ({parsed.skipped_without_english_title} rows without an English title skipped)")
+        entries = parsed.entries if args.book_list else with_pulled_books(parsed.entries)
+        print(f"{len(entries)} books in the wishlist ({parsed.skipped_without_english_title} rows without an English title skipped)")
         handler = {"run": _run_command, "refresh": _refresh_command, "accept": _accept_command}[args.command]
-        return handler(args, settings, parsed.entries)
-    except (SettingsError, StopRunError, IngestError, OSError) as exc:
+        return handler(args, settings, entries)
+    except (SettingsError, PullError, StopRunError, IngestError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -31,6 +31,7 @@
 | `AI_DAILY_CAP_CNY` | `5` | 搜索和翻译合计的每日费用上限（人民币元），到了就停用 AI 精排和 DeepSeek 翻译，退回普通排序和其他翻译引擎 |
 | `AI_AUTO_REFRESH_CAP_CNY` | `2` | 后台自动重写简介的每日费用上限 |
 | `AI_BRIEFING_CAP_CNY` | `5` | 每日早报的费用上限，也可以写配置文件的 `ai_briefing_cap_cny` |
+| `BOOK_LIST_PASSWORD` | 无 | 拉取 `book_list_url` 时用的 Basic Auth 口令，对方没设口令就不用填 |
 | `LIBRARY_BRIEFING_*`、`GMAIL_IMAP_*` | 无 | 早报专用，见 [早报参考](briefing.md) |
 
 `install.sh` 把你输入的密钥写进 `local/.env`（只有你本人可读），`start.sh` 启动时加载它。
@@ -49,6 +50,7 @@
 | `google_books_api_key` | 字符串 | 无 | 同环境变量，环境变量优先 |
 | `claude_translate` | 布尔 | `true` | 设为 `false` 时自动翻译不调用 Claude（比如账户没有余额时） |
 | `book_list_path` | 路径 | 无 | 早报心愿单要对照的书单 Markdown |
+| `book_list_url` | 网址 | 无 | 局域网里另一台电脑发布的书单 Markdown。填了以后，服务每天拉一次（重启后也拉一次，失败隔一小时再试），存到 `data/pulled_book_list.md`，和 `book_list_path` 的书单合并使用。拉不到时保留上一份 |
 | `briefing_*`、`ai_briefing_cap_cny` | 多种 | 见早报参考 | 早报的代理、调度时间、模型、费用上限，见 [早报参考](briefing.md) |
 
 目录不存在时服务会自动创建 `library_dir`、`covers_dir`、`removed_books_dir`、`calibre_cfg_dir` 和数据目录。

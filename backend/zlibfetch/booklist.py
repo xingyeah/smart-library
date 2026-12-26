@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from search.authors import split_authors
 from zlibfetch.textnorm import norm_text
@@ -70,9 +70,20 @@ def _entry_from_cells(cells: List[str]) -> Optional[BookEntry]:
     return BookEntry(english_title, cells[1], authors, [cells[3]] if cells[3] else [])
 
 
+def merge_entries(entries: Iterable[BookEntry]) -> List[BookEntry]:
+    """Each book once, in order of first appearance, with the authors and sources of all its rows."""
+    merged: Dict[str, BookEntry] = {}
+    for entry in entries:
+        if entry.key in merged:
+            _merge(merged[entry.key], entry)
+        else:
+            merged[entry.key] = entry
+    return list(merged.values())
+
+
 def parse_book_list(path: Path) -> ParsedBookList:
     """Book rows of every article table in file order. Raises OSError when the file cannot be read."""
-    entries: Dict[str, BookEntry] = {}
+    entries: List[BookEntry] = []
     skipped = 0
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith(UNRECOGNISED_SECTION_HEADING):
@@ -83,8 +94,6 @@ def parse_book_list(path: Path) -> ParsedBookList:
         entry = _entry_from_cells(cells) if len(cells) == BOOK_TABLE_CELL_COUNT else None
         if entry is None:
             skipped += 1
-        elif entry.key in entries:
-            _merge(entries[entry.key], entry)
         else:
-            entries[entry.key] = entry
-    return ParsedBookList(list(entries.values()), skipped)
+            entries.append(entry)
+    return ParsedBookList(merge_entries(entries), skipped)
