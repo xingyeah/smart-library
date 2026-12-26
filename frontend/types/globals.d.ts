@@ -5,6 +5,7 @@ interface Window {
   libraryAppOffline?: Set<number> | { has: (id: number) => boolean };
   libraryAppIsOffline?: boolean;
   libraryAppTurnPage?: (step: number) => Promise<void>;
+  LibraryNative?: { koreaderFormats?: () => string };
   webkit?: {
     messageHandlers?: Record<string, { postMessage: (msg: any) => void }>;
   };

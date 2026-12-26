@@ -195,12 +195,18 @@ export function syncMobileButtons() {
   document.getElementById('m-pagetext-item').style.display = pdfState.imageMode ? '' : 'none';
   const koBtn = document.getElementById('m-koreader-item');
   if (koBtn) {
-    const canKoreader = readerState.mode === 'pdf' && Boolean(window.webkit?.messageHandlers?.library);
-    koBtn.style.display = canKoreader ? '' : 'none';
+    koBtn.style.display = koreaderFormats().includes(readerState.format) ? '' : 'none';
   }
 }
 
-export function openPdfInKoreader() {
+/** Formats the app can hand to KOReader: none outside the Android app, and only PDF in versions that cannot tell. */
+function koreaderFormats() {
+  const app = window.LibraryNative;
+  if (!app) return [];
+  return app.koreaderFormats ? app.koreaderFormats().split(',') : ['pdf'];
+}
+
+export function openInKoreader() {
   closeMobileMenu();
   if (!readerState.bookId) return;
   window.webkit?.messageHandlers?.library?.postMessage({ action: 'openInKoreader', bookId: readerState.bookId });

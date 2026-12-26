@@ -78,6 +78,7 @@ export const readerState = {
   isOpen: false,
   bookId: null,
   mode: 'html',
+  format: '',  // of the book file: epub, pdf, mobi…
   pdfUrl: '',
   toc: [],
   chapters: [],

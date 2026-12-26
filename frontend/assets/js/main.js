@@ -41,7 +41,7 @@ import {
 import { toggleTransOnly } from './reader_trans_only.js';
 import {
   mobileOpenTransDrawer, mobileToggleBilingual, onMobileReaderScroll, onMobileReaderTap, openMobileSheet,
-  openPdfInKoreader, previewMobileChapter, renderMobileFontSheet, renderMobileProgressSheet, toggleMobileMenu,
+  openInKoreader, previewMobileChapter, renderMobileFontSheet, renderMobileProgressSheet, toggleMobileMenu,
 } from './reader_mobile.js';
 import {
   adjustPdfZoom, alignAllPdfTransBlocks, loadPdfPageText, scrollToPdfPage, setPdfPageFit, setPdfZoomFitWidth,
@@ -138,7 +138,7 @@ Object.assign(window, {
   toggleBilingualMode, toggleTransOnly, speakPdfPage, copyPdfPageTrans,
   setMobileChrome, openMobileSheet, closeMobileSheets, renderMobileProgressSheet,
   previewMobileChapter, renderMobileFontSheet, setPageTurnHand, setReaderLineHeight,
-  toggleMobileMenu, closeMobileMenu, mobileOpenTransDrawer, mobileToggleBilingual, openPdfInKoreader,
+  toggleMobileMenu, closeMobileMenu, mobileOpenTransDrawer, mobileToggleBilingual, openInKoreader,
   setReaderTheme, setReaderFont, adjustReaderFontSize, toggleReaderWidth,
   toggleReaderSidebar, closeOnlineReader, filterReaderToc,
   onReaderTocClick, stepReaderChapter, navigateReaderChapter, openOnlineReader, scrollToReaderAnchor,

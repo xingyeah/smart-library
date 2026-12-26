@@ -68,6 +68,7 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
     }
 
     readerState.mode = d.mode || 'html';
+    readerState.format = d.format || '';
     readerState.toc = d.toc || [];
     readerState.chapters = d.chapters || [];
     readerState.currentChapter = d.current_chapter || 0;

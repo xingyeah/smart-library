@@ -25,11 +25,12 @@ private const val LOG_TAG = "KoreaderOpener"
 private const val SHARED_FOLDER = "Books/my-smart-library"
 private val KOREADER_PACKAGES = listOf("org.koreader.launcher", "org.koreader.launcher.fdroid")
 
-/** Downloads the original PDF to shared storage if absent and launches KOReader to open it. */
+/** Downloads the original book file to shared storage if absent and launches KOReader to open it. */
 class KoreaderOpener(
     private val client: ServerClient,
     private val scope: CoroutineScope,
-    private val store: KoreaderPdfStore = KoreaderPdfStore(defaultDir()),
+    private val store: KoreaderBookStore,
+    private val bookInfoSync: KoreaderBookInfoSync,
 ) {
     companion object {
         fun defaultDir(): File = File(Environment.getExternalStorageDirectory(), SHARED_FOLDER)
@@ -67,34 +68,39 @@ class KoreaderOpener(
 
     private suspend fun runOpen(context: Context, koPackage: String, bookId: Int) {
         try {
-            val file = if (store.hasValidFile(bookId)) {
-                store.fileFor(bookId)
-            } else {
-                statusState.value = DownloadStatus("PDF 原文件 #$bookId", 0, 100)
-                withContext(Dispatchers.IO) {
-                    store.ensureDownloaded(bookId) { tmp ->
-                        client.downloadToFile("/api/books/$bookId/download", tmp) { done, total ->
-                            val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
-                            statusState.value = DownloadStatus("PDF 原文件 #$bookId", pct, 100)
-                        }
-                    }
-                }
-            }
+            val format = store.validFormatOf(bookId) ?: withContext(Dispatchers.IO) { download(bookId) }
             statusState.value = null
-            withContext(Dispatchers.Main) { launchKoreader(context, koPackage, file) }
+            withContext(Dispatchers.Main) { launchKoreader(context, koPackage, store.fileFor(bookId, format), format) }
         } catch (error: CancellationException) {
             statusState.value = null
             throw error
         } catch (error: IOException) {
-            Log.w(LOG_TAG, "Failed to prepare PDF for KOReader: bookId=$bookId", error)
+            Log.w(LOG_TAG, "Failed to prepare book for KOReader: bookId=$bookId", error)
             statusState.value = DownloadStatus("KOReader", 0, 1, error = "下载失败：${error.message}")
         }
     }
 
-    private fun launchKoreader(context: Context, koPackage: String, file: File) {
+    @Throws(IOException::class)
+    private fun download(bookId: Int): KoreaderFormat {
+        statusState.value = DownloadStatus("原文件 #$bookId", 0, 100)
+        val detail = bookInfoSync.fetchDetail(bookId)
+        val formatName = detail.optString("primary_format")
+        val format = KoreaderFormat.of(formatName) ?: throw DownloadException("暂不支持 ${formatName.uppercase()} 格式")
+        // The title first, so that KOReader never sees the book without it
+        bookInfoSync.save(bookId, detail)
+        store.ensureDownloaded(bookId, format) { tmp ->
+            client.downloadToFile("/api/books/$bookId/download", tmp) { done, total ->
+                val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
+                statusState.value = DownloadStatus(detail.optString("title", "原文件 #$bookId"), pct, 100)
+            }
+        }
+        return format
+    }
+
+    private fun launchKoreader(context: Context, koPackage: String, file: File, format: KoreaderFormat) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/pdf")
+            setDataAndType(uri, format.mimeType)
             setPackage(koPackage)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }

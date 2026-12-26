@@ -45,6 +45,10 @@ class PageBridge(
         listener.onPageAction(action, if (message.has("bookId")) message.optInt("bookId") else null)
     }
 
+    /** Formats that `{action: "openInKoreader"}` accepts, so that a newer page can tell an older app apart. */
+    @JavascriptInterface
+    fun koreaderFormats(): String = KoreaderFormat.entries.joinToString(",") { it.extension }
+
     @JavascriptInterface
     fun fetch(id: Int, method: String, pathAndQuery: String, headersJson: String, body: String) {
         executor.execute {

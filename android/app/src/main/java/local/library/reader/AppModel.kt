@@ -81,7 +81,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Re-picks the server address; called on network changes and when the app comes back to the foreground. */
     fun refreshConnection() {
         val current = connectionState.value ?: return
-        viewModelScope.launch(Dispatchers.IO) { current.proxy.checkServer() }
+        viewModelScope.launch(Dispatchers.IO) {
+            current.proxy.checkServer()
+            if (!current.proxy.isOffline.value) current.koreaderBookInfoSync.saveMissing()
+        }
     }
 
     /** Checks the pasted address against `/api/stats` and connects to it; returns why it failed, or null. */
