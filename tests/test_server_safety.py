@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -24,6 +25,28 @@ from http_api.handlers import books, organize, reading, recommend, translate  # 
 import jobs  # noqa: E402
 import reader  # noqa: E402
 import server  # noqa: E402
+
+
+PRINT_BLAS_THREADS_WHEN_NUMPY_LOADS = """
+import os, sys
+class Probe:
+    def find_spec(self, name, path=None, target=None):
+        if name == "numpy":
+            print(os.environ.get("OPENBLAS_NUM_THREADS"))
+sys.meta_path.insert(0, Probe())
+import server
+"""
+
+
+class OpenBlasThreadsTest(unittest.TestCase):
+    def test_server_limits_openblas_to_one_thread_before_numpy_loads(self):
+        backend_dir = Path(__file__).resolve().parent.parent / "backend"
+        env = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
+        result = subprocess.run(
+            [sys.executable, "-c", PRINT_BLAS_THREADS_WHEN_NUMPY_LOADS],
+            cwd=backend_dir, env=env, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.stdout.split(), ["1"], result.stderr)
 
 
 class TempDbCase(unittest.TestCase):

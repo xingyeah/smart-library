@@ -1,3 +1,4 @@
+import faulthandler
 import logging
 import os
 import signal
@@ -40,6 +41,9 @@ def _install_shutdown_handlers(httpd: ThreadingHTTPServer) -> None:
 
 def run_server(host: str = "0.0.0.0", port: int = 8765) -> None:
     """Initialize database and background threads, then serve HTTP on specified port."""
+    # `kill -USR1 <pid>` writes every thread's stack to the log without stopping the server. It works even when a C
+    # call holds the GIL and no request is answered, where a Python-level signal handler would never run.
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
     init_db()
     state.LAN_TOKEN = state.load_or_create_token()
 

@@ -157,6 +157,7 @@ sqlite3 -readonly data/library.db "SELECT COUNT(*) FROM books b WHERE b.is_delet
 | 现象 | 原因和处理 |
 |---|---|
 | 启动时报 `Address already in use` | 8765 端口已有旧服务在跑。先按「如何重启服务」停掉它 |
+| 端口能连上，但所有请求都不回应 | 先别重启。运行 `kill -USR1 $(lsof -tnP -iTCP:8765 -sTCP:LISTEN)`，每个线程停在哪一行会写进 `data/server.log`（用终端启动时直接显示在终端里），服务不会退出。存下这段输出再重启 |
 | `database is locked` | 命令行工具和服务同时在大量写入。等命令行工具跑完，或先停服务再跑 |
 | 搜索只有关键词结果，语义搜不到 | `data/models/` 下缺模型，服务退回纯关键词搜索。重新运行 `./install.sh` 下载 |
 | PDF 页面图片不显示 | 原生库没编译好。运行 `scripts/build_native.sh` 看报错，通常是缺 Xcode 命令行工具 |

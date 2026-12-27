@@ -4,8 +4,14 @@ server.py: 兼容门面与 CLI 启动入口。
 """
 
 import logging
+import os
 import sys
 from typing import Any
+
+# Must be set before numpy loads. numpy on Intel Macs uses OpenBLAS, whose fork handler joins its worker threads while
+# subprocess holds the GIL: a child process (cover thumbnail, Tailscale check) started during another request's matrix
+# product deadlocks the whole server. With one thread there are no workers to join.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 try:
     import certifi
