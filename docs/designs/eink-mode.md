@@ -41,6 +41,9 @@ Reproduce on the `android11-aosp` emulator (WebView 83.0.4103.120).
   after a turn.
 - **Progress.** The saved offset keeps its meaning (0 is the chapter's start, 1 its last screen), so a book moves
   between an e-ink reader and a phone without losing its place.
+- **Restart.** E-readers close an app soon after another one is opened. `reader_restore.js` keeps the id of the book on
+  screen in `localStorage` and reopens it at the next start; the place comes with the book's saved progress. The id is
+  dropped while the book loads, so a book that crashes the page is tried only once.
 - **Keys.** The page reports `readerOpen` / `readerClose` to the app. `MainActivity` consumes the page keys only in
   between, and calls `libraryAppTurnPage(step)` in the page.
 - **PDF.** Every page container is exactly one screen high, so the same line-gap code turns pages. The title row of a

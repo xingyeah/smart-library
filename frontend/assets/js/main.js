@@ -53,6 +53,7 @@ import {
   filterReaderToc, navigateReaderChapter, onReaderTocClick, scrollToReaderAnchor, stepReaderChapter,
 } from './reader_toc.js';
 import { initEinkReader, setPageTurnHand } from './reader_eink.js';
+import { restoreOpenBook } from './reader_restore.js';
 import { cycleReadingStatus, toggleFavorite } from './shelf_actions.js';
 import { closeShelfSheet, openShelfSheet, pickShelfSort } from './shelf_sheets.js';
 import { exitAuthorFilter, showAuthorBooks } from './shelf_author.js';
@@ -180,3 +181,4 @@ switchTab(window.matchMedia(MOBILE_QUERY).matches ? 'tonight' : 'shelf');
 initReaderSelectionHandler();
 initBackStack();
 initTabSwipe();
+restoreOpenBook();

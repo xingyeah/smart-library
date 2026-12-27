@@ -12,6 +12,7 @@ import { applyTransOnly } from './reader_trans_only.js';
 import { onMobileReaderLoaded, openMobileSheet } from './reader_mobile.js';
 import { readerHooks } from './reader_hooks.js';
 import { flushReaderProgress, saveReaderProgress } from './reader_progress.js';
+import { forgetOpenBook, rememberOpenBook } from './reader_restore.js';
 import {
   cleanupHtmlScrollSpy, initHtmlScrollSpy, renderReaderTocList, scrollToReaderAnchor, stepReaderChapter,
   syncActiveTocNode,
@@ -22,6 +23,7 @@ export function closeOnlineReader() {
   // Refresh the shelf after the last position is saved so its card shows the new progress
   flushReaderProgress().then(() => { if (appState.currentTab === 'shelf') loadShelfBooks(shelfFilters.page); });
   readerState.isOpen = false;
+  forgetOpenBook();
   cleanupPdfReader();
   cleanupHtmlScrollSpy();
   hideReaderSelectionBubble();
@@ -186,6 +188,7 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
 
     renderReaderTocList(/** @type {HTMLInputElement} */ (document.getElementById('reader-toc-filter')).value);
     if (isMobileReader()) await onMobileReaderLoaded(d);
+    rememberOpenBook(bookId);
   } catch (err) {
     bodyEl.innerHTML = `<div style="color:var(--rose); padding:30px; text-align:center;">读取异常：${escapeHtml(String(err))}</div>`;
   }
