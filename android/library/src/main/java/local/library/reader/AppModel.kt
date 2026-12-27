@@ -60,8 +60,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     )
     // Wi-Fi to cellular changes which address works, so the server is probed again on every network change
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = onNetworkChange()
-        override fun onLost(network: Network) = onNetworkChange()
+        // Also called right after registering, with the network that is already in use
+        private var currentNetwork = connectivityManager.activeNetwork
+
+        override fun onAvailable(network: Network) = switchTo(network)
+        override fun onLost(network: Network) = switchTo(null)
+
+        private fun switchTo(network: Network?) {
+            if (network != currentNetwork) connectionState.value?.client?.onNetworkChange()
+            currentNetwork = network
+            onNetworkChange()
+        }
     }
 
     init {
@@ -103,6 +112,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             current.proxy.checkServer()
             if (!current.proxy.isOffline.value) current.koreaderBookInfoSync.saveMissing()
         }
+    }
+
+    /** Connects to the [address] the user picked from the list; the usual order applies again on another network. */
+    suspend fun switchTo(address: String): PingAnswer {
+        val client = connectionState.value?.client ?: return PingAnswer.UNREACHABLE
+        // Also after a failure: the address in use may be the one that has just not answered
+        return client.switchTo(address).also { refreshConnection() }
     }
 
     /** Checks the pasted address against `/api/stats` and connects to it; returns why it failed, or null. */

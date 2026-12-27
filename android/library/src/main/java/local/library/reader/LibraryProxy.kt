@@ -69,7 +69,13 @@ class LibraryProxy(
 
     /** Re-picks the address (for example after Wi-Fi to cellular) and updates the online state. */
     suspend fun checkServer() {
-        if (client.probe()) markOnline() else markOffline()
+        if (client.probe()) {
+            markOnline()
+            return
+        }
+        markOffline()
+        // Something has changed since the last failure, so waiting minutes for the next probe would be wrong
+        restartRecovery()
     }
 
     fun handle(request: ProxyRequest): ProxyResponse {
@@ -168,6 +174,14 @@ class LibraryProxy(
             if (offlineState.value) return
             Log.i(LOG_TAG, "No server address answered, using offline store")
             offlineState.value = true
+        }
+        restartRecovery()
+    }
+
+    private fun restartRecovery() {
+        synchronized(this) {
+            if (!offlineState.value) return
+            recoveryJob?.cancel()
             recoveryJob = scope.launch {
                 var failures = 0
                 while (isActive) {

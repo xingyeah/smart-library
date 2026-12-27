@@ -3,6 +3,7 @@ package local.library.reader
 import android.content.Context
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,6 +49,8 @@ private class DownloadedBook(val id: Int, val title: String?, val bytes: Long)
 private data class SettingsData(
     val addresses: List<String> = emptyList(),
     val activeAddress: String? = null,
+    val switchingTo: String? = null,
+    val isOffline: Boolean = false,
     val readThroughBytes: Long = 0,
     val books: List<DownloadedBook> = emptyList(),
     val isSyncing: Boolean = false,
@@ -61,6 +64,7 @@ private class AddResult(val message: String, val isAdded: Boolean)
 private class SettingsActions(
     val sync: () -> Unit,
     val addAddress: () -> Unit,
+    val switchTo: (String) -> Unit,
     val removeAddress: (String) -> Unit,
     val changeServer: () -> Unit,
     val clearCache: () -> Unit,
@@ -79,6 +83,7 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
         scope.launch {
             data = loadSettings(connection).copy(
                 isSyncing = data.isSyncing, isVerifying = data.isVerifying, syncMessage = data.syncMessage,
+                switchingTo = data.switchingTo,
             )
         }
     }
@@ -92,7 +97,16 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
             if (result.isAdded) model.refreshConnection()
         }
     }
+    fun switchTo(address: String) {
+        scope.launch {
+            data = data.copy(switchingTo = address, syncMessage = null)
+            val message = switchMessage(model, address, context)
+            data = data.copy(switchingTo = null, syncMessage = message)
+        }
+    }
     LaunchedEffect(connection) { reload() }
+    val activeAddress by connection.client.activeAddress.collectAsStateWithLifecycle()
+    val isOffline by connection.proxy.isOffline.collectAsStateWithLifecycle()
 
     val actions = SettingsActions(
         sync = {
@@ -101,9 +115,11 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
                 val message = syncAddresses(connection.client, context)
                 data = data.copy(isSyncing = false, syncMessage = message)
                 reload()
+                model.refreshConnection()
             }
         },
         addAddress = { isAskingAddress = true },
+        switchTo = ::switchTo,
         removeAddress = { address -> connection.client.removeAddress(address); reload() },
         changeServer = model::startServerChange,
         clearCache = { scope.launch { withContext(Dispatchers.IO) { connection.store.clearReadThrough() }; reload() } },
@@ -117,7 +133,7 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
             item { SettingsHeader(onDone = { model.showSettings(false) }) }
             if (!model.isEinkModeFixed) item { EinkModeRow(model) }
             item { RemoteAccessRow(model.remoteAccess) }
-            serverSection(data, actions)
+            serverSection(data.copy(activeAddress = activeAddress, isOffline = isOffline), actions)
             cacheSection(data, actions, context)
             downloadedSection(data, actions, context)
             item { VersionFooter(context) }
@@ -189,9 +205,16 @@ private fun LazyListScope.serverSection(data: SettingsData, actions: SettingsAct
     item { SectionTitle(R.string.settings_servers) }
     items(data.addresses) { address ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (address == data.activeAddress) {
-                Text(stringResource(R.string.settings_in_use), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                address,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+                    .clickable(enabled = data.switchingTo == null) { actions.switchTo(address) }
+                    .padding(vertical = 14.dp),
+            )
+            addressState(address, data)?.let {
+                Text(stringResource(it), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (data.addresses.size > 1) {
                 TextButton(onClick = { actions.removeAddress(address) }) { Text(stringResource(R.string.settings_delete)) }
@@ -214,6 +237,13 @@ private fun LazyListScope.serverSection(data: SettingsData, actions: SettingsAct
         }
     }
     item { Footnote(data.syncMessage ?: stringResource(R.string.settings_servers_footer)) }
+}
+
+private fun addressState(address: String, data: SettingsData): Int? = when {
+    address == data.switchingTo -> R.string.settings_switching
+    address != data.activeAddress -> null
+    data.isOffline -> R.string.settings_offline
+    else -> R.string.settings_in_use
 }
 
 private fun LazyListScope.cacheSection(data: SettingsData, actions: SettingsActions, context: Context) {
@@ -278,13 +308,24 @@ private suspend fun loadSettings(connection: Connection): SettingsData = withCon
     SettingsData(
         addresses = connection.client.config.addresses,
         hasSavedToken = connection.client.config.token.isNotEmpty(),
-        activeAddress = connection.client.activeBaseUrl,
         readThroughBytes = store.readThroughSize(),
         books = store.details().map { detail ->
             val id = detail.optInt("id")
             DownloadedBook(id, detail.optString("title").ifEmpty { null }, store.sizeOfBook(id))
         },
     )
+}
+
+private suspend fun switchMessage(model: AppModel, address: String, context: Context): String {
+    val answer = model.switchTo(address)
+    val isTunnelMissing = isTailnetAddress(address) && model.remoteAccess.gateway == null
+    val text = when {
+        answer == PingAnswer.LIBRARY -> R.string.settings_switch_done
+        isTunnelMissing -> R.string.settings_switch_needs_tunnel
+        answer == PingAnswer.SILENT -> R.string.settings_switch_silent
+        else -> R.string.settings_switch_unreachable
+    }
+    return context.getString(text, address)
 }
 
 private suspend fun syncAddresses(client: ServerClient, context: Context): String = withContext(Dispatchers.IO) {

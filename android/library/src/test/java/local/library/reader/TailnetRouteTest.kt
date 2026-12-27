@@ -2,9 +2,13 @@ package local.library.reader
 
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import kotlin.system.measureTimeMillis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -13,10 +17,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val TAILNET_BASE = "http://100.64.0.7:8765"
+/** Longer than a probe waits for an answer. */
+private const val LOST_MS = 6_000L
 private const val PING_BODY = """{"ok":true,"app":"smart-library"}"""
 
-/** Answers every request like the library's ping, after [delayMs], and records the request heads. */
-private class FakeLibrary(private val delayMs: Long = 0) : AutoCloseable {
+/**
+ * Answers every request like the library's ping, after [delayMs], and records the request heads. The first
+ * [droppedRequests] get no answer, like the ones a new tunnel loses before it has found its way.
+ */
+private class FakeLibrary(private val delayMs: Long = 0, private val droppedRequests: Int = 0) : AutoCloseable {
     private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val heads = CopyOnWriteArrayList<String>()
     val port: Int = socket.localPort
@@ -25,21 +34,23 @@ private class FakeLibrary(private val delayMs: Long = 0) : AutoCloseable {
         thread(isDaemon = true) {
             while (!socket.isClosed) {
                 val client = try { socket.accept() } catch (error: java.net.SocketException) { break }
-                client.use {
-                    val reader = it.getInputStream().bufferedReader()
-                    heads += generateSequence { reader.readLine()?.ifEmpty { null } }.joinToString("\n")
-                    Thread.sleep(delayMs)
-                    val answer = "HTTP/1.1 200 OK\r\nContent-Length: ${PING_BODY.length}\r\nConnection: close\r\n\r\n$PING_BODY"
-                    it.getOutputStream().write(answer.toByteArray())
-                }
+                thread(isDaemon = true) { answer(client) }
             }
         }
+    }
+
+    private fun answer(client: Socket) = client.use {
+        val reader = it.getInputStream().bufferedReader()
+        heads += generateSequence { reader.readLine()?.ifEmpty { null } }.joinToString("\n")
+        Thread.sleep(if (heads.size <= droppedRequests) LOST_MS else delayMs)
+        val answer = "HTTP/1.1 200 OK\r\nContent-Length: ${PING_BODY.length}\r\nConnection: close\r\n\r\n$PING_BODY"
+        it.getOutputStream().write(answer.toByteArray())
     }
 
     override fun close() = socket.close()
 }
 
-private class FakeRoute(private val gatewayOnConnect: TailnetGateway?) : TailnetRoute {
+private class FakeRoute(@Volatile var gatewayOnConnect: TailnetGateway?) : TailnetRoute {
     override var gateway: TailnetGateway? = null
     var connects = 0
     var disconnects = 0
@@ -113,6 +124,48 @@ class TailnetRouteTest {
         val tookMs = measureTimeMillis { assertTrue(client.probe()) }
         assertEquals(TAILNET_BASE, client.activeBaseUrl)
         assertTrue("took $tookMs ms", tookMs < 3_000)
+    }
+
+    @Test fun aRequestLostInTheNewTunnelIsRepeated() = runBlocking {
+        FakeLibrary(droppedRequests = 1).use { behindTunnel ->
+            val client = client(FakeRoute(TailnetGateway(behindTunnel.port, "key")), deadAddress(), TAILNET_BASE)
+            assertTrue(client.probe())
+            assertEquals(TAILNET_BASE, client.activeBaseUrl)
+        }
+    }
+
+    @Test fun aNetworkChangeDuringAProbeIsNotLost() = runBlocking {
+        val route = FakeRoute(null)
+        val client = client(route, silentAddress(), TAILNET_BASE)
+        val probe = async(Dispatchers.IO) { client.probe() }
+        delay(2_000)
+        route.gatewayOnConnect = TailnetGateway(library.port, "key")
+        client.onNetworkChange()
+        assertTrue("the probe of the old network must not decide", probe.await())
+        assertEquals(TAILNET_BASE, client.activeBaseUrl)
+    }
+
+    @Test fun aPickedAddressStaysUntilTheNetworkChanges() = runBlocking {
+        val home = "http://127.0.0.1:${library.port}"
+        val client = client(FakeRoute(TailnetGateway(library.port, "key")), home, TAILNET_BASE)
+        assertTrue(client.probe())
+        assertEquals(PingAnswer.LIBRARY, client.switchTo(TAILNET_BASE))
+        assertTrue(client.probe())
+        assertEquals(TAILNET_BASE, client.activeBaseUrl)
+        client.onNetworkChange()
+        assertTrue(client.probe())
+        assertEquals(home, client.activeBaseUrl)
+    }
+
+    @Test fun aPickedAddressThatDoesNotAnswerIsNotUsed() = runBlocking {
+        val home = "http://127.0.0.1:${library.port}"
+        val silentHome = silentAddress()
+        val dead = deadAddress()
+        val client = client(FakeRoute(null), home, silentHome, dead)
+        assertTrue(client.probe())
+        assertEquals(PingAnswer.SILENT, client.switchTo(silentHome))
+        assertEquals(PingAnswer.UNREACHABLE, client.switchTo(dead))
+        assertEquals(home, client.activeBaseUrl)
     }
 
     @Test fun aSlowHomeAddressStillWinsWhenTheTunnelCannotConnect() = runBlocking {

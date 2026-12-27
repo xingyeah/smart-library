@@ -14,8 +14,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 import org.json.JSONObject
@@ -28,6 +33,8 @@ private const val PROBE_TIMEOUT_MS = 4_000
 private const val PROBE_STAGGER_MS = 300L
 /** At home the server answers well within this, so there the tunnel does not start. */
 private const val TUNNEL_HEAD_START_MS = 1_500L
+/** A new tunnel, or one that has just changed networks, loses the first requests while it looks for its way. */
+private const val TUNNEL_PING_ATTEMPTS = 3
 /** Answers without a token, so the token is never sent to an address not (yet) known to be this server. */
 private const val PING_PATH = "/api/ping"
 private const val PING_APP_NAME = "smart-library"
@@ -37,6 +44,14 @@ private const val TOKEN_COOKIE_NAME = "lib_token"
 private val PASSED_HEADERS = listOf("Range", "Content-Type", "Accept", "If-None-Match")
 private val RETURNED_HEADERS =
     listOf("Content-Type", "Content-Range", "Accept-Ranges", "Content-Disposition", "ETag", "Cache-Control")
+
+/** What came back when an address was asked whether it is the library. */
+enum class PingAnswer {
+    LIBRARY,
+    /** Something accepts connections there, or the tunnel leads there, but no library answers in time. */
+    SILENT,
+    UNREACHABLE,
+}
 
 /** What [ServerClient.addVerifiedAddress] did with a typed address. */
 sealed interface AddAddressOutcome {
@@ -55,14 +70,20 @@ sealed interface AddAddressOutcome {
 class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: TailnetRoute? = null) {
     @Volatile var config: ServerConfig = initialConfig
         private set
-    @Volatile var activeBaseUrl: String = initialConfig.addresses.first()
-        private set
+    private val activeAddressState = MutableStateFlow(initialConfig.addresses.first())
+    val activeAddress: StateFlow<String> = activeAddressState
+    val activeBaseUrl: String get() = activeAddressState.value
 
     /** Called when the address list changes (sync or delete), so it can be saved. */
     var onAddressesChange: ((ServerConfig) -> Unit)? = null
 
     private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var runningProbe: Deferred<Boolean>? = null
+    /** Held while an address is being chosen, so that a probe does not stop the tunnel [switchTo] is using. */
+    private val choiceLock = Mutex()
+    private val networkGeneration = AtomicInteger()
+    /** Chosen by the user; wins over the usual order until the network changes or it stops answering. */
+    @Volatile private var pickedAddress: String? = null
 
     /** Throws [IOException] when the server cannot be reached; HTTP error statuses are returned, not thrown. */
     @Throws(IOException::class)
@@ -129,11 +150,52 @@ class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: Tailne
         }
     }
 
-    private suspend fun runProbe(): Boolean {
-        val base = findAnsweringAddress() ?: return false
-        activeBaseUrl = base
+    /** Addresses that did not answer on the former network may do so now; a probe that is under way starts over. */
+    fun onNetworkChange() {
+        pickedAddress = null
+        networkGeneration.incrementAndGet()
+    }
+
+    /** Switches to [address] if the library answers there, and stays there until the network changes. */
+    suspend fun switchTo(address: String): PingAnswer = choiceLock.withLock {
+        val answer = pingOverItsRoute(address)
+        if (answer == PingAnswer.LIBRARY) {
+            pickedAddress = address
+            use(address)
+        }
+        answer
+    }
+
+    private suspend fun runProbe(): Boolean = choiceLock.withLock {
+        var base: String?
+        do {
+            val generation = networkGeneration.get()
+            base = findPickedAddress() ?: findAnsweringAddress()
+        } while (generation != networkGeneration.get())
+        base?.let { use(it) }
+        base != null
+    }
+
+    private suspend fun use(base: String) {
+        activeAddressState.value = base
         if (!isTailnetAddress(base)) tailnetRoute?.disconnect()
-        return true
+    }
+
+    private suspend fun findPickedAddress(): String? {
+        val picked = pickedAddress ?: return null
+        if (pingOverItsRoute(picked) == PingAnswer.LIBRARY) return picked
+        pickedAddress = null
+        return null
+    }
+
+    private suspend fun pingOverItsRoute(address: String): PingAnswer = withContext(Dispatchers.IO) {
+        if (!isTailnetAddress(address)) return@withContext ping(address)
+        tailnetRoute?.connect()
+        var answer = PingAnswer.UNREACHABLE
+        repeat(TUNNEL_PING_ATTEMPTS) {
+            if (answer != PingAnswer.LIBRARY) answer = ping(address)
+        }
+        answer
     }
 
     /**
@@ -155,7 +217,8 @@ class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: Tailne
     private suspend fun firstAnsweringThroughTunnel(): String? {
         val tailnetAddresses = config.addresses.filter(::isTailnetAddress)
         if (tailnetAddresses.isEmpty() || tailnetRoute?.connect() == null) return null
-        return firstAnswering(tailnetAddresses)
+        repeat(TUNNEL_PING_ATTEMPTS) { firstAnswering(tailnetAddresses)?.let { return it } }
+        return null
     }
 
     private suspend fun firstAnswering(addresses: List<String>): String? {
@@ -165,7 +228,7 @@ class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: Tailne
         val attempts = addresses.mapIndexed { index, base ->
             probeScope.launch {
                 if (index > 0) delay(index * PROBE_STAGGER_MS)
-                if (answersAsLibrary(base)) winner.complete(base)
+                if (ping(base) == PingAnswer.LIBRARY) winner.complete(base)
                 else if (remaining.decrementAndGet() == 0) winner.complete(null)
             }
         }
@@ -174,15 +237,25 @@ class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: Tailne
         return base
     }
 
-    private fun answersAsLibrary(base: String): Boolean {
-        val response = try {
-            send(ProxyRequest("GET", PING_PATH), base, "", PROBE_TIMEOUT_MS)
+    private fun ping(base: String): PingAnswer {
+        val connection = openLibraryConnection(base, PING_PATH, tailnetRoute?.gateway)
+        connection.connectTimeout = PROBE_TIMEOUT_MS
+        connection.readTimeout = PROBE_TIMEOUT_MS
+        try {
+            connection.connect()
         } catch (error: IOException) {
             Log.d(LOG_TAG, "Probe failed: address=$base error=${error.message}")
-            return false
+            return PingAnswer.UNREACHABLE
         }
-        // Anything else answering on this address (a router page, another device) is not the library
-        return response.status == 200 && isLibraryPing(response.body)
+        return try {
+            val response = readResponse(connection)
+            // Anything else answering on this address (a router page, another device) is not the library
+            if (response.status == 200 && isLibraryPing(response.body)) PingAnswer.LIBRARY else PingAnswer.SILENT
+        } catch (error: IOException) {
+            Log.d(LOG_TAG, "Probe got no answer: address=$base error=${error.message}")
+            connection.disconnect()
+            PingAnswer.SILENT
+        }
     }
 
     private fun isLibraryPing(body: ByteArray): Boolean = try {
@@ -246,7 +319,8 @@ class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: Tailne
 
     fun removeAddress(url: String) {
         apply(config.removing(url))
-        if (activeBaseUrl !in config.addresses) activeBaseUrl = config.addresses.first()
+        if (pickedAddress == url) pickedAddress = null
+        if (activeBaseUrl !in config.addresses) activeAddressState.value = config.addresses.first()
     }
 
     private fun apply(updated: ServerConfig) {
