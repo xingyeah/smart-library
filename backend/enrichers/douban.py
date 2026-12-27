@@ -16,6 +16,9 @@ SUGGESTIONS_CHECKED = 5
 # Every real subject page carries its title under this property; a captcha or "unusual request" page, which Douban
 # serves with status 200, does not
 SUBJECT_PAGE_MARKER = 'property="v:itemreviewed"'
+COMMENT_MARKER = 'class="comment-info">'
+COMMENT_TEXT_MARKER = 'class="short">'
+COMMENT_AUTHOR = re.compile(r"<a[^>]*>(.*?)</a>", re.DOTALL)
 
 
 class DoubanBlockedError(RuntimeError):
@@ -83,15 +86,16 @@ class DoubanEnricher(BaseBookEnricher):
 
     def _parse_reviews(self, html: str) -> List[Dict[str, Any]]:
         reviews = []
-        # Match short comments: author and comment text
-        pattern = re.compile(
-            r'class="comment-info">.*?<a[^>]*>(.*?)</a>.*?'
-            r'class="short">\s*(.*?)\s*</span>',
-            re.DOTALL,
-        )
-        for m in pattern.finditer(html):
-            author = re.sub(r"<[^>]+>", "", m.group(1)).strip()
-            text = re.sub(r"<[^>]+>", "", m.group(2)).strip()
+        # One comment at a time: a single pattern with several `.*?` over the whole page backtracks for hours when a
+        # comment has no text marker, and a running regex never yields the GIL, so every HTTP request hangs with it
+        for comment in html.split(COMMENT_MARKER)[1:]:
+            header, _, body = comment.partition(COMMENT_TEXT_MARKER)
+            raw_text, closing_tag, _ = body.partition("</span>")
+            m_author = COMMENT_AUTHOR.search(header) if closing_tag else None
+            if not m_author:
+                continue
+            author = re.sub(r"<[^>]+>", "", m_author.group(1)).strip()
+            text = re.sub(r"<[^>]+>", "", raw_text).strip()
             if text:
                 reviews.append({"author": author, "content": text, "source": "douban"})
             if len(reviews) >= 5:

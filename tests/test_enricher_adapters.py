@@ -1,3 +1,4 @@
+import time
 import unittest
 from unittest import mock
 
@@ -153,6 +154,22 @@ class TestEnricherAdapters(unittest.TestCase):
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = body
         return response
+
+    def test_douban_comments_without_text_do_not_stall_the_parser(self):
+        from enrichers.douban import DoubanEnricher
+
+        comment = '<span class="comment-info"><a href="/people/x/">{}</a></span><p><span class="{}">{}</span></p>'
+        page = (
+            comment.format("甲", "full", "没有短评标记")
+            + comment.format("乙", "short", " 值得<b>一读</b> ")
+            + comment.format("丙", "full", "没有短评标记") * 5
+            + '<div><a href="/review/1/">评论标题</a></div>' * 4000
+        )
+        started = time.perf_counter()
+        reviews = DoubanEnricher()._parse_reviews(page)
+
+        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertEqual([(r["author"], r["content"]) for r in reviews], [("乙", "值得一读")])
 
     @mock.patch("urllib.request.urlopen")
     def test_douban_block_pages_are_errors_not_misses(self, mock_urlopen):
