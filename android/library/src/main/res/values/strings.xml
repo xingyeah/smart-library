@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connect_title">连接图书馆服务器</string>
+    <string name="connect_hint">在电脑上启动服务器后，把终端打印的局域网或 Tailscale 地址（含 token）粘贴到这里，App 会自动记住另一个地址，并在两者间切换。模拟器先执行 adb reverse tcp:8765 tcp:8765，再用 http://127.0.0.1:8765（本机回环不需要 token）</string>
+    <string name="connect_template">http://192.168.1.5:8765/?token=</string>
+    <string name="connect_button">连接</string>
+    <string name="connect_button_busy">正在连接…</string>
+    <string name="connect_cancel">取消</string>
+    <string name="connect_saved_token_hint">地址不含 token 时，沿用已保存的 token。</string>
+    <string name="connect_error_saved_token">已保存的 token 对这个服务器无效：请粘贴含 token 的完整地址</string>
+    <string name="connect_error_token">token 不对：请粘贴服务器终端打印的完整地址</string>
+    <string name="connect_error_status">服务器返回 %1$d</string>
+    <string name="connect_error_unreachable">连不上：%1$s</string>
+
+    <string name="launch_connecting_title">正在连接书库</string>
+    <string name="launch_connecting_detail">依次尝试局域网和 Tailscale 地址</string>
+    <string name="launch_loading_title">已连接，正在打开书架</string>
+    <string name="launch_loading_detail">马上就好</string>
+    <string name="launch_offline_title">连不上服务器</string>
+    <string name="launch_offline_detail">正在打开本机缓存的书</string>
+
+    <string name="download_progress">下载离线：%1$s</string>
+    <string name="download_dismiss">关闭</string>
+
+    <string name="settings_title">设置</string>
+    <string name="settings_done">完成</string>
+    <string name="settings_eink">墨水屏模式</string>
+    <string name="settings_eink_footer">黑白高对比，去掉动画，锁定竖屏；阅读时按屏翻页：点左右两侧、滑动，或按音量键和翻页键。</string>
+    <string name="settings_remote">外网访问（内嵌 Tailscale）</string>
+    <string name="settings_remote_footer">在外面也能连上家里的书库，不需要另装 Tailscale。只有书库的流量走这条通道。</string>
+    <string name="remote_off">未启动：连不上局域网地址时才会启动</string>
+    <string name="remote_connecting">连接中…</string>
+    <string name="remote_connected">已连接</string>
+    <string name="remote_needs_login">未登录：用手机扫码，登录 Tailscale 并批准这台设备，只需一次</string>
+    <string name="remote_failed">连接失败：%1$s</string>
+    <string name="remote_qr">Tailscale 登录二维码</string>
+    <string name="settings_servers">服务器</string>
+    <string name="settings_in_use">使用中</string>
+    <string name="settings_delete">删除</string>
+    <string name="settings_sync">同步地址</string>
+    <string name="settings_syncing">正在同步…</string>
+    <string name="settings_add">添加地址</string>
+    <string name="settings_adding">正在验证…</string>
+    <string name="settings_add_title">添加地址</string>
+    <string name="settings_add_message">只填 IP，端口默认 8765，沿用已保存的 token。</string>
+    <string name="settings_add_hint">192.168.1.8</string>
+    <string name="settings_add_confirm">添加</string>
+    <string name="settings_add_invalid">地址无效，应形如 192.168.1.8 或 192.168.1.8:8765</string>
+    <string name="settings_add_added">已添加 %1$s</string>
+    <string name="settings_add_known">这个地址已经在列表里</string>
+    <string name="settings_add_token_rejected">token 对这个服务器无效：请用「更换服务器」粘贴含 token 的完整地址</string>
+    <string name="settings_add_unreachable">连不上 %1$s，没有添加</string>
+    <string name="settings_add_status">服务器返回 %1$d，没有添加</string>
+    <string name="settings_change_server">更换服务器</string>
+    <string name="settings_servers_footer">地址只在点「同步地址」时从服务器更新；不再用的地址点「删除」去掉。</string>
+    <string name="settings_sync_unreachable">同步失败：连不上服务器</string>
+    <string name="settings_sync_no_addresses">同步失败：服务器没有返回地址</string>
+    <string name="settings_sync_added">已同步，新增 %1$d 个地址</string>
+    <string name="settings_sync_unchanged">已同步，地址没有变化</string>
+    <string name="settings_clear_cache">清除阅读缓存（%1$s）</string>
+    <string name="settings_cache_footer">在线读过的内容会自动缓存，断网时可接着读；超过 %1$s 先删最久没读的书。</string>
+    <string name="settings_downloaded">已下载（%1$d 本，%2$s）</string>
+    <string name="settings_downloaded_empty">在书籍详情的 ⋯ 菜单里选「下载离线」</string>
+    <string name="settings_book_fallback_title">第 %1$d 本书</string>
+    <string name="settings_version">版本 %1$s (%2$d)</string>
+
+    <string name="notice_offline">离线模式：只显示本机缓存的书</string>
+    <string name="notice_reconnected">已重新连接</string>
+
+    <string name="dialog_ok">好</string>
+    <string name="dialog_confirm">确定</string>
+    <string name="dialog_cancel">取消</string>
+</resources>

@@ -45,7 +45,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** Screens to turn in the open book, asked for with a key: 1 forward, -1 back. */
     val pageTurns: SharedFlow<Int> = pageTurnEvents
-    private var isReaderOpen = false
+    private val readerOpenState = MutableStateFlow(false)
+    val isReaderOpen: StateFlow<Boolean> = readerOpenState
 
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -150,14 +151,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         settingsState.value = isShown
     }
 
+    /** True on a device that has nothing but an e-ink screen, where the settings do not offer the switch. */
+    var isEinkModeFixed = false
+        private set
+
     fun setEinkMode(isEinkMode: Boolean) = display.setEinkMode(isEinkMode)
 
+    fun fixEinkMode() {
+        isEinkModeFixed = true
+        setEinkMode(true)
+    }
+
     fun onReaderOpenChange(isOpen: Boolean) {
-        isReaderOpen = isOpen
+        readerOpenState.value = isOpen
     }
 
     /** Whether the volume and page keys belong to the book right now; anywhere else they keep their normal job. */
-    fun canTurnPages(): Boolean = isEinkMode.value && isReaderOpen && !settingsState.value
+    fun canTurnPages(): Boolean = isEinkMode.value && isReaderOpen.value && !settingsState.value
 
     fun turnPage(step: Int) {
         pageTurnEvents.tryEmit(step)

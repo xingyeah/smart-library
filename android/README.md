@@ -12,7 +12,7 @@ with NDK 23) and Go 1.27.4+ for the built-in Tailscale tunnel.
 ```bash
 cd android
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
-tunnel/build.sh                # app/libs/tunnel.aar, only again after a change in tunnel/
+tunnel/build.sh                # tunnel/tunnel.aar, only again after a change in tunnel/
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew test                 # JVM unit tests
 (cd tunnel && go test ./...)   # tests of the tunnel
@@ -23,6 +23,18 @@ sees a loopback client, which needs no token (`http://10.0.2.2:8765` arrives as 
 phone paste the LAN address the server prints, with its `?token=`.
 
 Install on a phone with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+
+## Modules
+
+| Folder | Content |
+|---|---|
+| `library/` | The whole app except its launcher entry |
+| `app/` | The phone app |
+| `embedded/` | The library as a second screen inside KOReader, for e-readers: always in e-ink mode, with a bar that leads back to KOReader's shelf |
+| `tunnel/` | The built-in Tailscale tunnel, see below |
+
+`./gradlew publishForKoreader` puts `embedded` and what it needs into `embedded/build/repo`, a Maven repository that the
+build of KOReader reads.
 
 ## Built-in tunnel
 

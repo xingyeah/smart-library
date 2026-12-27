@@ -115,7 +115,7 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
     SettingsFrame(onDismiss = { model.showSettings(false) }) {
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
             item { SettingsHeader(onDone = { model.showSettings(false) }) }
-            item { EinkModeRow(model) }
+            if (!model.isEinkModeFixed) item { EinkModeRow(model) }
             item { RemoteAccessRow(model.remoteAccess) }
             serverSection(data, actions)
             cacheSection(data, actions, context)

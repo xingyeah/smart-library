@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds app/libs/tunnel.aar from this folder. Needs Go 1.27.4+, JDK 17+ and ANDROID_HOME with an NDK.
+# Builds tunnel/tunnel.aar from this folder. Needs Go 1.27.4+, JDK 17+ and ANDROID_HOME with an NDK.
 set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 readonly MIN_ANDROID_API=26
-readonly OUTPUT=../app/libs/tunnel.aar
+readonly OUTPUT=tunnel.aar
 # Phones with Android 15 can use 16 KB memory pages; NDK 23 aligns to 4 KB unless told otherwise
 readonly PAGE_SIZE_FLAGS="-linkmode=external -extldflags=-Wl,-z,max-page-size=16384"
 
@@ -25,7 +25,6 @@ tailscale_version="$(go list -m -f '{{.Version}}' tailscale.com)"
 tailscale_version="${tailscale_version#v}"
 version_flags="-X tailscale.com/version.shortStamp=$tailscale_version -X tailscale.com/version.longStamp=$tailscale_version-library"
 
-mkdir -p "$(dirname "$OUTPUT")"
 PATH="$tools_dir:$PATH" gomobile bind -target=android/arm64 -androidapi "$MIN_ANDROID_API" \
   -javapkg=local.library -trimpath -ldflags="-s -w $PAGE_SIZE_FLAGS $version_flags" -o "$OUTPUT" .
 ls -l "$OUTPUT"

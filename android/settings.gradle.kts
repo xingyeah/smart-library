@@ -15,4 +15,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Library"
+include(":tunnel")
+include(":library")
 include(":app")
+include(":embedded")
