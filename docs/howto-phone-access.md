@@ -42,12 +42,12 @@
 
 ## 装 Android app
 
-需要 JDK 17 以上和 Android SDK，详见 [android/README.md](../android/README.md)。
+需要 JDK 17 以上、Android SDK（含 NDK）和 Go 1.27.4 以上，详见 [android/README.md](../android/README.md)。
 
 1. 编译：
 
    ```bash
-   cd android && ./gradlew assembleDebug
+   cd android && tunnel/build.sh && ./gradlew assembleDebug
    ```
 
 2. 安装到手机：
@@ -71,6 +71,30 @@
 - 读书时 app 被系统关掉（例如切到了 KOReader），重新打开会回到那本书和原来的位置。退回书架后再关，就从首页开始。
 
 开关只对这台设备生效。设计见 [墨水屏模式](designs/eink-mode.md)。
+
+## 在墨水屏设备上从外网访问（Android）
+
+有些阅读器一打开书库就会关掉 Tailscale app，两个 app 没法同时用。这时用书库 app 自带的通道，不需要另装 Tailscale。手机已经装了 Tailscale 的话不用开它。
+
+1. 在家里的 Wi-Fi 下打开「App 设置」，确认「服务器」里有 `100.` 开头的地址；没有就点「同步地址」。仍然没有，说明服务器的 Mac 没开 Tailscale。
+2. 打开「外网访问（内嵌 Tailscale）」，用手机扫二维码，登录 Tailscale 并批准这台设备。只需一次。
+3. 在 Tailscale 后台限制这台设备（名字是 `library-ereader`），避免设备丢失时别人用它访问你的其他机器。给它加标签 `tag:ereader`，再在访问规则里只放行书库：
+
+   ```json
+   {
+     "tagOwners": { "tag:ereader": ["autogroup:admin"] },
+     "grants": [
+       { "src": ["autogroup:member"], "dst": ["*"], "ip": ["*"] },
+       { "src": ["tag:ereader"], "dst": ["<书库服务器的 Tailscale 地址>"], "ip": ["tcp:8765"] }
+     ]
+   }
+   ```
+
+   合并进你现有的规则，不要整段覆盖。新网络默认有一条 `"src": ["*"]` 的全放行规则，不删掉它，限制就不起作用。
+
+4. 登录默认 180 天过期，过期后要重新扫码。可以在后台对这台设备关闭过期，但丢失时它不会自动失效，要手动移除。
+
+通道只在书库开着、而且局域网地址 1.5 秒内没有回应时启动；退到后台或熄屏就停。只有书库自己的流量走通道。首次连接服务器仍要在家里完成。
 
 ## 离线读书
 
@@ -103,6 +127,9 @@ rm data/lan_token
 | 手机打不开，一直转圈 | 手机和 Mac 不在同一个网络；或者 macOS 防火墙拦了 Python。在「系统设置 › 网络 › 防火墙」里允许它的传入连接 |
 | 启动时提示「Tailscale 未运行，外网无法访问」 | Mac 上的 Tailscale 没开或没登录。在家用局域网地址不受影响 |
 | Mac 合盖后手机就连不上了 | `start.sh` 用 `caffeinate -s` 阻止睡眠，但只在接着电源时有效。用电池时合盖仍会睡眠 |
+| 「外网访问」显示「未登录」 | 登录过期，或者设备在 Tailscale 后台被移除了。在设置里重新扫码 |
+| 「外网访问」显示「已连接」，但书库仍是离线 | 服务器的 Mac 没开机、在休眠或没开 Tailscale；或者访问规则没有放行它的 8765 端口 |
+| 「外网访问」显示「连接失败」和 `libgojni.so` | 设备的处理器不是 arm64，用不了内嵌通道 |
 | app 提示离线，但服务明明在跑 | app 离线时隔一段时间才重新探测一次服务，最长间隔 5 分钟；切换一下网络会立即重试 |
 
 ## 相关

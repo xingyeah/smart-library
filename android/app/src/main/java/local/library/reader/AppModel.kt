@@ -49,16 +49,33 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val remoteAccess = RemoteAccess(
+        memory = RemoteAccessSettings(application),
+        device = TunnelDevice(
+            hasNetwork = { connectivityManager.activeNetwork != null },
+            openNode = { TailscaleNode.open(application, connectivityManager) },
+        ),
+        scope = viewModelScope,
+    )
     // Wi-Fi to cellular changes which address works, so the server is probed again on every network change
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = refreshConnection()
-        override fun onLost(network: Network) = refreshConnection()
+        override fun onAvailable(network: Network) = onNetworkChange()
+        override fun onLost(network: Network) = onNetworkChange()
     }
 
     init {
         store.discardIncompleteBooks()
         configStore.load()?.let(::connect)
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
+        // A login finishes long after the probe that asked for the tunnel has given up
+        viewModelScope.launch {
+            remoteAccess.status.collect { if (it is RemoteAccessStatus.Connected) refreshConnection() }
+        }
+    }
+
+    private fun onNetworkChange() {
+        remoteAccess.onNetworkChange()
+        refreshConnection()
     }
 
     override fun onCleared() {
@@ -73,7 +90,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         configStore.save(config)
         replacedConfigState.value = null
         connectionState.value?.close()
-        connectionState.value = Connection(config, configStore, store).also { connection ->
+        connectionState.value = Connection(config, configStore, store, remoteAccess).also { connection ->
             connection.downloader.pdfPageQuery = { if (isEinkMode.value) EINK_PDF_PAGE_QUERY else "" }
         }
     }

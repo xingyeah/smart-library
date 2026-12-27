@@ -26,10 +26,13 @@ must offer the same features with the same architecture, so web changes reach bo
   cache capped at 500 MB with whole-book LRU eviction. No Room.
 - **Downloads** run only while the app is in the foreground, with a progress banner. No foreground service.
 - **Dependencies:** Kotlin, AndroidX (Compose), coroutines. Networking with `HttpURLConnection`.
-  No OkHttp. The token is encrypted with an Android Keystore AES-GCM key and kept in SharedPreferences
-  (`security-crypto` is deprecated).
+  No OkHttp. The one native library is the tunnel, built from Go. The token is encrypted with an Android
+  Keystore AES-GCM key and kept in SharedPreferences (`security-crypto` is deprecated).
 - **Connect:** paste `http://<ip>:8765/?token=…`. Several addresses are tried (LAN before Tailscale),
   re-probed on `ConnectivityManager` network callbacks and when the app returns to the foreground.
+- **Remote access:** phones use the Tailscale app. E-readers that cannot keep two apps alive switch on the node inside
+  the app (`RemoteAccess.kt`, `android/tunnel/`); it starts when nothing answers directly within 1.5 seconds and stops
+  in the background. See [ADR 0007](../adr/0007-embedded-tailscale-node.md).
 - **Back:** system back key calls `webView.goBack()` when `canGoBack()`, otherwise leaves the app.
 - **Distribution:** personal use, self-signed APK via `adb install`. `minSdk 26`, phones only,
   cleartext HTTP allowed (Tailscale encrypts that hop). `applicationId local.library.reader`,

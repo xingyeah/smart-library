@@ -40,6 +40,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Not a LifecycleEventEffect: on a slow e-reader the first frame comes after the server probe asks for the tunnel
+    override fun onStart() {
+        super.onStart()
+        model.remoteAccess.onForeground()
+    }
+
+    override fun onStop() {
+        model.remoteAccess.onBackground()
+        super.onStop()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val step = pageStepFor(event.keyCode)
         if (step == null || !model.canTurnPages()) return super.dispatchKeyEvent(event)

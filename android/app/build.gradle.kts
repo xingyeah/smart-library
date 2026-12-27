@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val tunnelLibrary = file("libs/tunnel.aar")
+if (!tunnelLibrary.exists()) {
+    throw GradleException("Missing ${tunnelLibrary.path}: run android/tunnel/build.sh first, see android/README.md")
+}
+
 android {
     namespace = "local.library.reader"
     compileSdk = 35
@@ -12,8 +17,8 @@ android {
         applicationId = "local.library.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.6"
     }
 
     compileOptions {
@@ -26,6 +31,8 @@ android {
 }
 
 dependencies {
+    // Built from android/tunnel, not stored in git
+    implementation(files(tunnelLibrary))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")

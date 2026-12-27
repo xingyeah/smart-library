@@ -28,6 +28,14 @@
     <string name="settings_done">完成</string>
     <string name="settings_eink">墨水屏模式</string>
     <string name="settings_eink_footer">黑白高对比，去掉动画，锁定竖屏；阅读时按屏翻页：点左右两侧、滑动，或按音量键和翻页键。</string>
+    <string name="settings_remote">外网访问（内嵌 Tailscale）</string>
+    <string name="settings_remote_footer">在外面也能连上家里的书库，不需要另装 Tailscale。只有书库的流量走这条通道。</string>
+    <string name="remote_off">未启动：连不上局域网地址时才会启动</string>
+    <string name="remote_connecting">连接中…</string>
+    <string name="remote_connected">已连接</string>
+    <string name="remote_needs_login">未登录：用手机扫码，登录 Tailscale 并批准这台设备，只需一次</string>
+    <string name="remote_failed">连接失败：%1$s</string>
+    <string name="remote_qr">Tailscale 登录二维码</string>
     <string name="settings_servers">服务器</string>
     <string name="settings_in_use">使用中</string>
     <string name="settings_delete">删除</string>

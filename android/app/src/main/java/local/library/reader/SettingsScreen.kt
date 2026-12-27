@@ -116,6 +116,7 @@ fun SettingsScreen(model: AppModel, connection: Connection) {
         LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
             item { SettingsHeader(onDone = { model.showSettings(false) }) }
             item { EinkModeRow(model) }
+            item { RemoteAccessRow(model.remoteAccess) }
             serverSection(data, actions)
             cacheSection(data, actions, context)
             downloadedSection(data, actions, context)
@@ -258,7 +259,7 @@ private fun SectionTitle(titleRes: Int) {
 }
 
 @Composable
-private fun Footnote(text: String) {
+internal fun Footnote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

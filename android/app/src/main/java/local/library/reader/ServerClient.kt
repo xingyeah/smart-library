@@ -3,7 +3,6 @@ package local.library.reader
 import android.util.Log
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -12,8 +11,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -23,6 +26,8 @@ private const val REQUEST_TIMEOUT_MS = 30_000
 private const val PROBE_TIMEOUT_MS = 4_000
 /** Each later address starts this much after the one before, so a LAN address that answers wins over Tailscale. */
 private const val PROBE_STAGGER_MS = 300L
+/** At home the server answers well within this, so there the tunnel does not start. */
+private const val TUNNEL_HEAD_START_MS = 1_500L
 /** Answers without a token, so the token is never sent to an address not (yet) known to be this server. */
 private const val PING_PATH = "/api/ping"
 private const val PING_APP_NAME = "smart-library"
@@ -47,7 +52,7 @@ sealed interface AddAddressOutcome {
  * never sees it. Requests go to [activeBaseUrl]; [probe] picks it from the configured addresses.
  * [send] blocks, so call it from a background thread.
  */
-class ServerClient(initialConfig: ServerConfig) {
+class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: TailnetRoute? = null) {
     @Volatile var config: ServerConfig = initialConfig
         private set
     @Volatile var activeBaseUrl: String = initialConfig.addresses.first()
@@ -77,7 +82,7 @@ class ServerClient(initialConfig: ServerConfig) {
         destFile: java.io.File,
         onProgress: (doneBytes: Long, totalBytes: Long) -> Unit,
     ) {
-        val connection = URL(activeBaseUrl + pathAndQuery).openConnection() as HttpURLConnection
+        val connection = openLibraryConnection(activeBaseUrl, pathAndQuery, tailnetRoute?.gateway)
         try {
             connection.requestMethod = "GET"
             connection.connectTimeout = REQUEST_TIMEOUT_MS
@@ -125,7 +130,35 @@ class ServerClient(initialConfig: ServerConfig) {
     }
 
     private suspend fun runProbe(): Boolean {
-        val addresses = config.addresses
+        val base = findAnsweringAddress() ?: return false
+        activeBaseUrl = base
+        if (!isTailnetAddress(base)) tailnetRoute?.disconnect()
+        return true
+    }
+
+    /**
+     * An address that answers directly wins. Seen from another network the home address often stays silent until the
+     * probe times out, so the tunnel starts after [TUNNEL_HEAD_START_MS] without waiting for that.
+     */
+    private suspend fun findAnsweringAddress(): String? = coroutineScope {
+        val direct = async { firstAnswering(config.addresses) }
+        withTimeoutOrNull(TUNNEL_HEAD_START_MS) { direct.await() }?.let { return@coroutineScope it }
+        val tunnel = async { firstAnsweringThroughTunnel() }
+        val base = select {
+            direct.onAwait { it ?: tunnel.await() }
+            tunnel.onAwait { it ?: direct.await() }
+        }
+        coroutineContext.cancelChildren()
+        base
+    }
+
+    private suspend fun firstAnsweringThroughTunnel(): String? {
+        val tailnetAddresses = config.addresses.filter(::isTailnetAddress)
+        if (tailnetAddresses.isEmpty() || tailnetRoute?.connect() == null) return null
+        return firstAnswering(tailnetAddresses)
+    }
+
+    private suspend fun firstAnswering(addresses: List<String>): String? {
         val winner = CompletableDeferred<String?>()
         val remaining = AtomicInteger(addresses.size)
         // Blocking sockets cannot be cancelled, so the attempts run outside this scope and are left to time out
@@ -138,8 +171,7 @@ class ServerClient(initialConfig: ServerConfig) {
         }
         val base = winner.await()
         attempts.forEach { it.cancel() }
-        if (base != null) activeBaseUrl = base
-        return base != null
+        return base
     }
 
     private fun answersAsLibrary(base: String): Boolean {
@@ -225,7 +257,7 @@ class ServerClient(initialConfig: ServerConfig) {
 
     @Throws(IOException::class)
     private fun send(request: ProxyRequest, base: String, token: String, timeoutMs: Int): ProxyResponse {
-        val connection = URL(base + request.pathAndQuery).openConnection() as HttpURLConnection
+        val connection = openLibraryConnection(base, request.pathAndQuery, tailnetRoute?.gateway)
         try {
             connection.requestMethod = request.method
             connection.connectTimeout = timeoutMs

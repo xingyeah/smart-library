@@ -9,11 +9,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 /** The pieces that exist while a server is configured; rebuilt when the user changes server. */
-class Connection(config: ServerConfig, configStore: ServerConfigStore, val store: OfflineStore) {
+class Connection(
+    config: ServerConfig,
+    configStore: ServerConfigStore,
+    val store: OfflineStore,
+    tailnetRoute: TailnetRoute,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val libraryVersionState = MutableStateFlow(0)
 
-    val client = ServerClient(config).also { client ->
+    val client = ServerClient(config, tailnetRoute).also { client ->
         client.onAddressesChange = { configStore.saveAddresses(it.addresses) }
     }
     private val koreaderStore = KoreaderBookStore(KoreaderOpener.defaultDir())

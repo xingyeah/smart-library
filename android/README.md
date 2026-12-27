@@ -6,13 +6,16 @@ It mirrors the iPhone app in `ios/`.
 
 ## Build
 
-Needs JDK 17+ and the Android SDK (`ANDROID_HOME`, with `platforms;android-35` and `build-tools;35.0.0`).
+Needs JDK 17+, the Android SDK (`ANDROID_HOME`, with `platforms;android-35`, `build-tools;35.0.0` and an `ndk`; built
+with NDK 23) and Go 1.27.4+ for the built-in Tailscale tunnel.
 
 ```bash
 cd android
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+tunnel/build.sh                # app/libs/tunnel.aar, only again after a change in tunnel/
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew test                 # JVM unit tests
+(cd tunnel && go test ./...)   # tests of the tunnel
 ```
 
 In the emulator run `adb reverse tcp:8765 tcp:8765` and connect to `http://127.0.0.1:8765`: the server then
@@ -20,3 +23,13 @@ sees a loopback client, which needs no token (`http://10.0.2.2:8765` arrives as 
 phone paste the LAN address the server prints, with its `?token=`.
 
 Install on a phone with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+
+## Built-in tunnel
+
+`tunnel/` puts a Tailscale node (`tsnet`) inside the app, for e-readers that close the Tailscale app as soon as the library
+is opened. It is off until it is switched on in the app's settings. Decisions: `docs/adr/0007-embedded-tailscale-node.md`.
+
+- It contains [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause, © Tailscale Inc & contributors).
+- Update: `cd tunnel && go get tailscale.com@latest && go mod tidy && go test ./... && ./build.sh`, then build the app
+  again. Do this when Tailscale publishes a security bulletin or the tunnel stops connecting.
+- It is built for arm64 only. On another processor the switch shows an error and the rest of the app works.
