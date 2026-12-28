@@ -125,4 +125,16 @@ class RemoteAccessTest {
         assertNull(access.connect())
         assertEquals("no gojni", access.await<RemoteAccessStatus.Failed>().reason)
     }
+
+    @Test fun nodeRunsUntilNobodyNeedsItAnyMore() = runBlocking {
+        val access = remoteAccess(FakeMemory(isEnabled = true, isLoggedIn = true))
+        access.connect()
+        access.start("translation")
+        access.onBackground()
+        assertNotNull(access.connect())
+        assertEquals("the translation keeps the node", 1, opened.size)
+        access.stop("translation")
+        access.await<RemoteAccessStatus.Off>()
+        assertTrue(opened.single().isClosed)
+    }
 }

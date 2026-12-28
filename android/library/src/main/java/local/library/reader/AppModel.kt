@@ -50,14 +50,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val remoteAccess = RemoteAccess(
-        memory = RemoteAccessSettings(application),
-        device = TunnelDevice(
-            hasNetwork = { connectivityManager.activeNetwork != null },
-            openNode = { TailscaleNode.open(application, connectivityManager) },
-        ),
-        scope = viewModelScope,
-    )
+    val remoteAccess = RemoteAccess.shared(application)
     // Wi-Fi to cellular changes which address works, so the server is probed again on every network change
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         // Also called right after registering, with the network that is already in use

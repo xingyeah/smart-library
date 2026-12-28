@@ -1,10 +1,14 @@
 package local.library.reader
 
+import android.content.Context
+import android.net.ConnectivityManager
 import android.os.SystemClock
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,8 +39,9 @@ class TunnelDevice(val hasNetwork: () -> Boolean, val openNode: () -> TunnelNode
 
 /**
  * A Tailscale node inside the app, for e-readers that close the Tailscale app as soon as the library is opened.
- * It runs only while the app is in front and the server does not answer on the LAN; [ServerClient.probe] decides
- * that. The exception is the first login, which also works at home. See docs/adr/0007.
+ * It runs only while something needs the server ([start]) and the server does not answer on the LAN;
+ * [ServerClient.probe] decides that. The exception is the first login, which also works at home. See docs/adr/0007.
+ * Two nodes cannot share one identity, so the whole app uses [shared].
  */
 class RemoteAccess(
     private val memory: RemoteAccessMemory,
@@ -48,7 +53,8 @@ class RemoteAccess(
     private val nodeLock = Mutex()
     private var node: TunnelNode? = null
     private var watchJob: Job? = null
-    @Volatile private var isInForeground = false
+    /** Who needs the server right now: the library page while it is in front, and [LibraryRequests]. */
+    private val users: MutableSet<Any> = ConcurrentHashMap.newKeySet()
 
     @Volatile override var gateway: TailnetGateway? = null
         private set
@@ -62,15 +68,23 @@ class RemoteAccess(
         scope.launch { if (isEnabled) openNode() else closeNode() }
     }
 
+    /** From here on the node may run; it still starts only when a probe asks for it. */
+    fun start(user: Any) {
+        users += user
+    }
+
+    fun stop(user: Any) {
+        users -= user
+        scope.launch { if (users.isEmpty()) closeNode() }
+    }
+
+    /** The library page can show the login code, so a device that is not logged in starts right away. */
     fun onForeground() {
-        isInForeground = true
+        start(this)
         if (isEnabled.value && !memory.isLoggedIn) scope.launch { openNode() }
     }
 
-    fun onBackground() {
-        isInForeground = false
-        scope.launch { closeNode() }
-    }
+    fun onBackground() = stop(this)
 
     fun onNetworkChange() {
         scope.launch(Dispatchers.IO) { nodeLock.withLock { node?.onNetworkChange() } }
@@ -90,7 +104,7 @@ class RemoteAccess(
     private suspend fun openNode(): Boolean = withContext(Dispatchers.IO) {
         nodeLock.withLock {
             if (node != null) return@withLock true
-            if (!isEnabled.value || !isInForeground || !device.hasNetwork()) return@withLock false
+            if (!isEnabled.value || users.isEmpty() || !device.hasNetwork()) return@withLock false
             statusState.value = RemoteAccessStatus.Connecting
             try {
                 val opened = device.openNode()
@@ -159,5 +173,22 @@ class RemoteAccess(
         is NodeState.Starting, is NodeState.Failed -> STARTING_POLL_MS
         is NodeState.NeedsLogin -> LOGIN_POLL_MS
         is NodeState.Running -> SETTLED_POLL_MS
+    }
+
+    companion object {
+        @Volatile private var sharedInstance: RemoteAccess? = null
+
+        fun shared(context: Context): RemoteAccess = sharedInstance ?: synchronized(this) {
+            sharedInstance ?: create(context.applicationContext).also { sharedInstance = it }
+        }
+
+        private fun create(context: Context): RemoteAccess {
+            val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val device = TunnelDevice(
+                hasNetwork = { connectivityManager.activeNetwork != null },
+                openNode = { TailscaleNode.open(context, connectivityManager) },
+            )
+            return RemoteAccess(RemoteAccessSettings(context), device, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        }
     }
 }
