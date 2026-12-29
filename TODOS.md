@@ -41,21 +41,3 @@
 **Effort:** S
 **Priority:** P4
 **Depends on:** Daily Briefing C3 (`frontend/assets/js/briefing_panel.js`)
-
----
-
-## Frontend Design System
-
-### [Done] Establish Formal `DESIGN.md` via `/design-consultation`
-
-**Completed:** 2026-12-17 on `public-main` (`DESIGN.md`, `CLAUDE.md` updated; validated with `gstack-design-md.ts check` / `lint` -> `55 tokens, 0 warnings`).
-
-**What:** Document existing light-mobile (`frontend/assets/css/main.css`) and dark-desktop (`frontend/assets/css/home.css`) tokens, spacing scale, typography, and component primitives into a formal `DESIGN.md`.
-
-**Why:** Current reviews must infer design tokens directly from CSS files; formalizing `DESIGN.md` prevents UI drift as new views (`#view-briefing`, reader refinements) are added.
-
-**Context:** Identified in Design Review Step 0B (`DESIGN.md` absent in repo). Daily Briefing C3 already aligns with `main.css`/`home.css` CSS variables in `frontend/assets/css/briefing.css`. Run `/design-consultation` after Daily Briefing ships.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None

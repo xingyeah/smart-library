@@ -150,6 +150,15 @@ class CodeStandardsGateTests(unittest.TestCase):
             "The following files exceed the 500-line modularity limit:\n" + "\n".join(violations),
         )
 
+    def test_phone_app_files_do_not_exceed_500(self):
+        """The Swift, Kotlin and Go sources keep the same file limit."""
+        sources = [path for app in ("ios", "android") for path in (REPO_ROOT / app).rglob("*")
+                   if path.suffix in (".swift", ".kt", ".go") and "build" not in path.parts]
+        self.assertTrue(sources)
+        too_long = [str(path.relative_to(REPO_ROOT)) for path in sources
+                    if len(path.read_text(encoding="utf-8").splitlines()) > 500]
+        self.assertEqual(too_long, [])
+
     def test_no_uncommented_bare_except_pass(self):
         """'except ...: pass' is allowed only for a client that hung up; a comment alone does not excuse the rest."""
         violations = []

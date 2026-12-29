@@ -48,6 +48,10 @@
 | 公开函数的参数个数 | 3 个 |
 | 空的 `except: pass` | 不允许，除非带注释说明为什么可以忽略 |
 
+`ios/` 和 `android/` 的源码文件同样不超过 500 行。
+
+`tests/test_no_io_in_write_tx.py` 检查 `write_tx()` 代码块里没有联网、子进程、`sleep` 或搬文件，隔着辅助函数调用也算。
+
 历史上超限的函数列在测试文件的 `ALLOWED_FUNCTION_EXEMPTIONS` 和 `ALLOWED_PARAM_EXEMPTIONS` 里，每条附了理由。**这两个清单只能减少**：新代码不能加进去；某个函数改好后不再超限，测试会要求你把它从清单里删掉。
 
 超限时的常见改法：把一段逻辑提成有名字的辅助函数；多个参数合成一个 dataclass；用提前返回压平嵌套。
@@ -57,9 +61,13 @@
 前端没有构建步骤，模块之间的依赖靠测试守住：
 
 - `tests/test_frontend_imports.py`：每个 `import` 的名字在被导入的模块里确实导出了。
-- `tests/test_frontend_structure.py`：JS 和 CSS 文件不超过 500 行，阅读器的几个模块之间没有循环导入。
+- `tests/test_frontend_structure.py`：JS 和 CSS 文件不超过 500 行，阅读器的几个模块之间没有循环导入，也没有需要编译的文件。
+- `tests/test_design_rules_gate.py`：每个文件违反设计规则的次数只能减少。改好一处后，把清单里的数字调低。
+- `checkJs` 按 ES2020 的标准库检查，旧 WebView 没有的 `replaceAll`、`.at()` 会报错。
 
-手机 app 里的 WebView 版本可能较旧，不要用太新的 CSS 特性（比如 `inset` 简写），用 `top`、`right`、`bottom`、`left` 分开写。
+手机 app 里的 WebView 可能早于 Chrome 84 且无法升级。设计规则检查只拦 `inset` 简写和 `??=` 这类赋值，其他新特性要自己查兼容性。
+
+`tests/test_docs_links.py` 检查 Markdown 里的相对链接和源码里提到的 `docs/` 路径都存在。
 
 ## 改搜索或推荐的排序
 

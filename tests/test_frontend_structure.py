@@ -4,7 +4,8 @@ import re
 import unittest
 from pathlib import Path
 
-ASSETS_DIR = Path(__file__).resolve().parent.parent / "frontend" / "assets"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ASSETS_DIR = REPO_ROOT / "frontend" / "assets"
 MAX_FILE_LINES = 500
 IMPORT_PATTERN = re.compile(r"import\s*\{[^}]*\}\s*from\s*'\./(\w+)\.js'")
 # Existing cycle ratchet: this set may only shrink. Everything else, the reader modules included, must be acyclic.
@@ -43,6 +44,12 @@ class FrontendStructureTests(unittest.TestCase):
             if lines > MAX_FILE_LINES:
                 too_long.append(f"{path.relative_to(ASSETS_DIR)}: {lines} lines")
         self.assertEqual(too_long, [])
+
+    def test_frontend_has_no_build_step(self):
+        """The server and both apps load these files as they are, so nothing here may need compiling or installing."""
+        build_files = [REPO_ROOT / "package.json", REPO_ROOT / "frontend" / "package.json", REPO_ROOT / "frontend" / "dist"]
+        to_compile = [path for path in ASSETS_DIR.rglob("*") if path.suffix in (".ts", ".tsx", ".jsx", ".scss", ".less")]
+        self.assertEqual([path for path in build_files if path.exists()] + to_compile, [])
 
     def test_only_known_modules_are_in_import_cycles(self):
         unexpected = modules_in_cycles(import_graph()) - KNOWN_CYCLE_MODULES
