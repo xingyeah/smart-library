@@ -53,8 +53,7 @@ def _feed_action_add(handler: Any, body: Dict[str, Any]) -> None:
         min_body_chars=min_chars,
     )
     try:
-        with write_tx(DB_PATH) as conn:
-            created = feed_mod.add_feed(conn, spec)
+        created = feed_mod.add_feed(DB_PATH, spec)
     except sqlite3.IntegrityError:
         send_problem(handler, _problem(400, "briefing_duplicate_feed", "Duplicate feed URL", "This RSS/Atom URL already exists."))
         return

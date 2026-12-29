@@ -5,6 +5,7 @@ import io
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -283,6 +284,21 @@ class BriefingApiTests(_BriefingApiCase):
         self.assertEqual(r_tog.json_body()["feed"]["is_enabled"], 0)
         r_del = self._call("POST", "/api/briefing/feeds", body={"action": "delete", "id": new_id})
         self.assertEqual(r_del.status, 200)
+
+    def test_adding_a_feed_resolves_dns_before_taking_the_write_lock(self) -> None:
+        def resolve_while_another_writer_works(*_args, **_kwargs):
+            other = sqlite3.connect(str(self.db_path), timeout=0)
+            try:
+                other.execute("BEGIN IMMEDIATE")  # raises "database is locked" if the request already holds the lock
+                other.rollback()
+            finally:
+                other.close()
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+
+        with mock.patch("briefing.feeds.socket.getaddrinfo", side_effect=resolve_while_another_writer_works) as resolve:
+            added = self._call("POST", "/api/briefing/feeds", body={"action": "add", "name": "Slow DNS", "url": "https://example.net/rss"})
+        resolve.assert_called_once()
+        self.assertEqual(added.status, 200)
 
     def test_07_memory_save_and_reset_override_triggers_zero_llm_redistill(self) -> None:
         with write_tx(self.db_path) as conn:

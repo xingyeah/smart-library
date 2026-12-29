@@ -13,8 +13,6 @@ from typing import Dict, Iterator, Set, Tuple
 BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 BLOCKING_CALLS = ("httpx.", "imaplib.", "shutil.copy", "shutil.move", "socket.create_connection", "socket.getaddrinfo",
                   "subprocess.", "time.sleep", "urllib.request.urlopen")
-# Known offender ratchet: this set may only shrink. Adding one feed resolves its host inside the transaction.
-KNOWN_BLOCKING_BLOCKS = {"http_api.handlers.briefing_feeds._feed_action_add calls briefing.feeds.add_feed"}
 
 FunctionNode = Tuple[str, ast.AST]
 
@@ -98,9 +96,7 @@ def blocking_write_blocks(root: Path) -> Set[str]:
 
 class NoIoInWriteTxTest(unittest.TestCase):
     def test_write_transactions_do_not_wait_on_io(self) -> None:
-        found = blocking_write_blocks(BACKEND_DIR)
-        self.assertEqual(sorted(found - KNOWN_BLOCKING_BLOCKS), [], "Do the slow work first, then open write_tx()")
-        self.assertEqual(sorted(KNOWN_BLOCKING_BLOCKS - found), [], "Fixed: delete it from KNOWN_BLOCKING_BLOCKS")
+        self.assertEqual(sorted(blocking_write_blocks(BACKEND_DIR)), [], "Do the slow work first, then open write_tx()")
 
 
 if __name__ == "__main__":

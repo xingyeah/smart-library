@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from briefing import feeds as feed_mod, fetch as fetch_mod, gmail_imap  # noqa: E402
-from database import get_conn, init_db, write_tx  # noqa: E402
+from database import get_conn, init_db  # noqa: E402
 
 
 class GmailImapTests(unittest.TestCase):
@@ -49,9 +49,8 @@ class GmailImapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "lib.db"
             init_db(db_path)
-            with write_tx(db_path) as conn:
-                lbl = feed_mod.add_feed(conn, feed_mod.FeedSpec(name="Gmail Newsletter", url="gmail://label/Newsletter", pool="interest", category="人文历史艺术", min_body_chars=80))
-                snd = feed_mod.add_feed(conn, feed_mod.FeedSpec(name="Stratechery Mail", url="gmail://sender/stratechery.com", pool="interest", category="商业战略", min_body_chars=80))
+            lbl = feed_mod.add_feed(db_path, feed_mod.FeedSpec(name="Gmail Newsletter", url="gmail://label/Newsletter", pool="interest", category="人文历史艺术", min_body_chars=80))
+            snd = feed_mod.add_feed(db_path, feed_mod.FeedSpec(name="Stratechery Mail", url="gmail://sender/stratechery.com", pool="interest", category="商业战略", min_body_chars=80))
             sample_items = [
                 {"guid": "gmail:a", "title": "Strategy Essay", "link": "", "published_at": "2026-12-21T08:00:00Z", "body_text": "B" * 120, "content_hash": "ha", "fetched_at": "2026-12-22T00:00:00Z", "sender_email": "ben@stratechery.com"},
                 {"guid": "gmail:b", "title": "History Note", "link": "", "published_at": "2026-12-21T09:00:00Z", "body_text": "C" * 120, "content_hash": "hb", "fetched_at": "2026-12-22T00:00:00Z", "sender_email": "other@culture.org"},

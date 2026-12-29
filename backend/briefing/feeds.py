@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 import ipaddress
+from pathlib import Path
 import re
 import socket
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse, urlunparse
 
+from database import write_tx
 from briefing.domains import resolve_feed_domain
 from briefing.gmail_imap import is_gmail_uri, validate_gmail_uri
 
@@ -141,8 +143,11 @@ def list_feeds(conn: Any, only_enabled: bool = False) -> List[Dict[str, Any]]:
     return out
 
 
-def add_feed(conn: Any, spec: FeedSpec) -> Dict[str, Any]:
-    """Validate and insert a custom briefing feed, raising ValueError on bad URL or duplicate."""
+def add_feed(db_path: Path, spec: FeedSpec) -> Dict[str, Any]:
+    """Validate and insert a custom briefing feed, raising ValueError on a bad spec and IntegrityError on a duplicate URL.
+
+    Takes a path instead of a connection because validation resolves the host, which must not hold the write lock.
+    """
     name = (spec.name or "").strip()
     if not name or len(name) > 80:
         raise ValueError("Feed name must be 1..80 characters")
@@ -151,12 +156,13 @@ def add_feed(conn: Any, spec: FeedSpec) -> Dict[str, Any]:
     raw_url = (spec.url or "").strip()
     url = validate_gmail_uri(raw_url) if is_gmail_uri(raw_url) else redact_url_userinfo(validate_public_http_url(raw_url))
     min_chars = max(60, min(2000, int(spec.min_body_chars)))
-    cur = conn.execute(
-        "INSERT INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "
-        "VALUES (?, ?, ?, ?, ?, 0)",
-        (name, url, spec.pool, (spec.category or "").strip()[:40], min_chars),
-    )
-    row = conn.execute("SELECT * FROM briefing_feeds WHERE id = ?", (cur.lastrowid,)).fetchone()
+    with write_tx(db_path) as conn:
+        cur = conn.execute(
+            "INSERT INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "
+            "VALUES (?, ?, ?, ?, ?, 0)",
+            (name, url, spec.pool, (spec.category or "").strip()[:40], min_chars),
+        )
+        row = conn.execute("SELECT * FROM briefing_feeds WHERE id = ?", (cur.lastrowid,)).fetchone()
     item = dict(row)
     item["domain"] = resolve_feed_domain(str(item.get("category") or ""), str(item.get("pool") or "interest"))
     return item
