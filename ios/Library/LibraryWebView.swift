@@ -4,17 +4,20 @@ import WebKit
 
 /// The library's own web page, loaded through `LibrarySchemeHandler`. The page talks back over the `library`
 /// message handler: `{action: "download" | "remove", bookId}`, `{action: "settings"}` and `{action: "ready"}` once
-/// its scripts have run.
+/// its scripts have run; inside KOReader also `{action: "openInKoreader", bookId}`, `{action: "readerOpen"}` and
+/// `{action: "readerClose"}`.
 struct LibraryWebView: UIViewRepresentable {
     let connection: Connection
     let store: OfflineStore
     let onOpenSettings: () -> Void
     /// Called once the page has drawn (its `ready` message), or when it failed to load and shows WebKit's error.
     let onPageReady: () -> Void
+    let onReaderChange: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator {
         let coordinator = Coordinator(connection: connection, store: store, onOpenSettings: onOpenSettings)
         coordinator.onPageReady = onPageReady
+        coordinator.onReaderChange = onReaderChange
         return coordinator
     }
 
@@ -56,6 +59,7 @@ struct LibraryWebView: UIViewRepresentable {
 
         weak var webView: WKWebView?
         var onPageReady: (() -> Void)?
+        var onReaderChange: ((Bool) -> Void)?
         private let connection: Connection
         private let store: OfflineStore
         private let onOpenSettings: () -> Void
@@ -85,6 +89,13 @@ struct LibraryWebView: UIViewRepresentable {
             guard navigationAction.targetFrame?.isMainFrame != false || navigationAction.navigationType == .linkActivated,
                   ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
             UIApplication.shared.open(url)
+        }
+
+        /// iOS ends the page's process when memory is short, more likely while KOReader is in front of the library
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            NSLog("Page process ended, loading the page again")
+            onReaderChange?(false)
+            webView.load(URLRequest(url: LibrarySchemeHandler.startURL))
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -170,6 +181,9 @@ struct LibraryWebView: UIViewRepresentable {
             case ("download", let id?): Task { await connection.downloader.download(bookID: id) }
             case ("remove", let id?): connection.downloader.remove(bookID: id)
             case ("settings", _): onOpenSettings()
+            case ("openInKoreader", let id?): connection.koreaderOpener.open(bookID: id)
+            case ("readerOpen", _): onReaderChange?(true)
+            case ("readerClose", _): onReaderChange?(false)
             // The server can go offline during the first load, after the page took its user script
             case ("ready", _):
                 installOfflineScript()
@@ -177,6 +191,21 @@ struct LibraryWebView: UIViewRepresentable {
             default: NSLog("Ignored page message: action=%@", action)
             }
         }
+
+        /// Offers "open in KOReader" for the formats it is given, and reports when a book covers the page.
+        private static let koreaderScript = """
+            window.LibraryNative = { koreaderFormats: () => '\(KoreaderFormat.allCases.map(\.rawValue).joined(separator: ","))' };
+            (() => {
+              const overlay = document.getElementById('immersive-reader-overlay');
+              if (!overlay) return;
+              let isOpen = false;
+              new MutationObserver(() => {
+                if (overlay.classList.contains('open') === isOpen) return;
+                isOpen = !isOpen;
+                window.webkit.messageHandlers.library.postMessage({ action: isOpen ? 'readerOpen' : 'readerClose' });
+              }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+            })();
+            """
 
         /// `window.libraryAppOffline` (a Set of downloaded book ids) tells the page it runs in the app and which
         /// books have an offline copy; `window.libraryAppIsOffline` whether the server is unreachable. Both are set
@@ -190,6 +219,9 @@ struct LibraryWebView: UIViewRepresentable {
             guard let controller = webView?.configuration.userContentController else { return }
             controller.removeAllUserScripts()
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            if connection.koreaderOpener.isAvailable {
+                controller.addUserScript(WKUserScript(source: Self.koreaderScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            }
             webView?.evaluateJavaScript(source) { _, error in
                 if let error { NSLog("Offline list update failed: %@", error.localizedDescription) }
             }

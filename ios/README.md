@@ -23,3 +23,12 @@ against the local server:
 ```bash
 ios/SelfTest/run.sh [epubBookId] [pdfBookId]
 ```
+
+## Inside KOReader
+
+KOReader for iOS shows this app as its library column. Its build compiles `Library/` (without `LibraryApp.swift`)
+and `Embedded/`, which holds the bar that leads back to KOReader's shelf, the requests KOReader makes for
+translations, and the C functions it calls (`KoreaderInterface.swift`). There the page also offers to open EPUB and PDF
+books in KOReader; the files go to `Documents/Books/my-smart-library/<bookId>.<format>`.
+
+`Embedded/` is not part of this project, so building this app does not check it; the KOReader build does.

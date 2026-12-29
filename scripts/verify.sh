@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 PYTHON=".venv/bin/python"
-IOS_SOURCES=(ServerConfig ServerClient OfflineStore OfflineResponder LibrarySchemeHandler BookDownloader)
+IOS_SOURCES=(ServerConfig ServerClient OfflineStore OfflineResponder LibrarySchemeHandler BookDownloader KoreaderBook)
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 fail() { printf '\n\033[31m✗ %s\033[0m\n' "$1" >&2; exit 1; }

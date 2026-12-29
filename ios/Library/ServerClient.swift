@@ -98,6 +98,18 @@ final class ServerClient {
         try await send(ProxyRequest(method: "GET", pathAndQuery: pathAndQuery))
     }
 
+    /// Downloads a whole file without keeping it in memory. `onProgress` gets values from 0 to 1.
+    /// Throws `URLError` when the server cannot be reached; the HTTP status is returned with the temporary file,
+    /// which the caller has to move or delete.
+    func download(_ path: String, onProgress: @escaping @Sendable (Double) -> Void) async throws -> (file: URL, status: Int) {
+        guard let url = URL(string: path, relativeTo: activeBaseURL) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        if !config.token.isEmpty { request.setValue("lib_token=\(config.token)", forHTTPHeaderField: "Cookie") }
+        let (file, response) = try await session.download(for: request, delegate: DownloadProgress(onProgress))
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (file, http.statusCode)
+    }
+
     /// Tries every address (staggered, first answer wins) and switches to the one that answered. Returns false when
     /// none did. Calls made while a probe runs wait for that probe.
     func probe() async -> Bool {
@@ -211,5 +223,19 @@ final class ServerClient {
             if let value = http.value(forHTTPHeaderField: name) { headers[name] = value }
         }
         return ProxyResponse(status: http.statusCode, headers: headers, body: data)
+    }
+}
+
+/// Reports the progress of one download task; the async `URLSession` methods do not call the download delegate.
+private final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let onProgress: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?
+
+    init(_ onProgress: @escaping @Sendable (Double) -> Void) { self.onProgress = onProgress }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.progress.observe(\.fractionCompleted) { [onProgress] progress, _ in
+            onProgress(progress.fractionCompleted)
+        }
     }
 }

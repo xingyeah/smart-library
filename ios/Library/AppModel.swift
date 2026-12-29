@@ -8,13 +8,15 @@ final class Connection {
     let client: ServerClient
     let schemeHandler: LibrarySchemeHandler
     let downloader: BookDownloader
+    let koreaderOpener: KoreaderOpener
 
-    init(config: ServerConfig, store: OfflineStore) {
+    init(config: ServerConfig, store: OfflineStore, koreader: KoreaderHandover?) {
         self.config = config
         client = ServerClient(config: config)
         client.onAddressesChange = { ServerConfigStore.saveAddresses($0.addresses) }
         schemeHandler = LibrarySchemeHandler(client: client, store: store)
         downloader = BookDownloader(client: client, store: store)
+        koreaderOpener = KoreaderOpener(client: client, handover: koreader)
     }
 }
 
@@ -22,14 +24,19 @@ final class Connection {
 final class AppModel: ObservableObject {
     @Published private(set) var connection: Connection?
     @Published var isShowingSettings = false
+    /// Whether a book covers the page; only reported inside KOReader, which hides its bar meanwhile.
+    @Published var isReaderOpen = false
     /// The server being replaced while the connect page shows; its saved config stays until a new one connects,
     /// so cancelling (or quitting the app) keeps it.
     @Published private(set) var replacedConfig: ServerConfig?
 
     let store = OfflineStore.shared
+    private let koreader: KoreaderHandover?
     private let pathMonitor = NWPathMonitor()
 
-    init() {
+    /// `koreader` is only there when the library runs inside KOReader.
+    init(koreader: KoreaderHandover? = nil) {
+        self.koreader = koreader
         store.discardIncompleteBooks()
         if let config = ServerConfigStore.load() { connect(config) }
         // Wi-Fi ↔ cellular changes which address works, so the server is probed again on every network change
@@ -48,7 +55,7 @@ final class AppModel: ObservableObject {
         }
         ServerConfigStore.save(config)
         replacedConfig = nil
-        connection = Connection(config: config, store: store)
+        connection = Connection(config: config, store: store, koreader: koreader)
     }
 
     /// Re-picks the server address; called on network changes and when the app comes back to the foreground.

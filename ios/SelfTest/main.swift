@@ -48,6 +48,7 @@ enum SelfTest {
         let store = OfflineStore(root: root)
 
         checkPureLogic()
+        checkKoreaderBooks()
         await checkDownloads(store: store, bookIDs: [epubID, pdfID])
         await checkOffline(store: store, epubID: epubID, pdfID: pdfID)
         await checkProgressReplay(store: store)
@@ -56,6 +57,32 @@ enum SelfTest {
         await checkReadThrough(pdfID: pdfID)
         print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    static func checkKoreaderBooks() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("library-selftest-koreader-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = KoreaderBookStore(folder: folder)
+        func makeDownload(_ content: String) -> URL {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("library-selftest-\(UUID().uuidString)")
+            try? Data(content.utf8).write(to: file)
+            return file
+        }
+        let errorPage = makeDownload("<html>")
+        check((try? store.add(errorPage, bookID: 7, format: .epub)) == nil && store.existingFile(7) == nil,
+              "a file that is no book is not handed to KOReader")
+        try? FileManager.default.removeItem(at: errorPage)
+        let added = try? store.add(makeDownload("junk%PDF-1.7"), bookID: 7, format: .pdf)
+        check(added?.lastPathComponent == "7.pdf" && store.existingFile(7) == added, "book is stored under its number")
+
+        let info = KoreaderBookInfo(detail: ["title": "A \"b\"\n1", "authors": [["name": "X"], ["name": " "], ["name": "Y"]]])
+        check(info?.lua.contains(#"["title"] = "A \"b\"\0101","#) == true, "title is quoted for Lua")
+        check(info?.lua.contains(#"["authors"] = "X\010Y","#) == true, "one author per line")
+        check(KoreaderBookInfo(detail: ["title": " "]) == nil, "no title, no info")
+        let settings = folder.appendingPathComponent("7.sdr/custom_metadata.lua")
+        if let info { try? store.saveInfo(info, bookID: 7) }
+        if let other = KoreaderBookInfo(detail: ["title": "Other"]) { try? store.saveInfo(other, bookID: 7) }
+        check((try? String(contentsOf: settings, encoding: .utf8)) == info?.lua, "a title that is there is kept")
     }
 
     static func checkPureLogic() {
