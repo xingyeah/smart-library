@@ -7,14 +7,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
-from config import DB_PATH  # noqa: E402
+from real_library import has_books  # noqa: E402
 
-if DB_PATH.exists():
+HAS_BOOKS = has_books()
+if HAS_BOOKS:
     import search_engine as se  # noqa: E402
 
 
 class HasTermTest(unittest.TestCase):
-    @unittest.skipUnless(DB_PATH.exists(), "library.db not found")
+    @unittest.skipUnless(HAS_BOOKS, "library.db not found")
     def test_short_ascii_terms_match_whole_words(self):
         self.assertTrue(se._has_term("ai", "ai营销实战手册"))
         self.assertTrue(se._has_term("ai", "using ai in marketing"))
@@ -22,13 +23,13 @@ class HasTermTest(unittest.TestCase):
         self.assertFalse(se._has_term("ai", "supply chain 5.0"))
         self.assertTrue(se._has_term("c++", "c++ primer"))
 
-    @unittest.skipUnless(DB_PATH.exists(), "library.db not found")
+    @unittest.skipUnless(HAS_BOOKS, "library.db not found")
     def test_long_and_cjk_terms_use_substring(self):
         self.assertTrue(se._has_term("python", "python编程三剑客"))
         self.assertTrue(se._has_term("营销", "数字营销战略"))
 
 
-@unittest.skipUnless(DB_PATH.exists(), "library.db not found")
+@unittest.skipUnless(HAS_BOOKS, "library.db not found")
 class QueryIntentTest(unittest.TestCase):
     def intent(self, q):
         return se.analyze_query_intent(q)

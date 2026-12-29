@@ -291,10 +291,11 @@ class BriefingUnitTests(_BriefingDBCase):
         self.assertIn("is_anthology = 0", sql_where)
         self.assertIn("NOT IN", sql_where)
         self.assertIn("99", str(params))
+        issue_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()  # inside the 14-day cooldown
         with write_tx(self.db_path) as conn:
-            conn.execute("INSERT INTO briefing_runs (brief_date, trigger_source, status, lease_expires_at, started_at) VALUES ('2026-12-15', 'cli', 'ready', '2026-12-15T01:00:00Z', '2026-12-15T00:00:00Z')")
-            conn.execute("INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) VALUES (1, '2026-12-15', 0, 'public', 'bad', '{corrupt', '2026-12-15T00:00:00Z')")
-            conn.execute("INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) VALUES (1, '2026-12-15', 1, 'interest', 'ok', '{\"books\":[{\"book_id\":1}]}', '2026-12-15T00:00:00Z')")
+            conn.execute("INSERT INTO briefing_runs (brief_date, trigger_source, status, lease_expires_at, started_at) VALUES (?, 'cli', 'ready', '2026-12-15T01:00:00Z', '2026-12-15T00:00:00Z')", (issue_date,))
+            conn.execute("INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) VALUES (1, ?, 0, 'public', 'bad', '{corrupt', '2026-12-15T00:00:00Z')", (issue_date,))
+            conn.execute("INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, payload_json, created_at) VALUES (1, ?, 1, 'interest', 'ok', '{\"books\":[{\"book_id\":1}]}', '2026-12-15T00:00:00Z')", (issue_date,))
         conn = get_conn(self.db_path)
         try:
             excluded = ground.collect_cooldown_book_ids(conn, cooldown_days=14)

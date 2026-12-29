@@ -18,13 +18,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
 from config import DB_PATH  # noqa: E402
+from real_library import has_books  # noqa: E402
 
 BASELINE_PATH = ROOT / "tests" / "search_eval" / "baseline.json"
 NDCG_TOLERANCE = 0.02
 HIT3_TOLERANCE = 0.05
 
 
-@unittest.skipUnless(DB_PATH.exists() and BASELINE_PATH.exists(), "library.db or baseline.json not found")
+@unittest.skipUnless(has_books() and BASELINE_PATH.exists(), "library.db or baseline.json not found")
 class SearchQualityGate(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -59,7 +60,7 @@ class SearchQualityGate(unittest.TestCase):
 
 
 
-@unittest.skipUnless(DB_PATH.exists(), "library.db not found")
+@unittest.skipUnless(has_books(), "library.db not found")
 class InterestRecommendationTest(unittest.TestCase):
     def test_never_recommends_marked_books_or_their_copies(self):
         import sqlite3
