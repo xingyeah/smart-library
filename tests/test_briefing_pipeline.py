@@ -753,6 +753,53 @@ class BriefingRegressionTests(_BriefingDBCase):
         )
         self.assertIn("昨日已出AI议题", prompt)
 
+    def test_31_llm_mode_retries_missing_domain_and_never_emits_offline_fallback(self) -> None:
+        fid_pub = self._insert_feed_item(1, "p-llm-31", "Global Trade Shift", hours_ago=2, body_len=240)
+        fid_ai = self._insert_feed_item(7, "ai-llm-31", "Agent Eval Harness", hours_ago=2, body_len=240)
+        with write_tx(self.db_path) as conn:
+            f_biz = conn.execute("SELECT id FROM briefing_feeds WHERE name = 'Works in Progress'").fetchone()[0]
+        fid_biz = self._insert_feed_item(f_biz, "biz-llm-31", "Factory Learning Curve", hours_ago=2, body_len=240)
+
+        def _make_slot(stype: str, dom: str, topic: str, sid: int) -> dict:
+            return {
+                "slot_type": stype,
+                "domain": dom,
+                "topic": topic,
+                "phenomenon": "现象说明",
+                "mechanism": "机制说明",
+                "perspectives": ["视角一"],
+                "open_question": "开放问题？",
+                "search_lines": ["systems mechanism", "resilience"],
+                "source_ids": [sid],
+            }
+
+        first_reply = {
+            "slots": [
+                _make_slot("public", "时政宏观", "全球贸易格局重构", fid_pub),
+                _make_slot("interest", "商业战略", "工厂学习曲线与壁垒", fid_biz),
+            ]
+        }
+        retry_ok = {"slots": [_make_slot("interest", "AI工程科技", "智能体评估框架的工程边界", fid_ai)]}
+        usage = {"prompt_tokens": 100, "completion_tokens": 80}
+
+        with mock.patch("briefing.select.deepseek_client.chat_json", side_effect=[(first_reply, usage), (retry_ok, usage)]) as mocked:
+            res_ok = select.select_daily_topics(select.SelectRequest(db_path=self.db_path, no_llm=False, dry_run=True, model="deepseek-flash"))
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual([s["payload"]["domain"] for s in res_ok["slots"]], ["时政宏观", "AI工程科技", "商业战略"])
+        for slot in res_ok["slots"]:
+            blob = json.dumps(slot, ensure_ascii=False)
+            self.assertNotIn("外文专题待译", blob)
+            self.assertNotIn("离线兜底模式", blob)
+
+        with mock.patch("briefing.select.deepseek_client.chat_json", side_effect=[(first_reply, usage), ({"slots": []}, usage)]) as mocked_empty:
+            res_skip = select.select_daily_topics(select.SelectRequest(db_path=self.db_path, no_llm=False, dry_run=True, model="deepseek-flash"))
+        self.assertEqual(mocked_empty.call_count, 2)
+        self.assertEqual([s["payload"]["domain"] for s in res_skip["slots"]], ["时政宏观", "商业战略"])
+        for slot in res_skip["slots"]:
+            blob = json.dumps(slot, ensure_ascii=False)
+            self.assertNotIn("外文专题待译", blob)
+            self.assertNotIn("离线兜底模式", blob)
+
 
 if __name__ == "__main__":
     unittest.main()
