@@ -21,6 +21,13 @@ struct ServerConfig: Equatable {
         !Set(addresses).isDisjoint(with: other.addresses)
     }
 
+    /// Tailscale hands out 100.64.0.0/10.
+    static func isTailnetAddress(_ url: URL) -> Bool {
+        let octets = (url.host ?? "").split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        guard octets.count == 4, octets[0] == 100, let second = octets[1] else { return false }
+        return (64...127).contains(second)
+    }
+
     /// Appends the addresses not already known; a sync never drops one the server left out this time.
     func adding(_ urls: [URL]) -> ServerConfig {
         var merged = addresses

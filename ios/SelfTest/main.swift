@@ -2,6 +2,30 @@
 //   ios/SelfTest/run.sh [epubBookId] [pdfBookId]
 // It downloads two books into a temporary store, then answers requests with the server unreachable.
 import Foundation
+import Network
+
+/// Answers `/api/ping` on the hosts in `libraries` after `delay`; every other host is unreachable.
+final class StubNetwork: URLProtocol {
+    nonisolated(unsafe) static var libraries: Set<String> = []
+    nonisolated(unsafe) static var delay: TimeInterval = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        // Decided at the start, as a request belongs to the network it was sent on
+        let isLibrary = Self.libraries.contains(request.url?.host ?? "")
+        Thread.sleep(forTimeInterval: Self.delay)
+        guard isLibrary else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"app":"smart-library"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
 
 /// A server that answers `/api/ping` and takes progress POSTs with whatever status the test sets.
 final class StubServer: URLProtocol {
@@ -49,6 +73,7 @@ enum SelfTest {
 
         checkPureLogic()
         checkKoreaderBooks()
+        await checkAddressChoice()
         await checkDownloads(store: store, bookIDs: [epubID, pdfID])
         await checkOffline(store: store, epubID: epubID, pdfID: pdfID)
         await checkProgressReplay(store: store)
@@ -85,6 +110,62 @@ enum SelfTest {
         check((try? String(contentsOf: settings, encoding: .utf8)) == info?.lua, "a title that is there is kept")
     }
 
+    /// Which address is used when the user picks one, when that fails, and when the network changes.
+    static func checkAddressChoice() async {
+        let home = URL(string: "http://home.invalid")!, away = URL(string: "http://away.invalid")!
+        let client = ServerClient(config: ServerConfig(baseURL: home, token: "", addresses: [home, away]),
+                                  protocolClasses: [StubNetwork.self])
+        StubNetwork.libraries = ["home.invalid", "away.invalid"]
+        _ = await client.probe()
+        check(client.activeBaseURL == home, "the first address wins when both answer")
+        let picked = await client.switchTo(away)
+        check(picked == .library && client.activeBaseURL == away, "a picked address is used")
+        _ = await client.probe()
+        check(client.activeBaseURL == away, "a probe keeps the picked address")
+        client.onNetworkChange()
+        _ = await client.probe()
+        check(client.activeBaseURL == home, "the usual order applies again on another network")
+
+        StubNetwork.libraries = ["home.invalid"]
+        let failed = await client.switchTo(away)
+        check(failed == .unreachable && client.activeBaseURL == home, "a picked address that fails changes nothing")
+        StubNetwork.libraries = ["home.invalid", "away.invalid"]
+        _ = await client.switchTo(away)
+        StubNetwork.libraries = ["home.invalid"]
+        let isReachable = await client.probe()
+        check(isReachable && client.activeBaseURL == home, "a picked address that stops answering is given up")
+
+        StubNetwork.delay = 0.5
+        StubNetwork.libraries = []
+        async let changing = client.probe()
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        StubNetwork.libraries = ["away.invalid"]
+        client.onNetworkChange()
+        let isFound = await changing
+        check(isFound && client.activeBaseURL == away, "a probe under way starts over on another network")
+        StubNetwork.libraries = ["home.invalid", "away.invalid"]
+        async let probing = client.probe()
+        async let switching = client.switchTo(away)
+        _ = await (probing, switching)
+        check(client.activeBaseURL == away, "a probe under way does not undo a picked address")
+        StubNetwork.delay = 0
+        await checkSilentAddress()
+    }
+
+    /// A computer that accepts connections while its library hangs is told apart from one that is not there.
+    static func checkSilentAddress() async {
+        guard let listener = try? NWListener(using: .tcp, on: .any) else { return check(false, "test listener starts") }
+        listener.newConnectionHandler = { $0.start(queue: .main) }
+        listener.start(queue: .main)
+        defer { listener.cancel() }
+        for _ in 0..<20 where (listener.port?.rawValue ?? 0) == 0 { try? await Task.sleep(nanoseconds: 50_000_000) }
+        let hanging = URL(string: "http://127.0.0.1:\(listener.port?.rawValue ?? 0)")!
+        let client = ServerClient(config: ServerConfig(baseURL: hanging, token: ""))
+        check(await client.switchTo(hanging) == .silent, "an address that connects without answering is silent")
+        check(await client.switchTo(URL(string: "http://127.0.0.1:1")!) == .unreachable, "a refused connection is unreachable")
+        check(await client.switchTo(URL(string: "http://192.0.2.1:8765")!) == .unreachable, "an address nobody has is unreachable")
+    }
+
     static func checkPureLogic() {
         let config = try? ServerConfig.parse(" http://192.168.1.5:8765/?token=abc ")
         check(config?.baseURL.absoluteString == "http://192.168.1.5:8765" && config?.token == "abc", "parse token URL")
@@ -96,6 +177,9 @@ enum SelfTest {
         check(ServerConfig.address(fromTyped: "192.168.1.8")?.absoluteString == "http://192.168.1.8:8765", "typed IP gets scheme and default port")
         check(ServerConfig.address(fromTyped: " 192.168.1.8:9000 ")?.absoluteString == "http://192.168.1.8:9000", "typed port is kept")
         check(ServerConfig.address(fromTyped: "http://100.78.44.4:8765/")?.absoluteString == "http://100.78.44.4:8765", "typed URL loses its slash")
+        check(["100.64.0.1", "100.127.9.9"].allSatisfy { ServerConfig.isTailnetAddress(URL(string: "http://\($0):8765")!) }
+              && ["100.128.0.1", "192.168.1.8", "100.64.0", "mac.tail"].allSatisfy { !ServerConfig.isTailnetAddress(URL(string: "http://\($0):8765")!) },
+              "Tailscale addresses are 100.64.0.0/10")
         check(ServerConfig.address(fromTyped: "") == nil && ServerConfig.address(fromTyped: "192.168.1.8/x?token=a") == nil, "typed address rejects empty, path and token")
         let scratchRoot = FileManager.default.temporaryDirectory.appendingPathComponent("library-selftest-partial-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: scratchRoot) }

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// A request as the web page made it, before it is sent to the server or answered from the offline store.
@@ -52,29 +53,42 @@ struct ProxyResponse {
     static let offlineUnavailable = json(["ok": false, "error": "离线不可用：此内容未下载"], status: 503)
 }
 
+/// What came back when an address was asked whether it is the library.
+enum PingAnswer {
+    case library
+    /// Something accepts connections there, but no library answers in time.
+    case silent
+    case unreachable
+}
+
 /// Talks to the library server. The LAN token goes in the `lib_token` cookie the gate expects, so the web
 /// page never sees it. Requests go to `activeBaseURL`; `probe()` picks it from the configured addresses.
 @MainActor
-final class ServerClient {
+final class ServerClient: ObservableObject {
     /// Long enough for a slow PDF page render over Tailscale on cellular; a probe decides reachability instead.
     private static let requestTimeout: TimeInterval = 30
-    private static let probeTimeout: TimeInterval = 4
+    private nonisolated static let probeTimeout: TimeInterval = 4
     /// Each later address starts this much after the one before, so a LAN address that answers wins over Tailscale.
-    private static let probeStagger: UInt64 = 300_000_000
+    private nonisolated static let probeStagger: UInt64 = 300_000_000
     /// Answers without a token, so the token is never sent to an address that is not (yet) known to be this server.
-    private static let pingPath = "/api/ping"
-    private static let pingAppName = "smart-library"
+    private nonisolated static let pingPath = "/api/ping"
+    private nonisolated static let pingAppName = "smart-library"
     private static let connectionPath = "/api/connection"
     private static let verifyPath = "/api/stats"
     private nonisolated static let passedHeaders = ["Range", "Content-Type", "Accept", "If-None-Match"]
     private nonisolated static let returnedHeaders = ["Content-Type", "Content-Range", "Accept-Ranges", "Content-Disposition", "ETag", "Cache-Control"]
 
     private(set) var config: ServerConfig
-    private(set) var activeBaseURL: URL
+    @Published private(set) var activeBaseURL: URL
     /// Called when the address list changes (sync or delete), so it can be saved.
     var onAddressesChange: ((ServerConfig) -> Void)?
     private let session: URLSession
     private var runningProbe: Task<Bool, Never>?
+    /// The last probe or manual switch; the next one waits for it, so that they do not overwrite each other's choice.
+    private var lastChoice: Task<Void, Never>?
+    /// Chosen by the user; wins over the usual order until the network changes or it stops answering.
+    private var pickedAddress: URL?
+    private var networkGeneration = 0
 
     /// `protocolClasses` lets the self-test stand in for the network.
     init(config: ServerConfig, protocolClasses: [AnyClass] = []) {
@@ -114,39 +128,92 @@ final class ServerClient {
     /// none did. Calls made while a probe runs wait for that probe.
     func probe() async -> Bool {
         if let runningProbe { return await runningProbe.value }
-        let task = Task { await runProbe() }
+        let task = Task { await inTurn { await self.runProbe() } }
         runningProbe = task
         let isReachable = await task.value
         runningProbe = nil
         return isReachable
     }
 
+    /// Addresses that did not answer on the former network may do so now; a probe that is under way starts over.
+    func onNetworkChange() {
+        pickedAddress = nil
+        networkGeneration += 1
+    }
+
+    /// Switches to `address` if the library answers there, and stays there until the network changes.
+    func switchTo(_ address: URL) async -> PingAnswer {
+        await inTurn {
+            let generation = self.networkGeneration
+            let answer = await Self.ping(address, session: self.session)
+            guard answer == .library else { return answer }
+            if generation == self.networkGeneration { self.pickedAddress = address }
+            self.activeBaseURL = address
+            return answer
+        }
+    }
+
+    private func inTurn<Result: Sendable>(_ choose: @escaping @MainActor () async -> Result) async -> Result {
+        let previous = lastChoice
+        let choice = Task {
+            await previous?.value
+            return await choose()
+        }
+        lastChoice = Task { _ = await choice.value }
+        return await choice.value
+    }
+
     private func runProbe() async -> Bool {
-        let request = ProxyRequest(method: "GET", pathAndQuery: Self.pingPath)
+        var answering: URL?
+        var generation: Int
+        repeat {
+            generation = networkGeneration
+            answering = await findPickedAddress()
+            if answering == nil { answering = await findAnsweringAddress() }
+        } while generation != networkGeneration
+        guard let answering else { return false }
+        activeBaseURL = answering
+        return true
+    }
+
+    private func findPickedAddress() async -> URL? {
+        guard let picked = pickedAddress else { return nil }
+        if await Self.ping(picked, session: session) == .library { return picked }
+        pickedAddress = nil
+        return nil
+    }
+
+    private func findAnsweringAddress() async -> URL? {
         let session = session
-        let winner = await withTaskGroup(of: (URL, ProxyResponse)?.self) { group -> (URL, ProxyResponse)? in
+        return await withTaskGroup(of: URL?.self) { group -> URL? in
             for (index, base) in config.addresses.enumerated() {
                 group.addTask {
                     if index > 0 { try? await Task.sleep(nanoseconds: UInt64(index) * Self.probeStagger) }
                     guard !Task.isCancelled else { return nil }
-                    let response = try? await Self.send(request, to: base, token: "", session: session,
-                                                        timeout: Self.probeTimeout)
-                    // Anything else answering on this address (a router page, another device) is not the library
-                    guard let response, response.status == 200, Self.isLibraryPing(response.body) else { return nil }
-                    return (base, response)
+                    return await Self.ping(base, session: session) == .library ? base : nil
                 }
             }
-            for await result in group {
-                if let result {
+            for await base in group {
+                if let base {
                     group.cancelAll()
-                    return result
+                    return base
                 }
             }
             return nil
         }
-        guard let (base, _) = winner else { return false }
-        activeBaseURL = base
-        return true
+    }
+
+    private nonisolated static func ping(_ base: URL, session: URLSession) async -> PingAnswer {
+        guard let url = URL(string: pingPath, relativeTo: base) else { return .unreachable }
+        let observer = ConnectionObserver()
+        do {
+            let request = URLRequest(url: url, timeoutInterval: probeTimeout)
+            let (body, response) = try await session.data(for: request, delegate: observer)
+            // Anything else answering on this address (a router page, another device) is not the library
+            return (response as? HTTPURLResponse)?.statusCode == 200 && isLibraryPing(body) ? .library : .silent
+        } catch {
+            return observer.hasConnected ? .silent : .unreachable
+        }
     }
 
     private nonisolated static func isLibraryPing(_ body: Data) -> Bool {
@@ -194,6 +261,7 @@ final class ServerClient {
 
     func removeAddress(_ url: URL) {
         apply(config.removing(url))
+        if pickedAddress == url { pickedAddress = nil }
         if !config.addresses.contains(activeBaseURL) { activeBaseURL = config.addresses[0] }
     }
 
@@ -223,6 +291,18 @@ final class ServerClient {
             if let value = http.value(forHTTPHeaderField: name) { headers[name] = value }
         }
         return ProxyResponse(status: http.statusCode, headers: headers, body: data)
+    }
+}
+
+/// Whether a request got as far as a connection, which its error alone does not tell when it timed out.
+private final class ConnectionObserver: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var isConnected = false
+
+    var hasConnected: Bool { lock.withLock { isConnected } }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        lock.withLock { isConnected = metrics.transactionMetrics.contains { $0.connectEndDate != nil } }
     }
 }
 

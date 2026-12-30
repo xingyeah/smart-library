@@ -26,7 +26,12 @@ final class LibraryRequests {
     private let pathMonitor = NWPathMonitor()
 
     private init() {
-        pathMonitor.pathUpdateHandler = { [weak self] _ in Task { @MainActor in self?.needsProbe = true } }
+        pathMonitor.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor in
+                self?.needsProbe = true
+                self?.client?.onNetworkChange()
+            }
+        }
         pathMonitor.start(queue: .main)
     }
 

@@ -20,6 +20,19 @@ final class Connection {
     }
 }
 
+/// What tells one network from another. Path updates also come for changes that leave the network the same.
+struct NetworkIdentity: Equatable {
+    private let isUsable: Bool
+    private let interfaces: Set<String>
+    private let gateways: Set<String>
+
+    init(_ path: NWPath) {
+        isUsable = path.status == .satisfied
+        interfaces = Set(path.availableInterfaces.map(\.name))
+        gateways = Set(path.gateways.map { "\($0)" })
+    }
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var connection: Connection?
@@ -33,6 +46,7 @@ final class AppModel: ObservableObject {
     let store = OfflineStore.shared
     private let koreader: KoreaderHandover?
     private let pathMonitor = NWPathMonitor()
+    private var network: NetworkIdentity?
 
     /// `koreader` is only there when the library runs inside KOReader.
     init(koreader: KoreaderHandover? = nil) {
@@ -40,8 +54,8 @@ final class AppModel: ObservableObject {
         store.discardIncompleteBooks()
         if let config = ServerConfigStore.load() { connect(config) }
         // Wi-Fi ↔ cellular changes which address works, so the server is probed again on every network change
-        pathMonitor.pathUpdateHandler = { [weak self] _ in
-            Task { @MainActor in await self?.refreshConnection() }
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in await self?.onPathUpdate(NetworkIdentity(path)) }
         }
         pathMonitor.start(queue: .main)
     }
@@ -56,6 +70,22 @@ final class AppModel: ObservableObject {
         ServerConfigStore.save(config)
         replacedConfig = nil
         connection = Connection(config: config, store: store, koreader: koreader)
+    }
+
+    private func onPathUpdate(_ newNetwork: NetworkIdentity) async {
+        // The first update only tells which network is in use already
+        if let network, network != newNetwork { connection?.client.onNetworkChange() }
+        network = newNetwork
+        await refreshConnection()
+    }
+
+    /// Connects to the address the user picked from the list; the usual order applies again on another network.
+    func switchTo(_ address: URL) async -> PingAnswer {
+        guard let client = connection?.client else { return .unreachable }
+        let answer = await client.switchTo(address)
+        // Also after a failure: the address in use may be the one that has just not answered
+        Task { await refreshConnection() }
+        return answer
     }
 
     /// Re-picks the server address; called on network changes and when the app comes back to the foreground.
