@@ -27,17 +27,3 @@
 **Effort:** S
 **Priority:** P3
 **Depends on:** Daily Briefing C1 (`backend/briefing/feeds.py`)
-
----
-
-### Per-Feed `min_body_chars` Tuning UI in RSS Drawer
-
-**What:** Expose per-feed `min_body_chars` threshold editing in `frontend/assets/js/briefing_panel.js` & `POST /api/briefing/feeds`.
-
-**Why:** Some niche Chinese/newsletter RSS feeds publish valuable 100-char summaries while English essay feeds need 200+ char filtering; currently tunable only via SQLite or future update.
-
-**Context:** Deferred during DX Review (`Finding 5.1`) to avoid crowding the compact `320px` feed drawer. Column `briefing_feeds.min_body_chars` already exists in `_migrate_v14`.
-
-**Effort:** S
-**Priority:** P4
-**Depends on:** Daily Briefing C3 (`frontend/assets/js/briefing_panel.js`)

@@ -289,6 +289,84 @@ if (m.findVisibleBriefingSlot(fakeCenter) !== 1) { console.error('scroll-spy did
         )
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
+    def test_briefing_panel_renders_and_updates_feed_min_body_chars(self) -> None:
+        script = r"""
+const nodes = {};
+const stubEl = id => (nodes[id] ||= { id, innerHTML: '', style: {}, className: '', value: '', disabled: false });
+const notices = [];
+const posted = [];
+let feedMin = 220;
+globalThis.window = { location: { origin: 'http://127.0.0.1:8765' }, matchMedia: () => ({ matches: false }) };
+globalThis.document = {
+  body: { classList: { contains: () => false }, appendChild: el => { if (el.className === 'm-notice') notices.push(el.textContent); } },
+  addEventListener: () => {},
+  getElementById: id => stubEl(id),
+  createElement: () => ({ className: '', textContent: '', remove: () => {} }),
+};
+globalThis.localStorage = { getItem: () => null };
+globalThis.fetch = async (url, opts) => {
+  if (url === '/api/briefing/archive') return { ok: true, status: 200, json: async () => ({ available_dates: [] }) };
+  if (url === '/api/briefing/memory') return { ok: true, status: 200, json: async () => ({ memory: {} }) };
+  if (url === '/api/briefing/feeds' && (!opts || opts.method !== 'POST')) {
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        feeds: [{ id: 7, name: 'Test Feed', url: 'https://example.com/rss', pool: 'interest', category: 'AI工程科技', min_body_chars: feedMin, is_enabled: 1, is_builtin: 0 }],
+        proxy_configured: false, gmail_configured: false, gmail_email_masked: '',
+      }),
+    };
+  }
+  if (url === '/api/briefing/feeds' && opts?.method === 'POST') {
+    const body = JSON.parse(opts.body);
+    posted.push(body);
+    feedMin = body.min_body_chars;
+    return { ok: true, status: 200, json: async () => ({ ok: true, feed: { id: 7, min_body_chars: feedMin } }) };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+};
+const panel = await import('./frontend/assets/js/briefing_panel.js');
+await panel.renderBriefingPanel(null);
+const html = stubEl('briefing-panel-body').innerHTML;
+if (!html.includes('id="bf-feed-min-7"') || !html.includes('step="1"') || !html.includes('novalidate') || !html.includes('value="220"')) {
+  console.error('missing min_body_chars input contract:', html);
+  process.exit(2);
+}
+if (!html.includes('aria-label="Test Feed 最短正文字数"') || !html.includes('briefingUpdateFeedMinChars(event, 7)')) {
+  console.error('missing a11y/form handler:', html);
+  process.exit(3);
+}
+let prevented = false;
+const fakeEvent = { preventDefault: () => { prevented = true; } };
+for (const bad of ['', '40', '2001', '125.5']) {
+  stubEl('bf-feed-min-7').value = bad;
+  await panel.briefingUpdateFeedMinChars(fakeEvent, 7);
+}
+if (!prevented || posted.length !== 0 || !notices.some(n => String(n).includes('50–2000'))) {
+  console.error('invalid values should not post:', posted, notices, prevented);
+  process.exit(4);
+}
+stubEl('bf-feed-min-7').value = '125';
+await panel.briefingUpdateFeedMinChars(fakeEvent, 7);
+if (posted.length !== 1 || posted[0].action !== 'update_min_chars' || posted[0].id !== 7 || posted[0].min_body_chars !== 125) {
+  console.error('unexpected post payload:', posted);
+  process.exit(5);
+}
+if (!stubEl('briefing-panel-body').innerHTML.includes('value="125"') || stubEl('bf-feed-min-7').disabled !== false) {
+  console.error('panel did not refresh with 125 or left input disabled');
+  process.exit(6);
+}
+"""
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+        main_src = (ROOT / "frontend" / "assets" / "js" / "main.js").read_text(encoding="utf-8")
+        self.assertIn("briefingUpdateFeedMinChars", main_src)
+
 
 if __name__ == "__main__":
     unittest.main()

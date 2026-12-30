@@ -13,6 +13,8 @@ from briefing.domains import resolve_feed_domain
 from briefing.gmail_imap import is_gmail_uri, validate_gmail_uri
 
 VALID_POOLS = ("public", "interest")
+MIN_BODY_CHARS_MIN = 50
+MIN_BODY_CHARS_MAX = 2000
 _USERINFO_RE = re.compile(r"(https?://)([^/@\s]+)@", re.IGNORECASE)
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 _FAKE_IP_NET = ipaddress.ip_network("198.18.0.0/15")
@@ -164,6 +166,28 @@ def add_feed(db_path: Path, spec: FeedSpec) -> Dict[str, Any]:
         )
         row = conn.execute("SELECT * FROM briefing_feeds WHERE id = ?", (cur.lastrowid,)).fetchone()
     item = dict(row)
+    item["domain"] = resolve_feed_domain(str(item.get("category") or ""), str(item.get("pool") or "interest"))
+    return item
+
+
+def validate_min_body_chars(value: Any) -> int:
+    """Validate that min_body_chars is an integer (not bool) in [MIN_BODY_CHARS_MIN, MIN_BODY_CHARS_MAX]."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"min_body_chars must be an integer in [{MIN_BODY_CHARS_MIN}, {MIN_BODY_CHARS_MAX}]")
+    if value < MIN_BODY_CHARS_MIN or value > MIN_BODY_CHARS_MAX:
+        raise ValueError(f"min_body_chars must be in [{MIN_BODY_CHARS_MIN}, {MIN_BODY_CHARS_MAX}]")
+    return value
+
+
+def update_feed_min_chars(conn: Any, feed_id: int, min_body_chars: int) -> Optional[Dict[str, Any]]:
+    """Update a feed's min_body_chars inside a transaction, returning enriched row or None if absent."""
+    validated = validate_min_body_chars(min_body_chars)
+    row = conn.execute("SELECT id FROM briefing_feeds WHERE id = ?", (feed_id,)).fetchone()
+    if not row:
+        return None
+    conn.execute("UPDATE briefing_feeds SET min_body_chars = ? WHERE id = ?", (validated, feed_id))
+    updated = conn.execute("SELECT * FROM briefing_feeds WHERE id = ?", (feed_id,)).fetchone()
+    item = dict(updated)
     item["domain"] = resolve_feed_domain(str(item.get("category") or ""), str(item.get("pool") or "interest"))
     return item
 

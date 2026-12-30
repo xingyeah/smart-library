@@ -1,7 +1,7 @@
 """Briefing feeds, memory and wishlist endpoints."""
 
 import sqlite3
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import config
 from database import DB_PATH, get_conn, write_tx
@@ -63,44 +63,41 @@ def _feed_action_add(handler: Any, body: Dict[str, Any]) -> None:
     send_json(handler, {"ok": True, "feed": _redact_feed(created)})
 
 
-def handle_post_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
-    """POST /api/briefing/feeds: Add, toggle, or delete RSS feeds with built-in protection."""
-    action = str(body.get("action") or "add").strip()
-    if action == "add":
-        _feed_action_add(handler, body)
-        return
-    if action == "test_gmail":
-        try:
-            proxy_url = fetch_mod.validate_proxy_url(config.get_briefing_proxy())
-        except ValueError as exc:
-            send_problem(handler, _problem(400, "briefing_invalid_config", "Invalid briefing proxy", str(exc)))
-            return
-        label = str(body.get("label") or "Newsletter").strip()
-        send_json(handler, gmail_imap.test_gmail_connection(label=label, proxy_url=proxy_url))
-        return
-    if action not in ("toggle", "delete"):
-        send_problem(handler, _problem(400, "briefing_invalid_feed_action", "Unknown feed action", f"Unsupported action={action!r}."))
-        return
-    raw_id = body.get("id")
+def _parse_feed_id(raw_id: Any) -> Optional[int]:
     if isinstance(raw_id, (bool, float)):
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
-        return
+        return None
     try:
         feed_id = int(raw_id)
     except (TypeError, ValueError):
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
+        return None
+    return feed_id if feed_id > 0 else None
+
+
+def _feed_action_test_gmail(handler: Any, body: Dict[str, Any]) -> None:
+    try:
+        proxy_url = fetch_mod.validate_proxy_url(config.get_briefing_proxy())
+    except ValueError as exc:
+        send_problem(handler, _problem(400, "briefing_invalid_config", "Invalid briefing proxy", str(exc)))
         return
-    if feed_id <= 0:
-        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
+    label = str(body.get("label") or "Newsletter").strip()
+    send_json(handler, gmail_imap.test_gmail_connection(label=label, proxy_url=proxy_url))
+
+
+def _feed_action_update_min_chars(handler: Any, feed_id: int, body: Dict[str, Any]) -> None:
+    try:
+        min_chars = feed_mod.validate_min_body_chars(body.get("min_body_chars"))
+    except ValueError as exc:
+        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid min_body_chars", str(exc)))
         return
-    if action == "toggle":
-        with write_tx(DB_PATH) as conn:
-            updated = feed_mod.toggle_feed(conn, feed_id, bool(body.get("is_enabled", True)))
-        if not updated:
-            send_problem(handler, _problem(404, "briefing_feed_not_found", "Feed not found", f"No feed with id={feed_id}."))
-            return
-        send_json(handler, {"ok": True, "feed": _redact_feed(updated)})
+    with write_tx(DB_PATH) as conn:
+        updated = feed_mod.update_feed_min_chars(conn, feed_id, min_chars)
+    if not updated:
+        send_problem(handler, _problem(404, "briefing_feed_not_found", "Feed not found", f"No feed with id={feed_id}."))
         return
+    send_json(handler, {"ok": True, "feed": _redact_feed(updated)})
+
+
+def _feed_action_delete(handler: Any, feed_id: int) -> None:
     try:
         with write_tx(DB_PATH) as conn:
             deleted = feed_mod.delete_feed(conn, feed_id)
@@ -111,6 +108,36 @@ def handle_post_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dic
         send_problem(handler, _problem(404, "briefing_feed_not_found", "Feed not found", f"No feed with id={feed_id}."))
         return
     send_json(handler, {"ok": True, "deleted_id": feed_id})
+
+
+def handle_post_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """POST /api/briefing/feeds: Add, update min_body_chars, toggle, or delete RSS feeds."""
+    action = str(body.get("action") or "add").strip()
+    if action == "add":
+        _feed_action_add(handler, body)
+        return
+    if action == "test_gmail":
+        _feed_action_test_gmail(handler, body)
+        return
+    if action not in ("toggle", "update_min_chars", "delete"):
+        send_problem(handler, _problem(400, "briefing_invalid_feed_action", "Unknown feed action", f"Unsupported action={action!r}."))
+        return
+    feed_id = _parse_feed_id(body.get("id"))
+    if feed_id is None:
+        send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
+        return
+    if action == "update_min_chars":
+        _feed_action_update_min_chars(handler, feed_id, body)
+        return
+    if action == "delete":
+        _feed_action_delete(handler, feed_id)
+        return
+    with write_tx(DB_PATH) as conn:
+        updated = feed_mod.toggle_feed(conn, feed_id, bool(body.get("is_enabled", True)))
+    if not updated:
+        send_problem(handler, _problem(404, "briefing_feed_not_found", "Feed not found", f"No feed with id={feed_id}."))
+        return
+    send_json(handler, {"ok": True, "feed": _redact_feed(updated)})
 
 
 def _memory_payload(row: Any) -> Dict[str, Any]:

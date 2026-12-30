@@ -26,6 +26,11 @@ async function readApiJson(resp) {
   return data;
 }
 
+/** @param {string} url @param {any} payload */
+const postPanelJson = (url, payload) => fetch(url, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+}).then(readApiJson);
+
 /** @param {string[]} dates @param {string | null} activeDate */
 function archiveBlockHtml(dates, activeDate) {
   const safeDates = dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)));
@@ -55,24 +60,35 @@ function feedFailureHtml(feed, proxyConfigured) {
 /** @param {any} feed @param {boolean} proxyConfigured */
 function feedRowHtml(feed, proxyConfigured) {
   const domBadge = domainBadgeHtml(feed);
+  const feedId = Number(feed.id);
+  const rawMin = feed.min_body_chars;
+  const minChars = rawMin !== null && rawMin !== undefined && rawMin !== '' && Number.isFinite(Number(rawMin))
+    ? Number(rawMin) : 150;
+  const safeName = escapeHtml(feed.name);
   const isGmail = String(feed.url || '').startsWith('gmail://');
   const kindTag = isGmail
     ? '<span class="badge-pill" style="font-size:11px;">邮件</span>'
     : (feed.is_builtin ? '<span class="badge-pill" style="font-size:11px;">内置</span>' : '');
   const delBtn = feed.is_builtin
-    ? '' : `<button type="button" class="btn" style="padding:2px 8px;font-size:12px;color:var(--rose);" onclick="briefingDeleteFeed(${Number(feed.id)})">删除</button>`;
+    ? '' : `<button type="button" class="btn" style="padding:2px 8px;font-size:12px;color:var(--rose);" onclick="briefingDeleteFeed(${feedId})">删除</button>`;
   const toggleLabel = feed.is_enabled ? '停用' : '启用';
   return `<div class="briefing-feed-item">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
       <div style="min-width:0;flex:1;">
-        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(feed.name)} ${kindTag}</div>
+        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safeName} ${kindTag}</div>
         <div style="font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:6px;margin-top:2px;">${domBadge}<span>${escapeHtml(feed.category || '未分类')}</span></div>
       </div>
       <div style="display:flex;gap:4px;flex:none;">
-        <button type="button" class="btn" style="padding:2px 8px;font-size:12px;" onclick="briefingToggleFeed(${Number(feed.id)}, ${feed.is_enabled ? 'false' : 'true'})">${toggleLabel}</button>
+        <button type="button" class="btn" style="padding:2px 8px;font-size:12px;" onclick="briefingToggleFeed(${feedId}, ${feed.is_enabled ? 'false' : 'true'})">${toggleLabel}</button>
         ${delBtn}
       </div>
     </div>
+    <form class="bf-feed-min-row" onsubmit="briefingUpdateFeedMinChars(event, ${feedId})" novalidate>
+      <label class="bf-feed-min-label" for="bf-feed-min-${feedId}">最短正文</label>
+      <input id="bf-feed-min-${feedId}" class="bf-feed-min-input" type="number" min="50" max="2000" step="1" inputmode="numeric" value="${minChars}" aria-label="${safeName} 最短正文字数" />
+      <span class="bf-feed-min-unit">字</span>
+      <button id="bf-feed-min-btn-${feedId}" type="submit" class="btn bf-feed-min-save" aria-label="保存 ${safeName} 最短正文字数">保存</button>
+    </form>
     ${feedFailureHtml(feed, proxyConfigured)}
   </div>`;
 }
@@ -213,46 +229,50 @@ export async function briefingAddFeed(event) {
   if (!nameEl || !urlEl || !poolEl || !catEl) return;
   panelBusy = true;
   try {
-    await readApiJson(await fetch('/api/briefing/feeds', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'add', name: nameEl.value, url: urlEl.value, pool: poolEl.value, category: catEl.value }),
-    }));
+    await postPanelJson('/api/briefing/feeds', { action: 'add', name: nameEl.value, url: urlEl.value, pool: poolEl.value, category: catEl.value });
     showMobileNotice('已保存，将在下次生成或重刷时纳入抓取');
     await renderBriefingPanel(currentPanelDate);
-  } catch (err) {
-    showMobileNotice(/** @type {Error} */ (err).message);
-  } finally { panelBusy = false; }
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); } finally { panelBusy = false; }
 }
 
 /** @param {number} feedId @param {boolean} isEnabled */
 export async function briefingToggleFeed(feedId, isEnabled) {
   try {
-    await readApiJson(await fetch('/api/briefing/feeds', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'toggle', id: feedId, is_enabled: isEnabled }),
-    }));
+    await postPanelJson('/api/briefing/feeds', { action: 'toggle', id: feedId, is_enabled: isEnabled });
     await renderBriefingPanel(currentPanelDate);
-  } catch (err) {
-    showMobileNotice(/** @type {Error} */ (err).message);
-  }
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); }
 }
 
 /** @param {number} feedId */
 export async function briefingDeleteFeed(feedId) {
   if (!confirm('确认删除这条自定义 RSS 源？')) return;
   try {
-    await readApiJson(await fetch('/api/briefing/feeds', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete', id: feedId }),
-    }));
+    await postPanelJson('/api/briefing/feeds', { action: 'delete', id: feedId });
     showMobileNotice('已删除 RSS 源');
     await renderBriefingPanel(currentPanelDate);
-  } catch (err) {
-    showMobileNotice(/** @type {Error} */ (err).message);
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); }
+}
+
+/** @param {SubmitEvent} event @param {number} feedId */
+export async function briefingUpdateFeedMinChars(event, feedId) {
+  event.preventDefault();
+  if (panelBusy || !Number.isInteger(feedId) || feedId <= 0) return;
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById(`bf-feed-min-${feedId}`));
+  const btn = /** @type {HTMLButtonElement | null} */ (document.getElementById(`bf-feed-min-btn-${feedId}`));
+  if (!input) return;
+  const raw = String(input.value || '').trim();
+  const val = raw === '' ? Number.NaN : Number(raw);
+  if (!Number.isInteger(val) || val < 50 || val > 2000) {
+    showMobileNotice('最短正文字数需为 50–2000 的整数');
+    return;
   }
+  panelBusy = true; input.disabled = true; if (btn) btn.disabled = true;
+  try {
+    await postPanelJson('/api/briefing/feeds', { action: 'update_min_chars', id: feedId, min_body_chars: val });
+    showMobileNotice(`已更新最短正文字数为 ${val} 字`);
+    await renderBriefingPanel(currentPanelDate);
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); }
+  finally { input.disabled = false; if (btn) btn.disabled = false; panelBusy = false; }
 }
 
 export async function briefingSaveMemory() {
@@ -261,16 +281,10 @@ export async function briefingSaveMemory() {
   if (!input) return;
   panelBusy = true;
   try {
-    await readApiJson(await fetch('/api/briefing/memory', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'save', manual_override: input.value }),
-    }));
+    await postPanelJson('/api/briefing/memory', { action: 'save', manual_override: input.value });
     showMobileNotice('已保存记忆覆盖，下次生成早报生效');
     await renderBriefingPanel(currentPanelDate);
-  } catch (err) {
-    showMobileNotice(/** @type {Error} */ (err).message);
-  } finally { panelBusy = false; }
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); } finally { panelBusy = false; }
 }
 
 /** @param {'override' | 'all'} scope */
@@ -278,25 +292,17 @@ export async function briefingResetMemory(scope) {
   const msg = scope === 'all' ? '确认清空全部自动与手动记忆？（将在下次生成时重新蒸馏）' : '确认清除手动覆盖并立即按近 30 天记录恢复自动记忆？';
   if (!confirm(msg)) return;
   try {
-    await readApiJson(await fetch('/api/briefing/memory', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'reset', scope }),
-    }));
+    await postPanelJson('/api/briefing/memory', { action: 'reset', scope });
     showMobileNotice(scope === 'all' ? '已清空全部记忆，下次生成时重新蒸馏' : '已恢复自动记忆');
     await renderBriefingPanel(currentPanelDate);
-  } catch (err) {
-    showMobileNotice(/** @type {Error} */ (err).message);
-  }
+  } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); }
 }
 
 export async function briefingReconcileWishlist() {
   if (panelBusy) return;
   panelBusy = true;
   try {
-    const res = await readApiJson(await fetch('/api/briefing/wishlist', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reconcile' }),
-    }));
+    const res = await postPanelJson('/api/briefing/wishlist', { action: 'reconcile' });
     showMobileNotice(`已核对 ${res.checked || 0} 条：新增入库 ${res.acquired || 0} 本，更新书单 ${res.md_updated || 0} 行`);
     if (res.acquired > 0 && panelHost.onReconciled) panelHost.onReconciled();
   } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); }
@@ -316,10 +322,7 @@ export async function briefingAddGmail(event) {
   const name = nameEl?.value.trim() || (kindEl.value === 'label' ? `邮件 · ${val}` : val);
   panelBusy = true;
   try {
-    await readApiJson(await fetch('/api/briefing/feeds', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'add', name, url: `gmail://${kindEl.value}/${val}`, pool: dom === '时政宏观' ? 'public' : 'interest', category: dom, min_body_chars: 120 }),
-    }));
+    await postPanelJson('/api/briefing/feeds', { action: 'add', name, url: `gmail://${kindEl.value}/${val}`, pool: dom === '时政宏观' ? 'public' : 'interest', category: dom, min_body_chars: 120 });
     showMobileNotice('已添加 Gmail 订阅规则，下次抓取生效');
     await renderBriefingPanel(currentPanelDate);
   } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); } finally { panelBusy = false; }
@@ -332,9 +335,7 @@ export async function briefingTestGmail() {
   const label = kindEl?.value === 'label' && valEl?.value.trim() ? valEl.value.trim() : 'Newsletter';
   panelBusy = true;
   try {
-    const res = await readApiJson(await fetch('/api/briefing/feeds', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'test_gmail', label }),
-    }));
+    const res = await postPanelJson('/api/briefing/feeds', { action: 'test_gmail', label });
     showMobileNotice(res.ok ? `连接成功（${res.label}）：近15天 ${res.recent_count} 封邮件` : `测试失败：${res.error || '未知错误'}`);
   } catch (err) { showMobileNotice(/** @type {Error} */ (err).message); } finally { panelBusy = false; }
 }

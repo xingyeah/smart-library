@@ -69,7 +69,7 @@ import {
 } from './briefing.js';
 import {
   briefingAddFeed, briefingAddGmail, briefingBackToday, briefingDeleteFeed, briefingReconcileWishlist, briefingResetMemory,
-  briefingSaveMemory, briefingSelectArchive, briefingTestGmail, briefingToggleFeed,
+  briefingSaveMemory, briefingSelectArchive, briefingTestGmail, briefingToggleFeed, briefingUpdateFeedMinChars,
 } from './briefing_panel.js';
 import {
   closeBriefingHistory, openBriefingHistory, openHistoryRun, setBriefingHistoryFilter,
@@ -148,7 +148,7 @@ Object.assign(window, {
   selectBriefingSlot, onBriefingCenterScroll, toggleBriefingRead, switchBriefingRailTab,
   toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist,
   toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,
-  briefingToggleFeed, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory, briefingReconcileWishlist, briefingAddGmail, briefingTestGmail,
+  briefingToggleFeed, briefingUpdateFeedMinChars, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory, briefingReconcileWishlist, briefingAddGmail, briefingTestGmail,
   openBriefingHistory, closeBriefingHistory, setBriefingHistoryFilter, openHistoryRun,
 });
 

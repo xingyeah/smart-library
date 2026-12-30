@@ -23,7 +23,7 @@ from http_api import background  # noqa: E402
 from http_api.handlers import briefing as briefing_h  # noqa: E402
 from http_api.handlers import briefing_feeds as briefing_feeds_h, briefing_reground as briefing_reground_h  # noqa: E402
 from http_api.routes import build_default_router  # noqa: E402
-from briefing import run_daily, wishlist  # noqa: E402
+from briefing import feeds as feed_mod, run_daily, wishlist  # noqa: E402
 from zlibfetch.settings import load_settings  # noqa: E402
 
 
@@ -571,6 +571,62 @@ class BriefingSecurityRegressionTests(_BriefingApiCase):
         self.assertNotIn(10, used_filters.exclude_book_ids)  # exempted from self-cooldown
         self.assertEqual([b["book_id"] for b in body["slot"]["payload"]["books"]], [11])
         self.assertEqual(body["slot"]["payload"]["books"][0]["summary_updated"], False)
+
+    def test_update_feed_min_body_chars_validation_and_persistence(self) -> None:
+        with write_tx(self.db_path) as conn:
+            conn.execute(
+                "UPDATE briefing_feeds SET last_error = 'err https://alice:pw@host.test/feed' WHERE id = 1"
+            )
+        for valid in (50, 125, 2000):
+            res = self._call(
+                "POST",
+                "/api/briefing/feeds",
+                body={"action": "update_min_chars", "id": 1, "min_body_chars": valid},
+            )
+            self.assertEqual(res.status, 200, res.json_body())
+            self.assertTrue(res.json_body()["ok"])
+            self.assertEqual(res.json_body()["feed"]["min_body_chars"], valid)
+            self.assertNotIn("alice:pw", res.json_body()["feed"]["last_error"])
+
+        listed = self._call("GET", "/api/briefing/feeds").json_body()["feeds"]
+        feed_one = next(item for item in listed if item["id"] == 1)
+        self.assertEqual(feed_one["min_body_chars"], 2000)
+
+        for bad_val in (True, False, None, "150", 150.5, 49, 2001):
+            r_bad = self._call(
+                "POST",
+                "/api/briefing/feeds",
+                body={"action": "update_min_chars", "id": 1, "min_body_chars": bad_val},
+            )
+            self.assertEqual(r_bad.status, 400, f"Expected 400 for min_body_chars={bad_val!r}")
+            self.assertEqual(r_bad.json_body()["code"], "briefing_invalid_feed")
+
+        for bad_id in (None, 0, -5, True, False, "abc", 1.5):
+            r_bad_id = self._call(
+                "POST",
+                "/api/briefing/feeds",
+                body={"action": "update_min_chars", "id": bad_id, "min_body_chars": 150},
+            )
+            self.assertEqual(r_bad_id.status, 400, f"Expected 400 for id={bad_id!r}")
+            self.assertEqual(r_bad_id.json_body()["code"], "briefing_invalid_feed")
+
+        r_missing = self._call(
+            "POST",
+            "/api/briefing/feeds",
+            body={"action": "update_min_chars", "id": 99999, "min_body_chars": 200},
+        )
+        self.assertEqual(r_missing.status, 404)
+        self.assertEqual(r_missing.json_body()["code"], "briefing_feed_not_found")
+
+        with write_tx(self.db_path) as conn:
+            self.assertIsNone(feed_mod.update_feed_min_chars(conn, 99999, 180))
+            updated = feed_mod.update_feed_min_chars(conn, 1, 250)
+            self.assertIsNotNone(updated)
+            self.assertEqual(updated["min_body_chars"], 250)
+            self.assertIn("domain", updated)
+            for bad_val in (True, False, None, "180", 180.5, 49, 2001):
+                with self.assertRaises(ValueError):
+                    feed_mod.update_feed_min_chars(conn, 1, bad_val)
 
 
 if __name__ == "__main__":
