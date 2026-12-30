@@ -1,7 +1,7 @@
 # Android app
 
 WebView shell around `frontend/index.html` with a native caching proxy for offline reading.
-Design and decisions: `docs/designs/android-app.md` and `docs/adr/0005-android-webview-shell-and-fetch-bridge-for-post.md`.
+Design and decisions: `docs/adr/0005-android-webview-shell-and-fetch-bridge-for-post.md` and `docs/adr/0007-embedded-tailscale-node.md`.
 It mirrors the iPhone app in `ios/`.
 
 ## Build

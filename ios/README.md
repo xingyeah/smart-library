@@ -1,7 +1,7 @@
 # iPhone app
 
 WKWebView shell around `frontend/index.html` with a native caching proxy for offline reading.
-Design and decisions: `docs/designs/ios-app.md`.
+Design and decisions: `docs/adr/0004-ios-scheme-proxy-and-serialized-offline-store.md`.
 
 ## Build
 

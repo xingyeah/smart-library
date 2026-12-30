@@ -8,7 +8,7 @@
 
 **Why:** Once users read Daily Briefings for 2–4 weeks, isolated daily cards miss longer multi-week arcs (e.g., AI regulation, monetary policy shifts) where synthesis compounds most.
 
-**Context:** Deferred from Daily Briefing v1 (`docs/designs/daily-briefing.md`). `daily_briefings.thread_key` column is already reserved in `_migrate_v14` (`backend/migrations.py`) so Phase 2 aggregation needs zero schema rewrite. Start in `backend/briefing/select.py` and add `/api/briefing/threads`.
+**Context:** Deferred from Daily Briefing v1 (`docs/adr/0006-daily-briefing-dual-pool-and-grounding.md`). `daily_briefings.thread_key` column is already reserved in `_migrate_v14` (`backend/migrations.py`) so Phase 2 aggregation needs zero schema rewrite. Start in `backend/briefing/select.py` and add `/api/briefing/threads`.
 
 **Effort:** M
 **Priority:** P3

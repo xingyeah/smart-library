@@ -136,4 +136,4 @@ rm data/lan_token
 
 - [HTTP 接口参考](reference-http-api.md)：口令规则
 - [系统架构](explanation-architecture.md)：app 的原生代理和离线存储
-- [iPhone app 的设计决定](designs/ios-app.md)、[Android app 的设计决定](designs/android-app.md)
+- [iPhone app 架构决策 (ADR 0004)](adr/0004-ios-scheme-proxy-and-serialized-offline-store.md)、[Android app 架构决策 (ADR 0005)](adr/0005-android-webview-shell-and-fetch-bridge-for-post.md)

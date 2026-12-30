@@ -22,5 +22,5 @@ Android 端要复用与 iOS 相同的 Web 阅读器、离线下载和阅读进�
 ## Consequences
 
 - 前端改动会同时到达 iOS 与 Android，无需重新打包。
-- POST 的行为由注入脚本保证，脚本版本需随前端 `fetch` 用法一起回归（见 `docs/designs/android-app.md` 的验证清单）。
+- POST 的行为由注入脚本保证，脚本版本需随前端 `fetch` 用法一起回归。
 - 允许明文 HTTP 是为了局域网和 Tailscale，后续收紧范围与 iOS 的 4A 工作包一并处理。

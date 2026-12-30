@@ -209,19 +209,9 @@ DeepSeek 相关的离线工具：
 
 - [docs/briefing-guide.md](docs/briefing-guide.md)：每日思想早报 3 步上手教程、双池源/记忆/心愿单实操与故障排查
 - [docs/briefing.md](docs/briefing.md)：每日思想早报 CLI、配置、7 表 Schema、HTTP API 与 RFC 9457 错误参考
-- [docs/adr/0006-daily-briefing-dual-pool-and-grounding.md](docs/adr/0006-daily-briefing-dual-pool-and-grounding.md)：双池隔离、句级锚点回填与独立心愿单架构决策
-
-- [docs/架构审视与系统优化方案.md](docs/架构审视与系统优化方案.md)：最新系统架构现状、三批已落地优化复盘与第四批演进路线图
 - [GLOSSARY.md](GLOSSARY.md)：核心业务领域术语词表
-- [docs/adr/](docs/adr/)：关键架构决策记录（SQLite 写串行化、零构建 `checkJs`、后台 `jobs` 解耦、iOS 代理与离线队列）
-- [系统分析与优化方案.md](系统分析与优化方案.md)：2026-11-09 历史系统分析快照（已被新版架构方案取代）
-- [代码规范重构与架构解耦方案.md](代码规范重构与架构解耦方案.md)：代码规范和模块拆分
-- [同书归并与误合并拆分方案.md](同书归并与误合并拆分方案.md)：怎么判断两个文件是不是同一本书
-- [推荐算法重构与优化方案.md](推荐算法重构与优化方案.md)：兴趣推荐的问题分析和重构方案
-- [推荐算法重构实施计划.md](推荐算法重构实施计划.md)：兴趣推荐的设计、实测数据和每个阶段的实施记录
-- [推荐算法重构实施计划_评审与修正.md](推荐算法重构实施计划_评审与修正.md)：对实施计划的评审意见和修正
-- [docs/designs/ios-app.md](docs/designs/ios-app.md)：iPhone app 的设计决定
-- [docs/designs/android-app.md](docs/designs/android-app.md)：Android app 的设计决定
+- [docs/adr/](docs/adr/)：关键架构决策记录（SQLite 写串行化、零构建 `checkJs`、后台 `jobs` 解耦、iOS/Android 原生代理与离线存储、早报双池与锚定、Android 内嵌 Tailscale）
+- [docs/designs/eink-mode.md](docs/designs/eink-mode.md)：电子墨水屏模式设计契约
 
 ## 许可
 

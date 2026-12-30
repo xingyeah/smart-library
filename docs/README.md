@@ -40,6 +40,4 @@
   - [0005 Android WebView 外壳与 POST 桥接](adr/0005-android-webview-shell-and-fetch-bridge-for-post.md)
   - [0006 早报的双池与引用锚定](adr/0006-daily-briefing-dual-pool-and-grounding.md)
   - [0007 Android app 内嵌 Tailscale 节点](adr/0007-embedded-tailscale-node.md)
-- [设计稿](designs/)：iPhone app、Android app、搜索 V2 等
-- [架构审视与系统优化方案](架构审视与系统优化方案.md)
-- 仓库根目录的方案文档：同书归并与误合并拆分、推荐算法重构、代码规范重构，见 [README 的相关文档](../README.md#相关文档)
+- [墨水屏模式设计契约](designs/eink-mode.md)
