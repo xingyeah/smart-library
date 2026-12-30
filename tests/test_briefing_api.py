@@ -461,6 +461,8 @@ class BriefingSecurityRegressionTests(_BriefingApiCase):
         self.assertEqual((r_bad_act.status, r_bad_act.json_body()["code"]), (400, "briefing_invalid_feed_action"))
         r_bool_id = self._call("POST", "/api/briefing/feeds", body={"action": "toggle", "id": True, "is_enabled": False})
         self.assertEqual((r_bool_id.status, r_bool_id.json_body()["code"]), (400, "briefing_invalid_feed"))
+        r_float_id = self._call("POST", "/api/briefing/feeds", body={"action": "toggle", "id": 1.5, "is_enabled": False})
+        self.assertEqual((r_float_id.status, r_float_id.json_body()["code"]), (400, "briefing_invalid_feed"))
         r_scope = self._call("POST", "/api/briefing/memory", body={"action": "reset", "scope": "bogus"})
         self.assertEqual((r_scope.status, r_scope.json_body()["code"]), (400, "briefing_invalid_memory_scope"))
 

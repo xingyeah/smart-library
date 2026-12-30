@@ -82,7 +82,7 @@ def handle_post_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dic
         send_problem(handler, _problem(400, "briefing_invalid_feed_action", "Unknown feed action", f"Unsupported action={action!r}."))
         return
     raw_id = body.get("id")
-    if isinstance(raw_id, bool):
+    if isinstance(raw_id, (bool, float)):
         send_problem(handler, _problem(400, "briefing_invalid_feed", "Invalid feed id", "Feed id must be a positive integer."))
         return
     try:

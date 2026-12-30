@@ -22,10 +22,14 @@ FORBIDDEN = {
     "glow, a box-shadow without offset": r"box-shadow:\s*0 0 [1-9]",
     "old indigo accent": r"(?i)#818cf8|#4f46e5",
     "Newsreader font": r"(?i)newsreader",
+    "non-unit step on number input blocks valid integers": r'<input[^>]*type=["\']number["\'][^>]*step=["\'](?!1["\']|any["\'])',
 }
 SMALL_FONT = f"font below {MIN_FONT_PX}px"
 OFF_SCALE_RADIUS = "border-radius other than 4, 8 or 10px"
 UNGATED_HOVER = ":hover outside @media (hover: hover)"
+MOBILE_BACKDROP_BLUR = "backdrop-filter: blur(...) in mobile stylesheet"
+WIDE_BOX_SHADOW = "diffuse box-shadow with blur >= 28px"
+MOBILE_CSS_FILES = {"main.css", "main_refinements.css", "tonight.css", "reader_mobile.css"}
 
 KNOWN_VIOLATIONS: Dict[str, Dict[str, int]] = {
     "transition: all; name the properties": {"main.css": 2, "main_grid.css": 3},
@@ -33,6 +37,7 @@ KNOWN_VIOLATIONS: Dict[str, Dict[str, int]] = {
     "scale(0); start from a visible size": {"reader_mobile.css": 1},
     "glow, a box-shadow without offset": {"home.css": 1},
     "old indigo accent": {"reader.css": 2},
+    MOBILE_BACKDROP_BLUR: {"main.css": 1, "main_refinements.css": 2},
     SMALL_FONT: {
         "briefing.css": 9, "briefing_panel.js": 5, "home.css": 16, "index.html": 6, "reader.css": 1, "reader.js": 1,
         "reader_bilingual.js": 1, "reader_mobile.css": 2, "reader_pdf.js": 1, "reader_toc.js": 1,
@@ -53,6 +58,18 @@ FONT_SIZE = re.compile(r"font-size:\s*([\d.]+)px")
 RADIUS = re.compile(r"border-radius:\s*([^;\"}]+)")
 HOVER_MEDIA = re.compile(r"@media[^{]*\(hover:\s*hover\)[^{]*\{")
 COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)")
+BACKDROP_BLUR = re.compile(r"backdrop-filter\s*:\s*blur\(", re.IGNORECASE)
+BOX_SHADOW = re.compile(r"box-shadow\s*:([^;]+);", re.IGNORECASE)
+
+
+def count_wide_shadows(css: str) -> int:
+    total = 0
+    for match in BOX_SHADOW.finditer(css):
+        for part in match.group(1).split(","):
+            nums = [float(x) for x in re.findall(r"(-?\d+(?:\.\d+)?)px", part)]
+            if len(nums) >= 3 and nums[2] >= 28:
+                total += 1
+    return total
 
 
 def without_hover_media(css: str) -> str:
@@ -78,6 +95,8 @@ def violations_in(path: Path) -> Dict[str, int]:
     counts[SMALL_FONT] = sum(float(size) < MIN_FONT_PX for size in FONT_SIZE.findall(source))
     counts[OFF_SCALE_RADIUS] = sum(is_off_scale(radius) for radius in RADIUS.findall(source))
     counts[UNGATED_HOVER] = without_hover_media(source).count(":hover") if path.suffix == ".css" else 0
+    counts[MOBILE_BACKDROP_BLUR] = len(BACKDROP_BLUR.findall(source)) if path.name in MOBILE_CSS_FILES else 0
+    counts[WIDE_BOX_SHADOW] = count_wide_shadows(source) if path.suffix == ".css" else 0
     return counts
 
 
