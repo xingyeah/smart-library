@@ -438,6 +438,7 @@ def _enrich_refresh_error(error: Exception) -> Tuple[int, str]:
     """HTTP status and user-facing text for a failed AI refresh."""
     import socket
     import urllib.error
+    import httpx
     import deepseek_client
     from book_enrichment_service import (
         BookFileUnavailableError, BookNotFoundError, ModelRefusedError, NoReadableTextError,
@@ -457,7 +458,7 @@ def _enrich_refresh_error(error: Exception) -> Tuple[int, str]:
         return 503, "未配置 DeepSeek API Key"
     if isinstance(error, (TimeoutError, socket.timeout)) or "timed out" in str(error).lower():
         return 504, "AI 请求超时，请稍后重试"
-    if isinstance(error, urllib.error.URLError):
+    if isinstance(error, (urllib.error.URLError, httpx.HTTPError)):
         return 502, f"AI 网络连接失败：{getattr(error, 'reason', error)}"
     return 500, f"AI 刷新异常：{str(error)[:80]}"
 

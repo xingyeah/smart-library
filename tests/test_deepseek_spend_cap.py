@@ -3,8 +3,11 @@
 import sys
 import threading
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest import mock
+
+import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
@@ -46,8 +49,6 @@ class SpendReservationTest(unittest.TestCase):
             self.assertEqual(ds.chat([{"role": "user", "content": "x"}])[0], "ok")
 
     def test_send_deepseek_request_uses_imported_httpx_timeout(self):
-        import urllib.request
-
         fake_resp = mock.MagicMock()
         fake_resp.json.return_value = {"choices": [{"message": {"content": "ok"}}], "usage": {}}
         fake_client = mock.MagicMock()
@@ -57,6 +58,35 @@ class SpendReservationTest(unittest.TestCase):
             out = ds._send_deepseek_request(req, 42.0)
         self.assertEqual(out["choices"][0]["message"]["content"], "ok")
         self.assertIn("timeout", fake_client.post.call_args.kwargs)
+
+
+class DroppedConnectionTest(unittest.TestCase):
+    def _send(self, *outcomes):
+        client = mock.MagicMock()
+        client.post.side_effect = outcomes
+        with mock.patch.object(ds, "_get_httpx_client", return_value=client), mock.patch.object(ds.time, "sleep"):
+            try:
+                return client, ds._send_deepseek_request(urllib.request.Request(ds.DEEPSEEK_URL, data=b"{}"), 5.0)
+            except httpx.HTTPError as error:
+                return client, error
+
+    def test_a_connection_cut_before_the_request_is_tried_again(self):
+        reply = mock.MagicMock()
+        reply.json.return_value = {"choices": []}
+        client, result = self._send(httpx.ConnectError("EOF occurred in violation of protocol"), reply)
+        self.assertEqual((client.post.call_count, result), (2, {"choices": []}))
+
+    def test_a_reply_lost_after_the_request_is_not_paid_for_twice(self):
+        client, result = self._send(httpx.ReadError("connection reset"))
+        self.assertEqual(client.post.call_count, 1)
+        self.assertIsInstance(result, httpx.ReadError)
+
+    def test_a_connection_that_stays_down_is_reported_as_a_network_failure(self):
+        from http_api.handlers.books import _enrich_refresh_error
+
+        client, result = self._send(*[httpx.ConnectError("EOF occurred")] * 3)
+        self.assertEqual(client.post.call_count, 3)
+        self.assertEqual(_enrich_refresh_error(result), (502, "AI 网络连接失败：EOF occurred"))
 
 
 if __name__ == "__main__":

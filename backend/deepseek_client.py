@@ -7,6 +7,7 @@ import logging
 import os
 import ssl
 import threading
+import time
 import urllib.request
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Tuple
@@ -19,6 +20,7 @@ logger = logging.getLogger("deepseek")
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 FLASH_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-flash")
 PRO_MODEL = "deepseek-v4-pro"
+CONNECT_RETRY_WAITS_SEC = (0.5, 1.5)
 
 # Daily spend cap for interactive features only (search rerank + translation); enrichment / eval are logged, not capped
 DAILY_CAP_CNY = float(os.environ.get("AI_DAILY_CAP_CNY", "5"))
@@ -147,19 +149,31 @@ def _get_httpx_client() -> Any:
     return _httpx_client
 
 
-def _send_deepseek_request(req: urllib.request.Request, timeout: float) -> Dict[str, Any]:
-    """Execute HTTPS request with connection pooling when urlopen is unpatched."""
-    if urllib.request.urlopen is _ORIG_URLOPEN:
-        try:
-            import httpx
+def _post_with_connect_retries(client: Any, req: urllib.request.Request, timeout: float) -> Any:
+    """Tries again only when no connection was made: DeepSeek never saw such a request, so none is billed twice."""
+    import httpx
 
-            client = _get_httpx_client()
-            resp = client.post(
+    for wait in (*CONNECT_RETRY_WAITS_SEC, None):
+        try:
+            return client.post(
                 req.full_url,
                 content=req.data,
                 headers=dict(req.header_items()),
                 timeout=httpx.Timeout(timeout, connect=10.0),
             )
+        except httpx.ConnectError as exc:
+            if wait is None:
+                raise
+            logger.warning("no connection to DeepSeek, trying again in %.1f s: %s", wait, exc)
+            time.sleep(wait)
+    raise AssertionError("unreachable: the last wait is None")
+
+
+def _send_deepseek_request(req: urllib.request.Request, timeout: float) -> Dict[str, Any]:
+    """Execute HTTPS request with connection pooling when urlopen is unpatched."""
+    if urllib.request.urlopen is _ORIG_URLOPEN:
+        try:
+            resp = _post_with_connect_retries(_get_httpx_client(), req, timeout)
             resp.raise_for_status()
             return resp.json()
         except ImportError as exc:
