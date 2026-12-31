@@ -48,7 +48,7 @@ final class LibraryRequests {
 
     /// Sends a GET request and returns the number under which the answer can be taken.
     func get(path: String) -> Int32 {
-        enqueue(ProxyRequest(method: "GET", pathAndQuery: path, body: Data(), headers: [:]))
+        enqueue(ProxyRequest(method: "GET", pathAndQuery: path))
     }
 
     private func enqueue(_ request: ProxyRequest) -> Int32 {
@@ -86,8 +86,12 @@ final class LibraryRequests {
         lastID += 1
         let id = lastID
         downloadStates[id] = ["status": "downloading", "progress": 0]
+        let endBackgroundWork = Self.beginBackgroundWork()
+        UIApplication.shared.isIdleTimerDisabled = true  // a locked phone would stop the download
         downloadTasks[id] = Task {
             await runDownload(id: id, bookID: bookID, formatName: formatName, title: title, author: author)
+            UIApplication.shared.isIdleTimerDisabled = !downloadTasks.isEmpty
+            endBackgroundWork()
         }
         return id
     }
