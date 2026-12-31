@@ -628,6 +628,103 @@ class BriefingSecurityRegressionTests(_BriefingApiCase):
                 with self.assertRaises(ValueError):
                     feed_mod.update_feed_min_chars(conn, 1, bad_val)
 
+    def test_opml_export_and_import_safety_and_dedup(self) -> None:
+        with write_tx(self.db_path) as conn:
+            conn.execute(
+                "INSERT INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "
+                "VALUES ('Secret', 'https://u:pw@secret.example/rss', 'public', '时政宏观', 150, 0)"
+            )
+            conn.execute(
+                "INSERT INTO briefing_feeds (name, url, pool, category, min_body_chars, is_builtin) "
+                "VALUES ('Mail', 'gmail://label/Newsletter', 'interest', 'AI工程科技', 120, 0)"
+            )
+        exp = self._call("GET", "/api/briefing/feeds/opml")
+        self.assertEqual(exp.status, 200)
+        xml_text = exp.wfile.getvalue().decode("utf-8")
+        self.assertIn("opml version=\"2.0\"", xml_text)
+        self.assertNotIn("u:pw", xml_text)
+        self.assertNotIn("gmail://", xml_text)
+
+        bad_xxe = '<?xml version="1.0"?><!DOCTYPE opml [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><opml><body></body></opml>'
+        r_xxe = self._call("POST", "/api/briefing/feeds", body={"action": "import_opml", "opml": bad_xxe})
+        self.assertEqual((r_xxe.status, r_xxe.json_body()["code"]), (400, "briefing_invalid_opml"))
+
+        opml_in = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<opml version="2.0"><body>'
+            '<outline text="public">'
+            '<outline type="rss" text="New Public" xmlUrl="https://pub.example.com/rss.xml" category="时政宏观"/>'
+            '<outline type="rss" text="Dup Public" xmlUrl="https://pub.example.com/rss.xml" category="时政宏观"/>'
+            '</outline>'
+            '<outline text="interest">'
+            '<outline type="rss" text="Bad Local" xmlUrl="http://127.0.0.1/private.xml"/>'
+            '</outline>'
+            '</body></opml>'
+        )
+
+        def resolve_without_write_lock(*_args, **_kwargs):
+            other = sqlite3.connect(str(self.db_path), timeout=0)
+            try:
+                other.execute("BEGIN IMMEDIATE")
+                other.rollback()
+            finally:
+                other.close()
+            return [(2, 1, 6, "", ("93.184.216.34", 443))]
+
+        with mock.patch("briefing.feeds.socket.getaddrinfo", side_effect=resolve_without_write_lock):
+            r_imp = self._call("POST", "/api/briefing/feeds", body={"action": "import_opml", "opml": opml_in})
+        self.assertEqual(r_imp.status, 200, r_imp.json_body())
+        body = r_imp.json_body()
+        self.assertEqual((body["total_parsed"], body["imported"], body["skipped"]), (2, 1, 0))
+        self.assertEqual(len(body["failed"]), 1)
+
+        with mock.patch("briefing.feeds.socket.getaddrinfo", side_effect=resolve_without_write_lock):
+            r_dup = self._call("POST", "/api/briefing/feeds", body={"action": "import_opml", "opml": opml_in})
+        self.assertEqual((r_dup.json_body()["imported"], r_dup.json_body()["skipped"]), (0, 1))
+
+    def test_get_briefing_threads_groups_by_key_and_topic_and_validates_days(self) -> None:
+        today = datetime.date.today()
+        d1 = (today - datetime.timedelta(days=2)).isoformat()
+        d2 = (today - datetime.timedelta(days=1)).isoformat()
+        with write_tx(self.db_path) as conn:
+            conn.execute(
+                "INSERT INTO briefing_runs (brief_date, trigger_source, status, started_at, lease_expires_at) VALUES (?, 'manual', 'ready', ?, ?)",
+                (d1, f"{d1}T01:00:00Z", f"{d1}T01:05:00Z"),
+            )
+            r1 = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO briefing_runs (brief_date, trigger_source, status, started_at, lease_expires_at) VALUES (?, 'manual', 'ready', ?, ?)",
+                (d2, f"{d2}T01:00:00Z", f"{d2}T01:05:00Z"),
+            )
+            r2 = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, thread_key, payload_json, created_at) "
+                "VALUES (?, ?, 0, 'public', 'AI Regulation Wave 1', 'ai-reg', ?, ?)",
+                (r1, d1, json.dumps({"domain": "时政宏观", "phenomenon": "EU draft", "sources": [{}], "books": [{"title": "Book A"}]}), f"{d1}T01:00:00Z"),
+            )
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, thread_key, payload_json, created_at) "
+                "VALUES (?, ?, 0, 'interest', 'AI Regulation Wave 2', 'ai-reg', ?, ?)",
+                (r2, d2, json.dumps({"domain": "AI工程科技", "phenomenon": "US EO", "sources": [{}, {}], "books": [{"title": "Book B"}]}), f"{d2}T01:00:00Z"),
+            )
+            conn.execute(
+                "INSERT INTO daily_briefings (run_id, brief_date, slot_index, slot_type, topic, thread_key, payload_json, created_at) "
+                "VALUES (?, ?, 1, 'interest', 'Solo Topic', '', ?, ?)",
+                (r2, d2, json.dumps({"domain": "科学心理", "phenomenon": "Single", "sources": [], "books": []}), f"{d2}T01:00:00Z"),
+            )
+
+        bad = self._call("GET", "/api/briefing/threads", qs={"days": ["0"]})
+        self.assertEqual((bad.status, bad.json_body()["code"]), (400, "briefing_invalid_days"))
+
+        ok = self._call("GET", "/api/briefing/threads", qs={"days": ["7"]})
+        self.assertEqual(ok.status, 200)
+        data = ok.json_body()
+        self.assertEqual(data["thread_count"], 2)
+        top = data["threads"][0]
+        self.assertEqual((top["thread_key"], top["count"], top["book_count"]), ("ai-reg", 2, 2))
+        self.assertEqual(top["domains"], ["AI工程科技", "时政宏观"])
+        self.assertIn("跨越", top["diff_summary"])
+
 
 if __name__ == "__main__":
     unittest.main()

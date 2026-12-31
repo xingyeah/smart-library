@@ -437,3 +437,24 @@ def handle_post_briefing_feedback(handler: Any, qs: Dict[str, List[str]], body: 
             (brief_date, slot_index, topic, signal, note, now_iso),
         )
     send_json(handler, {"ok": True, "feedback": {"brief_date": brief_date, "slot_index": slot_index, "topic": topic, "signal": signal, "note": note, "updated_at": now_iso}})
+
+
+def handle_get_briefing_threads(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """GET /api/briefing/threads: Aggregate cross-day briefing topics by thread_key/topic."""
+    from briefing import threads as thread_mod
+
+    raw_days = (qs.get("days") or ["30"])[0]
+    try:
+        days = int(raw_days)
+    except (TypeError, ValueError):
+        send_problem(handler, _problem(400, "briefing_invalid_days", "Invalid days parameter", "days must be an integer in [1, 180]."))
+        return
+    if days < 1 or days > thread_mod.MAX_THREAD_DAYS:
+        send_problem(handler, _problem(400, "briefing_invalid_days", "days out of range", f"days must be in [1, {thread_mod.MAX_THREAD_DAYS}]."))
+        return
+    conn = get_conn()
+    try:
+        payload = thread_mod.aggregate_threads(conn, days=days)
+    finally:
+        conn.close()
+    send_json(handler, payload)
