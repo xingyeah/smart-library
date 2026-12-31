@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 import config
 from database import DB_PATH, get_conn, write_tx
 from briefing import feeds as feed_mod
-from briefing import fetch as fetch_mod, gmail_imap, select, wishlist
+from briefing import fetch as fetch_mod, gmail_imap, opml as opml_mod, select, wishlist
 from briefing.fetch import _utc_iso
 from http_api.handlers.briefing import _problem
 from http_api.responses import send_json, send_problem
@@ -97,6 +97,36 @@ def _feed_action_update_min_chars(handler: Any, feed_id: int, body: Dict[str, An
     send_json(handler, {"ok": True, "feed": _redact_feed(updated)})
 
 
+def handle_get_briefing_feeds_opml(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """GET /api/briefing/feeds/opml: Export non-Gmail briefing feeds as OPML 2.0 XML."""
+    conn = get_conn()
+    try:
+        items = feed_mod.list_feeds(conn)
+    finally:
+        conn.close()
+    xml_bytes = opml_mod.export_opml(items).encode("utf-8")
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/xml; charset=utf-8")
+    handler.send_header("Content-Disposition", 'attachment; filename="briefing-feeds.opml"')
+    handler.send_header("Content-Length", str(len(xml_bytes)))
+    handler.end_headers()
+    handler.wfile.write(xml_bytes)
+
+
+def _feed_action_import_opml(handler: Any, body: Dict[str, Any]) -> None:
+    raw_opml = body.get("opml")
+    pool = str(body.get("pool") or "interest").strip()
+    if not isinstance(raw_opml, str) or not raw_opml.strip():
+        send_problem(handler, _problem(400, "briefing_invalid_opml", "Missing OPML content", "Provide non-empty 'opml' XML text."))
+        return
+    try:
+        result = opml_mod.import_opml(DB_PATH, raw_opml, default_pool=pool)
+    except ValueError as exc:
+        send_problem(handler, _problem(400, "briefing_invalid_opml", "Invalid OPML", str(exc)))
+        return
+    send_json(handler, {"ok": True, **result})
+
+
 def _feed_action_delete(handler: Any, feed_id: int) -> None:
     try:
         with write_tx(DB_PATH) as conn:
@@ -118,6 +148,9 @@ def handle_post_briefing_feeds(handler: Any, qs: Dict[str, List[str]], body: Dic
         return
     if action == "test_gmail":
         _feed_action_test_gmail(handler, body)
+        return
+    if action == "import_opml":
+        _feed_action_import_opml(handler, body)
         return
     if action not in ("toggle", "update_min_chars", "delete"):
         send_problem(handler, _problem(400, "briefing_invalid_feed_action", "Unknown feed action", f"Unsupported action={action!r}."))

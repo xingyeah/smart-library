@@ -1,6 +1,7 @@
 // Side drawer / mobile bottom-sheet panel for Daily Briefing settings (archives, feeds, memory).
 import { escapeHtml, showMobileNotice } from './utils.js';
 import { domainBadgeHtml } from './briefing_view.js';
+import { opmlControlsHtml } from './briefing_opml.js';
 export { buildBannersHtml, buildBriefingMarkdown, buildDossierBodyHtml, buildMissingControlHtml } from './briefing_view.js';
 
 /** @type {{ onSelectDate?: (dateStr: string) => void, onBackToday?: () => void, onReconciled?: () => void }} */
@@ -150,6 +151,7 @@ function feedsBlockHtml(feeds, proxyConfigured) {
       </div>
       <button type="submit" class="btn btn-primary" style="font-size:13px;">添加 RSS 源</button>
     </form>
+    ${opmlControlsHtml()}
   </div>`;
 }
 

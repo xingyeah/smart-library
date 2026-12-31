@@ -71,6 +71,7 @@ import {
   briefingAddFeed, briefingAddGmail, briefingBackToday, briefingDeleteFeed, briefingReconcileWishlist, briefingResetMemory,
   briefingSaveMemory, briefingSelectArchive, briefingTestGmail, briefingToggleFeed, briefingUpdateFeedMinChars,
 } from './briefing_panel.js';
+import { briefingImportOpml } from './briefing_opml.js';
 import {
   closeBriefingHistory, openBriefingHistory, openHistoryRun, setBriefingHistoryFilter,
 } from './briefing_history.js';
@@ -148,7 +149,7 @@ Object.assign(window, {
   selectBriefingSlot, onBriefingCenterScroll, toggleBriefingRead, switchBriefingRailTab,
   toggleBriefingBookWant, submitBriefingFeedback, addBriefingWishlist,
   toggleBriefingAnchor, briefingSelectArchive, briefingBackToday, briefingAddFeed,
-  briefingToggleFeed, briefingUpdateFeedMinChars, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory, briefingReconcileWishlist, briefingAddGmail, briefingTestGmail,
+  briefingToggleFeed, briefingUpdateFeedMinChars, briefingDeleteFeed, briefingSaveMemory, briefingResetMemory, briefingReconcileWishlist, briefingAddGmail, briefingTestGmail, briefingImportOpml,
   openBriefingHistory, closeBriefingHistory, setBriefingHistoryFilter, openHistoryRun,
 });
 
