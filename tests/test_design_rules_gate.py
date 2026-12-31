@@ -39,9 +39,6 @@ KNOWN_VIOLATIONS: Dict[str, Dict[str, int]] = {
     "glow, a box-shadow without offset": {"home.css": 1},
     "old indigo accent": {"reader.css": 2},
     MOBILE_BACKDROP_BLUR: {"main.css": 1, "main_refinements.css": 2},
-    MISSING_FOCUS_VISIBLE: {
-        "main_grid.css": 1, "reader.css": 1, "reader_bilingual.css": 1, "reader_mobile.css": 1, "tonight.css": 1,
-    },
     SMALL_FONT: {
         "briefing.css": 9, "briefing_panel.js": 5, "home.css": 16, "index.html": 6, "reader.css": 1, "reader.js": 1,
         "reader_bilingual.js": 1, "reader_mobile.css": 2, "reader_pdf.js": 1, "reader_toc.js": 1,

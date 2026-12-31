@@ -411,3 +411,8 @@
 .hidden {
   display: none !important;
 }
+
+:is(.btn, .btn-icon, .page-btn, .page-ellipsis, .textarea-lg, .book-card):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}

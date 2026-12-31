@@ -351,3 +351,8 @@
   }
 }
 body.pdf-splitting { cursor: col-resize; user-select: none; }
+
+:is(.m-icon-btn, .m-text-btn, .m-tab-btn, .m-fab, .m-pill, .m-swatch, .m-menu button, .m-menu a):focus-visible {
+  outline: 2px solid var(--r-accent);
+  outline-offset: 2px;
+}

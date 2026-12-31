@@ -67,3 +67,8 @@
 
 /* The undo toast sits above the ask bar instead of on top of it */
 @media (max-width: 768px) { .undo-toast { bottom: 84px; } }
+
+#view-tonight :is(button, input, .tonight-now-title, .tonight-cover-now):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}

@@ -442,3 +442,8 @@
   font-style: italic;
   font-size: 13.5px;
 }
+
+.reader-overlay :is(.reader-toc-item, .reader-selection-btn, .trans-action-icon-btn, .reader-toc-search input):focus-visible {
+  outline: 2px solid var(--r-accent);
+  outline-offset: 2px;
+}
