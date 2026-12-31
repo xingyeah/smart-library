@@ -1,7 +1,7 @@
 # Design: e-ink mode for the Android app
 
 Status: confirmed in a three-round interview on 2026-12-25, implemented in app version 1.4
-Extends: `docs/designs/android-app.md`. Look and colours: the 墨水屏 section of `DESIGN.md`.
+Extends: [ADR 0005](../adr/0005-android-webview-shell-and-fetch-bridge-for-post.md). Look and colours: the E-Ink rule in `DESIGN.md`.
 
 ## Problem
 The Android app scrolls continuously, animates, and uses greys and tints. On an e-ink screen every scroll step and

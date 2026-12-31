@@ -161,8 +161,7 @@ def load_library_data() -> Tuple[EvalData, int]:
 
 
 def nearest_liked_scorer(matrix: np.ndarray, train_rows: np.ndarray, train_categories: List[str]) -> np.ndarray:
-    """The scoring phase 2 of 推荐算法重构实施计划.md moves recommend_by_interests to: the mean centred cosine to
-    the nearest liked books (search/taste.py)."""
+    """The scoring recommend_by_interests uses: the mean centred cosine to the nearest liked books (search/taste.py)."""
     return nearest_source_scores(matrix, matrix[train_rows], NEAREST_LIKED_BOOKS).scores
 
 

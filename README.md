@@ -212,6 +212,7 @@ DeepSeek 相关的离线工具：
 - [GLOSSARY.md](GLOSSARY.md)：核心业务领域术语词表
 - [docs/adr/](docs/adr/)：关键架构决策记录（SQLite 写串行化、零构建 `checkJs`、后台 `jobs` 解耦、iOS/Android 原生代理与离线存储、早报双池与锚定、Android 内嵌 Tailscale）
 - [docs/designs/eink-mode.md](docs/designs/eink-mode.md)：电子墨水屏模式设计契约
+- [同书归并与误合并拆分方案.md](同书归并与误合并拆分方案.md)：怎么判断两个文件是不是同一本书
 
 ## 许可
 
