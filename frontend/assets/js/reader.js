@@ -7,11 +7,13 @@ import { cleanupPdfReader, initPdfImageReader, initPdfReaderEngine } from './rea
 import {
   hideReaderSelectionBubble, hideReaderTransPopover, showReaderTransPopover,
 } from './reader_translate.js';
+import { scrollAtOnce } from './reader_pdf_view.js';
 import { extractPdfPageParagraphs, toggleHtmlBilingualMode, translatePdfPage } from './reader_bilingual.js';
 import { applyTransOnly } from './reader_trans_only.js';
 import { onMobileReaderLoaded, openMobileSheet } from './reader_mobile.js';
 import { readerHooks } from './reader_hooks.js';
-import { flushReaderProgress, saveReaderProgress } from './reader_progress.js';
+import { completePendingProgress, flushReaderProgress, saveReaderProgress } from './reader_progress.js';
+import { scrollToWords } from './reader_words.js';
 import { forgetOpenBook, rememberOpenBook } from './reader_restore.js';
 import {
   cleanupHtmlScrollSpy, initHtmlScrollSpy, renderReaderTocList, scrollToReaderAnchor, stepReaderChapter,
@@ -47,6 +49,7 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
   const resume = chapterIdx === null || chapterIdx === undefined;
   chapterIdx = resume ? null : (parseInt(chapterIdx, 10) || 0);
   if (readerState.bookId !== bookId) flushReaderProgress();
+  else completePendingProgress();
 
   // On an e-ink screen the old chapter stays until the new one is here: a waiting message is one more refresh
   const isKeepingScreen = isEinkMode() && readerState.isOpen && readerState.bookId === bookId;
@@ -165,17 +168,21 @@ export async function openOnlineReader(bookId, chapterIdx = null, anchor = '', t
       }
 
       const sp = readerState.savedPos;
-      const startOffset = sp && sp.chapter_idx === curIdx ? (sp.offset || 0) : 0;
+      const isSavedChapter = Boolean(sp && sp.chapter_idx === curIdx);
+      const startOffset = isSavedChapter ? (sp.offset || 0) : 0;
+      const startWords = isSavedChapter ? (sp.text || '') : '';
       saveReaderProgress(bookId, curIdx, chapTitle, null, startOffset, true);
 
       if (anchor || targetTitle) {
         setTimeout(() => scrollToReaderAnchor(anchor, targetTitle), 40);
         setTimeout(() => scrollToReaderAnchor(anchor, targetTitle), 220);
-      } else if (startOffset > 0) {
+      } else if (startOffset > 0 || startWords) {
         // Images load after the text and change the height; set the spot again once they settle
-        const toOffset = () => { scrollEl.scrollTop = startOffset * chapterScrollSpan(); };
-        setTimeout(toOffset, 40);
-        setTimeout(toOffset, 400);
+        const toSavedPlace = () => scrollAtOnce(() => {
+          if (!scrollToWords(startWords, startOffset)) scrollEl.scrollTop = startOffset * chapterScrollSpan();
+        });
+        setTimeout(toSavedPlace, 40);
+        setTimeout(toSavedPlace, 400);
       } else {
         scrollEl.scrollTop = 0;
       }

@@ -46,7 +46,8 @@
 | `GET /api/books/<id>/similar` | 语义相近的书。和详情分开取，详情可以先显示 |
 | `POST /api/books/<id>/meta` | 修改书名、作者、分类、简介、标签，以及标记：`reading_status`（`unread`、`want`、`reading`、`read`）、`is_favorite`、`user_rating`（0 到 5，截到范围内）。只改请求体里出现的字段 |
 | `POST /api/books/batch_meta` | 一次给多本书设标记：`{"items": [{"id": 1, "reading_status": "read", "is_favorite": true}]}` |
-| `POST /api/books/<id>/progress` | 保存阅读进度，字段：`progress`、`chapter_idx`、`offset`、`pdf_page`、`label`、`opened_at` |
+| `POST /api/books/<id>/progress` | 保存阅读进度，字段：`progress`、`chapter_idx`、`offset`、`pdf_page`、`label`、`opened_at`，以及 `text`（屏幕上最前面的一小段原文，换个排版也能找回这个位置） |
+| `POST /api/reading/sync` | 和 KOReader 互换阅读进度，一次最多 200 本：`{"books": [{"id": 1, "size": 文件字节数, "read_at": 毫秒, "place": …, "is_finished": true, "marked_at": 毫秒}]}`。`place` 是 `{"page", "pages"}`（PDF）或 `{"source", "text", "offset"}`（EPUB，`source` 是章节文件名），读过之后才带；`is_finished` 改过之后才带。返回每本书的 `progress`、`read_at`、`is_finished`，别处读得更新时还有 `place`；书库里没有这个编号或文件大小不符时返回 `is_unknown` |
 | `POST /api/books/<id>/enrich_refresh` | 让 DeepSeek 按书的目录和正文重新生成分类和简介（花钱） |
 | `POST /api/books/<id>/delete` | 软删除：书从书架、搜索和推荐里消失，文件搬到 `removed_books_dir`。`confirmed_file_ids` 用来确认哪些文件可以搬走 |
 

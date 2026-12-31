@@ -11,6 +11,7 @@ from typing import Any, Dict, List
 from config import COVERS_DIR, DATA_DIR
 from database import get_conn
 from http_api.responses import send_json, send_range_stream
+from reading_sync import SyncError, parse_items, sync_books
 from reader import (
     extract_book_reader_content,
     get_epub_asset_bytes,
@@ -49,6 +50,16 @@ def handle_get_reader_content(
     res = extract_book_reader_content(row, chapter_idx=chapter_idx)
     res["saved_pos"] = saved_pos
     send_json(handler, res)
+
+
+def handle_post_reading_sync(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
+    """POST /api/reading/sync: Exchange reading progress with KOReader, see reading_sync."""
+    try:
+        items = parse_items(body.get("books"))
+    except ValueError as error:
+        send_json(handler, {"ok": False, "error": str(error)}, 400)
+        return
+    send_json(handler, {"ok": True, "books": sync_books(items)})
 
 
 def handle_get_epub_asset(

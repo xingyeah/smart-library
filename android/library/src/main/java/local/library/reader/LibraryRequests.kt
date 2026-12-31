@@ -3,15 +3,18 @@ package local.library.reader
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.SystemClock
 import android.util.Log
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,6 +23,12 @@ import org.json.JSONObject
 private const val LOG_TAG = "LibraryRequests"
 /** The tunnel costs battery, so it stops this long after the last request. */
 private const val IDLE_MS = 180_000L
+/** The same after a request that others seldom follow, like the reading progress when a book is closed. */
+private const val SHORT_IDLE_MS = 10_000L
+private const val SYNC_PATH = "/api/reading/sync"
+/** `route=direct` in the query: the request is not worth starting the tunnel, or keeping it. */
+private const val ROUTE_PARAMETER = "route"
+private const val DIRECT_ROUTE = "direct"
 /** Answers nobody came for, because the book was closed meanwhile, are dropped beyond this number. */
 private const val MAX_WAITING_ANSWERS = 16
 
@@ -43,27 +52,41 @@ class LibraryRequests private constructor(context: Context) {
     private var clientConfig: ServerConfig? = null
     @Volatile private var checkedNetwork: Network? = null
     private var idleJob: Job? = null
+    private var idleAt = 0L
+    private val runningJobs: MutableSet<Job> = ConcurrentHashMap.newKeySet()
 
     /** Sends [body] as JSON and returns the number under which the answer can be taken. */
     fun post(path: String, body: String): Int {
         val id = lastId.incrementAndGet()
-        remoteAccess.start(this)
-        restartIdleTimer()
-        scope.launch {
-            val answer = send(ProxyRequest("POST", path, body.toByteArray(), mapOf("Content-Type" to "application/json")))
-            keep(id, answer)
-            restartIdleTimer()
+        val request = ProxyRequest("POST", path, body.toByteArray(), mapOf("Content-Type" to "application/json"))
+        val isDirectOnly = request.query(ROUTE_PARAMETER) == DIRECT_ROUTE
+        val idleMs = if (request.path == SYNC_PATH) SHORT_IDLE_MS else IDLE_MS
+        if (!isDirectOnly) {
+            remoteAccess.start(this)
+            restartIdleTimer(idleMs)
         }
+        val job = scope.launch {
+            keep(id, if (isDirectOnly) sendDirectly(request) else send(request))
+            if (!isDirectOnly) restartIdleTimer(idleMs)
+        }
+        runningJobs += job
+        job.invokeOnCompletion { runningJobs -= job }
         return id
     }
 
     /** `{"status", "body"}` or `{"failure"}` as JSON, once; null while the answer is not there. */
     fun takeAnswer(id: Int): String? = synchronized(answers) { answers.remove(id) }
 
-    /** For when KOReader leaves the screen: the tunnel does not wait for the idle time. */
+    /** For when KOReader leaves the screen: the tunnel waits for what is under way, but not for the idle time. */
     fun release() {
-        synchronized(this) { idleJob?.cancel() }
-        remoteAccess.stop(this)
+        scope.launch {
+            runningJobs.toList().joinAll()
+            synchronized(this@LibraryRequests) {
+                idleJob?.cancel()
+                idleAt = 0
+            }
+            remoteAccess.stop(this@LibraryRequests)
+        }
     }
 
     private fun keep(id: Int, answer: String) = synchronized(answers) {
@@ -71,12 +94,22 @@ class LibraryRequests private constructor(context: Context) {
         if (answers.size > MAX_WAITING_ANSWERS) answers.remove(answers.keys.first())
     }
 
-    private fun restartIdleTimer() = synchronized(this) {
+    /** Never shortens the time that an earlier request has asked for. */
+    private fun restartIdleTimer(idleMs: Long) = synchronized(this) {
+        idleAt = maxOf(idleAt, SystemClock.elapsedRealtime() + idleMs)
         idleJob?.cancel()
         idleJob = scope.launch {
-            delay(IDLE_MS)
+            delay(idleAt - SystemClock.elapsedRealtime())
             remoteAccess.stop(this@LibraryRequests)
         }
+    }
+
+    /** Only where the server is known to answer without the tunnel. */
+    private suspend fun sendDirectly(request: ProxyRequest): String {
+        val client = routeLock.withLock { currentClient() ?: return failed(RequestFailure.NOT_CONNECTED) }
+        val isDirect = connectivityManager.activeNetwork.let { it != null && it == checkedNetwork } &&
+            !isTailnetAddress(client.activeBaseUrl)
+        return if (isDirect) send(request) else failed(RequestFailure.UNREACHABLE)
     }
 
     private suspend fun send(request: ProxyRequest): String {

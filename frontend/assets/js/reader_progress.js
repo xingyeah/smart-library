@@ -1,4 +1,5 @@
 import { chapterOffset } from './eink_page.js';
+import { wordsBeingRead } from './reader_words.js';
 import { appState, pdfState, readerState } from './state.js';
 
 // Fine enough to find the same line again in a very long chapter
@@ -14,17 +15,33 @@ export function computeReadProgress(chapterIdx, offset, pdfPage) {
   return Math.min(1, (before + offset * ((ch[chapterIdx] || {}).chars || 0)) / total);
 }
 
+/** `immediate` is for a book that has just opened: it is not at its saved place yet, so that place's words stay. */
 export function saveReaderProgress(bookId, chapterIdx, label, pdfPage = null, offset = 0, immediate = false) {
   chapterIdx = parseInt(chapterIdx, 10) || 0;
+  const saved = readerState.savedPos;
   appState.pendingProgress = {
     bookId,
-    body: { progress: computeReadProgress(chapterIdx, offset, pdfPage), chapter_idx: chapterIdx, offset, pdf_page: pdfPage || null, label: label || '' },
+    isOnScreen: !immediate && readerState.mode !== 'pdf',
+    body: {
+      progress: computeReadProgress(chapterIdx, offset, pdfPage),
+      chapter_idx: chapterIdx, offset, pdf_page: pdfPage || null, label: label || '',
+      text: immediate && saved && saved.chapter_idx === chapterIdx ? saved.text || '' : '',
+    },
   };
   if (immediate) { flushReaderProgress(); return; }
   if (!appState.progressTimer) appState.progressTimer = setTimeout(flushReaderProgress, 5000);  // at most one save per 5 s while reading
 }
 
+/** Reads the words off the screen, which is slow to do at each scroll. Call it before the text is replaced. */
+export function completePendingProgress() {
+  const p = appState.pendingProgress;
+  if (!p || !p.isOnScreen) return;
+  p.body.text = wordsBeingRead();
+  p.isOnScreen = false;
+}
+
 export function flushReaderProgress() {
+  completePendingProgress();
   clearTimeout(appState.progressTimer);
   appState.progressTimer = null;
   const p = appState.pendingProgress;

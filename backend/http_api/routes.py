@@ -56,6 +56,7 @@ def _add_post_routes(router: Router) -> None:
     router.add("POST", r"/api/interests/config", recommend.handle_post_interests_config)
     router.add("POST", r"/api/recommend/interests/ai", recommend.handle_post_interests_ai)
     router.add("POST", r"/api/books/(?P<book_id>\d+)/progress", books.handle_post_book_progress)
+    router.add("POST", r"/api/reading/sync", reading.handle_post_reading_sync)
     router.add("POST", r"/api/books/(?P<book_id>\d+)/meta", books.handle_post_book_meta)
     router.add("POST", r"/api/books/batch_meta", marks.handle_post_batch_meta)
     router.add("POST", r"/api/skips", tonight.handle_post_skip)

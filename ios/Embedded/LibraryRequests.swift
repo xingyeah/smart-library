@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UIKit
 
 /// Sends requests to the library server for a book that is open in KOReader, whose code cannot be called back.
 /// It uses the server that was connected on the library page. `post` returns at once; the caller asks for the answer
@@ -41,11 +42,25 @@ final class LibraryRequests {
         let id = lastID
         let request = ProxyRequest(method: "POST", pathAndQuery: path, body: Data(body.utf8),
                                    headers: ["Content-Type": "application/json"])
+        let endBackgroundWork = Self.beginBackgroundWork()
         Task {
+            defer { endBackgroundWork() }
             answers.append((id, Self.json(await send(request))))
             if answers.count > Self.maxWaitingAnswers { answers.removeFirst() }
         }
         return id
+    }
+
+    /// The last progress is sent while the app leaves the screen, where iOS would stop it at once. Returns the action
+    /// for the end of the work; iOS ends an app that does not call it when the time is up.
+    private static func beginBackgroundWork() -> @MainActor () -> Void {
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end: @MainActor () -> Void = {
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { end() } }
+        return end
     }
 
     /// `{"status", "body"}` or `{"failure"}` as JSON, once; nil while the answer is not there.

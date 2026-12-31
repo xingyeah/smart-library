@@ -228,9 +228,14 @@ function firstPlaceBelow(node, y) {
   return null;
 }
 
+/** The first line or image that reaches below `y`. @returns {Place | null} */
+export function placeBelow(y) {
+  return firstPlaceBelow(chapterBody(), y);
+}
+
 /** The first line or image on the screen. @returns {Place | null} */
 export function placeBeingRead() {
-  return firstPlaceBelow(chapterBody(), readingWindow().top);
+  return placeBelow(readingWindow().top);
 }
 
 /** @param {Place} place */

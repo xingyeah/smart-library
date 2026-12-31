@@ -12,6 +12,7 @@ from http_api import state
 from http_api.background import spawn_reindex
 from http_api.responses import send_json
 from ratings import composite_rating
+from reading_position import MAX_LABEL_CHARS, MAX_TEXT_CHARS, SavedPlace, save_place
 from search import ShelfFilters, ShelfQuery, search_shelf
 from search.authors import author_links
 from search.shelf import load_ai_meta
@@ -259,7 +260,8 @@ def handle_post_book_progress(
             "chapter_idx": max(0, int(body.get("chapter_idx") or 0)),
             "offset": min(1.0, max(0.0, float(body.get("offset") or 0))),
             "pdf_page": max(1, int(body["pdf_page"])) if body.get("pdf_page") else None,
-            "label": str(body.get("label") or "")[:80],
+            "label": str(body.get("label") or "")[:MAX_LABEL_CHARS],
+            "text": str(body.get("text") or "")[:MAX_TEXT_CHARS],
         }
         ts = float(body["opened_at"]) / 1000 if body.get("opened_at") else time.time()
     except (TypeError, ValueError):
@@ -269,22 +271,13 @@ def handle_post_book_progress(
     opened = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(min(ts, time.time())))
     conn = get_conn()
     try:
-        cur = conn.execute(
-            "UPDATE books SET last_opened_at = ?, read_progress = COALESCE(?, read_progress), read_pos = ?, "
-            # Opening a book that was not being read marks it as reading: that is a mark, made at this opening.
-            # Listed before reading_status so the CASE sees the status as it was (SQLite evaluates SET in order
-            # against the old row either way)
-            "marked_at = CASE WHEN reading_status IN ('read', 'reading') THEN marked_at ELSE ? END, "
-            "reading_status = CASE WHEN reading_status IN ('read', 'reading') THEN reading_status ELSE 'reading' END "
-            "WHERE id = ? AND (last_opened_at IS NULL OR last_opened_at <= ?)",
-            (opened, prog, json.dumps(pos, ensure_ascii=False), opened, bid, opened),
-        )
+        is_saved = save_place(conn, bid, SavedPlace(pos, prog, opened))
         conn.commit()
     finally:
         conn.close()
-    if cur.rowcount > 0:
+    if is_saved:
         enqueue_book_summary_refresh(bid)
-    send_json(handler, {"ok": True, "updated": cur.rowcount})
+    send_json(handler, {"ok": True, "updated": int(is_saved)})
 
 
 RATING_MAX = 5
