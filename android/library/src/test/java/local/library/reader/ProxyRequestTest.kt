@@ -30,4 +30,10 @@ class ProxyRequestTest {
         assertNull(ProxyRequest("GET", "/covers/42").bookId)
         assertNull(ProxyRequest("GET", "/api/books/abc").bookId)
     }
+
+    @Test
+    fun sendsNoBodyWithoutContent() {
+        assertNull(jsonRequest("GET", "/api/shelf-sync/books", null).body)
+        assertEquals("{}", jsonRequest("POST", "/api/shelf-sync/report", "{}").body?.decodeToString())
+    }
 }

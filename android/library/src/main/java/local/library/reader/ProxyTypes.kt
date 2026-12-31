@@ -68,3 +68,9 @@ class ProxyResponse(val status: Int, val headers: Map<String, String>, val body:
         )
     }
 }
+
+/** Without a [body] none is sent, not even an empty one: HttpURLConnection turns a GET with a body into a POST. */
+internal fun jsonRequest(method: String, path: String, body: String?): ProxyRequest {
+    if (body == null) return ProxyRequest(method, path)
+    return ProxyRequest(method, path, body.toByteArray(), mapOf("Content-Type" to "application/json"))
+}

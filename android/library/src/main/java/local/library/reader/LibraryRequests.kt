@@ -69,8 +69,7 @@ class LibraryRequests private constructor(context: Context) {
 
     private fun request(method: String, path: String, body: String?, allowRemote: Boolean): Int {
         val id = lastId.incrementAndGet()
-        val headers = if (body != null) mapOf("Content-Type" to "application/json") else emptyMap()
-        val req = ProxyRequest(method, path, body?.toByteArray() ?: ByteArray(0), headers)
+        val req = jsonRequest(method, path, body)
         val isQueryDirectOnly = req.query(ROUTE_PARAMETER) == DIRECT_ROUTE
         val useRemote = allowRemote && !isQueryDirectOnly
         val idleMs = if (req.path == SYNC_PATH) SHORT_IDLE_MS else IDLE_MS
