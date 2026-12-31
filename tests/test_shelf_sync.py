@@ -33,6 +33,10 @@ def _insert_book(
     )
 
 
+def _report(device_id, device_name, book_ids):
+    return {"device_id": device_id, "device_name": device_name, "book_ids": book_ids}
+
+
 class ShelfSyncTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -46,12 +50,12 @@ class ShelfSyncTests(unittest.TestCase):
 
     def test_report_is_idempotent_and_preserves_first_source_device(self):
         first = shelf_sync.report_shelf_books(
-            "dev-iphone", "iPhone 16 Pro", [101, 101, 999, 103], db_path=self.db_path, now_ms=1000
+            _report("dev-iphone", "iPhone 16 Pro", [101, 101, 999, 103]), db_path=self.db_path, now_ms=1000
         )
         self.assertEqual(first, {"ok": True, "reported": 1, "server_time": 1000})
 
         second = shelf_sync.report_shelf_books(
-            "dev-ereader", "讯飞阅文", [101, 102], db_path=self.db_path, now_ms=2000
+            _report("dev-ereader", "讯飞阅文", [101, 102]), db_path=self.db_path, now_ms=2000
         )
         self.assertEqual(second, {"ok": True, "reported": 2, "server_time": 2000})
 
@@ -75,7 +79,7 @@ class ShelfSyncTests(unittest.TestCase):
             conn.close()
 
     def test_list_excludes_books_deleted_after_being_reported(self):
-        shelf_sync.report_shelf_books("dev-a", "A", [101, 102], db_path=self.db_path, now_ms=1000)
+        shelf_sync.report_shelf_books(_report("dev-a", "A", [101, 102]), db_path=self.db_path, now_ms=1000)
         with database.write_tx(self.db_path) as conn:
             conn.execute("UPDATE books SET is_deleted = 1 WHERE id = 101")
 
@@ -84,13 +88,13 @@ class ShelfSyncTests(unittest.TestCase):
 
     def test_validation_rejects_bad_payloads(self):
         with self.assertRaises(shelf_sync.ShelfSyncError):
-            shelf_sync.report_shelf_books("", "A", [101], db_path=self.db_path)
+            shelf_sync.report_shelf_books(_report("", "A", [101]), db_path=self.db_path)
         with self.assertRaises(shelf_sync.ShelfSyncError):
-            shelf_sync.report_shelf_books("dev-a", "A", "101", db_path=self.db_path)
+            shelf_sync.report_shelf_books(_report("dev-a", "A", "101"), db_path=self.db_path)
         with self.assertRaises(shelf_sync.ShelfSyncError):
-            shelf_sync.report_shelf_books("dev-a", "A", [0], db_path=self.db_path)
+            shelf_sync.report_shelf_books(_report("dev-a", "A", [0]), db_path=self.db_path)
         with self.assertRaises(shelf_sync.ShelfSyncError):
-            shelf_sync.report_shelf_books("dev-a", "A", [True], db_path=self.db_path)
+            shelf_sync.report_shelf_books(_report("dev-a", "A", [True]), db_path=self.db_path)
 
     def test_http_handlers_return_400_on_error_and_200_on_success(self):
         captured = []

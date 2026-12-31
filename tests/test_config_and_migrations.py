@@ -8,6 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from config import BASE_DIR, _resolve_dir, load_runtime_config
 from database import get_conn, init_db
+from migrations import _MIGRATIONS
+
+LATEST_VERSION = _MIGRATIONS[-1][0]
 
 
 class ConfigAndMigrationsTest(unittest.TestCase):
@@ -59,7 +62,7 @@ class ConfigAndMigrationsTest(unittest.TestCase):
                     apply_migrations(conn)
                     conn.commit()
                     self.assertEqual(dict(conn.execute("SELECT id, marked_at FROM books").fetchall()), expected)
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 16)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], LATEST_VERSION)
             finally:
                 conn.close()
 
@@ -70,7 +73,7 @@ class ConfigAndMigrationsTest(unittest.TestCase):
             conn = get_conn(db_file)
             try:
                 version = conn.execute("PRAGMA user_version").fetchone()[0]
-                self.assertEqual(version, 16)
+                self.assertEqual(version, LATEST_VERSION)
                 indexes = {r["name"] for r in conn.execute("PRAGMA index_list(books)").fetchall()}
                 self.assertIn("idx_books_category_classic", indexes)
                 bf_cols = {r["name"] for r in conn.execute("PRAGMA table_info(book_files)").fetchall()}

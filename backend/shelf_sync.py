@@ -61,17 +61,18 @@ def _normalize_book_ids(raw: Any) -> List[int]:
 
 
 def report_shelf_books(
-    device_id: Any,
-    device_name: Any,
-    book_ids: Any,
+    report: Dict[str, Any],
     *,
     db_path: Path = DB_PATH,
     now_ms: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Record downloaded library book IDs in the global sync pool (idempotent upsert)."""
-    norm_device_id = _normalize_device_id(device_id)
-    norm_device_name = _normalize_device_name(device_name)
-    norm_book_ids = _normalize_book_ids(book_ids)
+    """Record downloaded library book IDs in the global sync pool (idempotent upsert).
+
+    `report` is the client's unchecked payload: device_id, device_name, book_ids. Raises ShelfSyncError if invalid.
+    """
+    norm_device_id = _normalize_device_id(report.get("device_id"))
+    norm_device_name = _normalize_device_name(report.get("device_name"))
+    norm_book_ids = _normalize_book_ids(report.get("book_ids"))
     timestamp = _now_ms(now_ms)
 
     if not norm_book_ids:

@@ -12,11 +12,7 @@ def handle_get_shelf_sync_books(handler: Any, qs: Dict[str, List[str]], body: Di
 def handle_post_shelf_sync_report(handler: Any, qs: Dict[str, List[str]], body: Dict[str, Any]) -> None:
     """POST /api/shelf-sync/report: record downloaded library book IDs from a KOReader client."""
     try:
-        result = report_shelf_books(
-            device_id=body.get("device_id"),
-            device_name=body.get("device_name"),
-            book_ids=body.get("book_ids"),
-        )
+        result = report_shelf_books(body)
     except ShelfSyncError as error:
         send_json(handler, {"ok": False, "error": str(error)}, 400)
         return
