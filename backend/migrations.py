@@ -423,6 +423,24 @@ def _migrate_v16(conn: sqlite3.Connection) -> None:
     conn.execute("UPDATE briefing_feeds SET is_enabled = 1 WHERE name = 'Noema Magazine'")
 
 
+def _migrate_v17(conn: sqlite3.Connection) -> None:
+    """Global bookshelf sync pool shared across KOReader clients."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shelf_sync_books (
+            book_id INTEGER PRIMARY KEY,
+            added_by_device_id TEXT NOT NULL,
+            added_by_device_name TEXT NOT NULL,
+            added_at INTEGER NOT NULL,
+            last_reported_at INTEGER NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shelf_sync_books_added_at ON shelf_sync_books(added_at DESC)"
+    )
+
+
 _MIGRATIONS = [
     (1, _migrate_v1),
     (2, _migrate_v2),
@@ -440,6 +458,7 @@ _MIGRATIONS = [
     (14, _migrate_v14),
     (15, _migrate_v15),
     (16, _migrate_v16),
+    (17, _migrate_v17),
 ]
 
 

@@ -3,12 +3,15 @@ package local.library.reader
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.Build
+import android.os.Environment
 import android.os.SystemClock
 import android.util.Log
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -47,6 +51,8 @@ class LibraryRequests private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lastId = AtomicInteger()
     private val answers = LinkedHashMap<Int, String>()
+    private val downloadStates = ConcurrentHashMap<Int, JSONObject>()
+    private val downloadJobs = ConcurrentHashMap<Int, Job>()
     private val routeLock = Mutex()
     private var client: ServerClient? = null
     private var clientConfig: ServerConfig? = null
@@ -56,18 +62,26 @@ class LibraryRequests private constructor(context: Context) {
     private val runningJobs: MutableSet<Job> = ConcurrentHashMap.newKeySet()
 
     /** Sends [body] as JSON and returns the number under which the answer can be taken. */
-    fun post(path: String, body: String): Int {
+    fun post(path: String, body: String): Int = request("POST", path, body, allowRemote = true)
+
+    /** Sends a GET request; when [allowRemote] is false, only direct LAN addresses are tried without starting tsnet. */
+    fun get(path: String, allowRemote: Boolean = true): Int = request("GET", path, null, allowRemote)
+
+    private fun request(method: String, path: String, body: String?, allowRemote: Boolean): Int {
         val id = lastId.incrementAndGet()
-        val request = ProxyRequest("POST", path, body.toByteArray(), mapOf("Content-Type" to "application/json"))
-        val isDirectOnly = request.query(ROUTE_PARAMETER) == DIRECT_ROUTE
-        val idleMs = if (request.path == SYNC_PATH) SHORT_IDLE_MS else IDLE_MS
-        if (!isDirectOnly) {
+        val headers = if (body != null) mapOf("Content-Type" to "application/json") else emptyMap()
+        val req = ProxyRequest(method, path, body?.toByteArray() ?: ByteArray(0), headers)
+        val isQueryDirectOnly = req.query(ROUTE_PARAMETER) == DIRECT_ROUTE
+        val useRemote = allowRemote && !isQueryDirectOnly
+        val idleMs = if (req.path == SYNC_PATH) SHORT_IDLE_MS else IDLE_MS
+        if (useRemote) {
             remoteAccess.start(this)
             restartIdleTimer(idleMs)
         }
         val job = scope.launch {
-            keep(id, if (isDirectOnly) sendDirectly(request) else send(request))
-            if (!isDirectOnly) restartIdleTimer(idleMs)
+            val answer = if (isQueryDirectOnly) sendDirectly(req) else send(req, allowRemote = useRemote)
+            keep(id, answer)
+            if (useRemote) restartIdleTimer(idleMs)
         }
         runningJobs += job
         job.invokeOnCompletion { runningJobs -= job }
@@ -76,6 +90,41 @@ class LibraryRequests private constructor(context: Context) {
 
     /** `{"status", "body"}` or `{"failure"}` as JSON, once; null while the answer is not there. */
     fun takeAnswer(id: Int): String? = synchronized(answers) { answers.remove(id) }
+
+    /**
+     * Downloads a library book atomically into `Books/my-smart-library/<bookId>.<format>` and saves its
+     * `custom_metadata.lua`. Poll progress with [pollDownload] and abort with [cancelDownload].
+     */
+    fun downloadBook(bookId: Int, formatName: String, title: String, author: String): Int {
+        val id = lastId.incrementAndGet()
+        downloadStates[id] = JSONObject().put("status", "downloading").put("progress", 0)
+        remoteAccess.start(this)
+        restartIdleTimer(IDLE_MS)
+        val job = scope.launch {
+            runDownload(id, bookId, formatName, title, author)
+            restartIdleTimer(IDLE_MS)
+        }
+        downloadJobs[id] = job
+        return id
+    }
+
+    /** Returns live download status JSON; removes the entry once it reaches a terminal state. */
+    fun pollDownload(id: Int): String? {
+        val state = downloadStates[id] ?: return null
+        val status = state.optString("status")
+        if (status != "downloading") {
+            downloadStates.remove(id)
+            downloadJobs.remove(id)
+        }
+        return state.toString()
+    }
+
+    fun cancelDownload(id: Int) {
+        downloadJobs.remove(id)?.cancel()
+        downloadStates[id] = JSONObject().put("status", "cancelled")
+    }
+
+    fun hasActiveDownloads(): Boolean = downloadJobs.values.any { it.isActive }
 
     /** For when KOReader leaves the screen: the tunnel waits for what is under way, but not for the idle time. */
     fun release() {
@@ -86,6 +135,64 @@ class LibraryRequests private constructor(context: Context) {
                 idleAt = 0
             }
             remoteAccess.stop(this@LibraryRequests)
+        }
+    }
+
+    private suspend fun runDownload(id: Int, bookId: Int, formatName: String, title: String, author: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            downloadStates[id] = JSONObject().put("status", "error").put("error", "请先授予「所有文件访问权限」")
+            return
+        }
+        val activeClient = routeLock.withLock { currentClient() }
+        if (activeClient == null) {
+            downloadStates[id] = JSONObject().put("status", "error").put("error", "尚未连接书库服务器")
+            return
+        }
+        if (!routeLock.withLock { hasRoute(activeClient, allowRemote = true) }) {
+            downloadStates[id] = JSONObject().put("status", "error").put("error", "无法连接书库服务器")
+            return
+        }
+        val format = KoreaderFormat.of(formatName)
+        if (format == null) {
+            downloadStates[id] = JSONObject().put("status", "error").put("error", "暂不支持 ${formatName.uppercase()} 格式")
+            return
+        }
+        val store = KoreaderBookStore(KoreaderOpener.defaultDir())
+        try {
+            saveBookMetadata(store, bookId, title, author)
+            var lastReportedPct = 0
+            val file = runInterruptible {
+                store.ensureDownloaded(bookId, format) { tmp ->
+                    activeClient.downloadToFile("/api/books/$bookId/download", tmp) { done, total ->
+                        val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
+                        if (pct >= lastReportedPct + 5 || pct == 100) {
+                            lastReportedPct = pct
+                            downloadStates[id] = JSONObject().put("status", "downloading").put("progress", pct)
+                        }
+                    }
+                }
+            }
+            downloadStates[id] = JSONObject().put("status", "ok").put("path", file.absolutePath)
+        } catch (_: CancellationException) {
+            downloadStates[id] = JSONObject().put("status", "cancelled")
+        } catch (error: IOException) {
+            Log.w(LOG_TAG, "Shelf sync download failed: bookId=$bookId", error)
+            val state = downloadStates[id]
+            if (state?.optString("status") != "cancelled") {
+                downloadStates[id] = JSONObject().put("status", "error").put("error", error.message ?: "下载失败")
+            }
+        } finally {
+            downloadJobs.remove(id)
+        }
+    }
+
+    private fun saveBookMetadata(store: KoreaderBookStore, bookId: Int, title: String, author: String) {
+        if (store.hasBookInfo(bookId) || title.isBlank()) return
+        val authors = author.split("\n", ",", "，").map { it.trim() }.filter { it.isNotEmpty() }
+        try {
+            store.saveBookInfo(bookId, KoreaderBookInfo(title.trim(), authors))
+        } catch (error: IOException) {
+            Log.w(LOG_TAG, "Could not save book metadata: bookId=$bookId", error)
         }
     }
 
@@ -109,12 +216,12 @@ class LibraryRequests private constructor(context: Context) {
         val client = routeLock.withLock { currentClient() ?: return failed(RequestFailure.NOT_CONNECTED) }
         val isDirect = connectivityManager.activeNetwork.let { it != null && it == checkedNetwork } &&
             !isTailnetAddress(client.activeBaseUrl)
-        return if (isDirect) send(request) else failed(RequestFailure.UNREACHABLE)
+        return if (isDirect) send(request, allowRemote = false) else failed(RequestFailure.UNREACHABLE)
     }
 
-    private suspend fun send(request: ProxyRequest): String {
+    private suspend fun send(request: ProxyRequest, allowRemote: Boolean): String {
         val client = routeLock.withLock { currentClient() ?: return failed(RequestFailure.NOT_CONNECTED) }
-        if (!routeLock.withLock { hasRoute(client) }) return failed(RequestFailure.UNREACHABLE)
+        if (!routeLock.withLock { hasRoute(client, allowRemote) }) return failed(RequestFailure.UNREACHABLE)
         return try {
             answered(client.send(request))
         } catch (error: SocketTimeoutException) {
@@ -123,12 +230,13 @@ class LibraryRequests private constructor(context: Context) {
             failed(RequestFailure.TIMEOUT)
         } catch (error: IOException) {
             Log.w(LOG_TAG, "Request failed, looking for the server again: path=${request.path}", error)
-            sendAgain(client, request)
+            sendAgain(client, request, allowRemote)
         }
     }
 
-    private suspend fun sendAgain(client: ServerClient, request: ProxyRequest): String {
-        if (!client.probe()) return failed(RequestFailure.UNREACHABLE)
+    private suspend fun sendAgain(client: ServerClient, request: ProxyRequest, allowRemote: Boolean): String {
+        val ok = if (allowRemote) client.probe() else client.probeDirect()
+        if (!ok) return failed(RequestFailure.UNREACHABLE)
         return try {
             answered(client.send(request))
         } catch (error: IOException) {
@@ -150,8 +258,16 @@ class LibraryRequests private constructor(context: Context) {
     }
 
     /** Looks for the server when the network is another one than last time, or when the tunnel it needs has stopped. */
-    private suspend fun hasRoute(client: ServerClient): Boolean {
+    private suspend fun hasRoute(client: ServerClient, allowRemote: Boolean): Boolean {
         val network = connectivityManager.activeNetwork ?: return false
+        if (!allowRemote) {
+            if (network == checkedNetwork && !isTailnetAddress(client.activeBaseUrl)) {
+                return true
+            }
+            val isFound = client.probeDirect()
+            if (isFound) checkedNetwork = network
+            return isFound
+        }
         if (network != checkedNetwork) {
             remoteAccess.onNetworkChange()
             client.onNetworkChange()

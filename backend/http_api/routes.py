@@ -1,6 +1,6 @@
 from http_api.handlers import (
     books, briefing, briefing_feeds, briefing_reground, connection, marks, organize, pdf_pages, reading, recommend,
-    search_history, tonight, translate,
+    search_history, shelf_sync, tonight, translate,
 )
 from http_api.router import Router
 
@@ -38,6 +38,7 @@ def _add_get_routes(router: Router) -> None:
     router.add("GET", r"/api/briefing/feeds/opml", briefing_feeds.handle_get_briefing_feeds_opml)
     router.add("GET", r"/api/briefing/memory", briefing_feeds.handle_get_briefing_memory)
     router.add("GET", r"/api/search_history", search_history.handle_get_search_history)
+    router.add("GET", r"/api/shelf-sync/books", shelf_sync.handle_get_shelf_sync_books)
     router.add("GET", r"/api/conflicts", organize.handle_get_conflicts)
     router.add("GET", r"/api/organize/mismerged", organize.handle_get_mismerged_books)
     router.add("GET", r"/api/organize/status", organize.handle_get_organize_status)
@@ -67,6 +68,7 @@ def _add_post_routes(router: Router) -> None:
     router.add("POST", r"/api/tonight/search/want/undo", tonight.handle_post_search_want_undo)
     router.add("POST", r"/api/search_history", search_history.handle_post_search_history)
     router.add("POST", r"/api/search_history/delete", search_history.handle_post_search_history_delete)
+    router.add("POST", r"/api/shelf-sync/report", shelf_sync.handle_post_shelf_sync_report)
     router.add("POST", r"/api/books/(?P<book_id>\d+)/enrich_refresh", books.handle_post_book_enrich_refresh)
     router.add("POST", r"/api/books/(?P<book_id>\d+)/delete", books.handle_post_book_delete)
     router.add("POST", r"/api/conflicts/(?P<conflict_id>\d+)/resolve", organize.handle_post_conflict_resolve)

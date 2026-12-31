@@ -24,6 +24,11 @@ struct KoreaderBookInfo {
     let title: String
     let authors: [String]
 
+    init(title: String, authors: [String]) {
+        self.title = title
+        self.authors = authors
+    }
+
     /// Reads the answer of `/api/books/<id>`; nil when it names no title.
     init?(detail: [String: Any]) {
         title = (detail["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

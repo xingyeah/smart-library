@@ -150,6 +150,15 @@ class ServerClient(initialConfig: ServerConfig, private val tailnetRoute: Tailne
         }
     }
 
+    /** Tries only direct (non-Tailnet) addresses without starting the tunnel. */
+    suspend fun probeDirect(): Boolean = choiceLock.withLock {
+        val directAddresses = config.addresses.filterNot(::isTailnetAddress)
+        if (directAddresses.isEmpty()) return@withLock false
+        val base = withTimeoutOrNull(PROBE_TIMEOUT_MS.toLong()) { firstAnswering(directAddresses) } ?: return@withLock false
+        use(base)
+        true
+    }
+
     /** Addresses that did not answer on the former network may do so now; a probe that is under way starts over. */
     fun onNetworkChange() {
         pickedAddress = null
