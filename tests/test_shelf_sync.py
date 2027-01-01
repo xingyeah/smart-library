@@ -166,13 +166,13 @@ class ShelfSyncTests(unittest.TestCase):
         self.assertEqual(listed["books"][0]["groups"], ["精选"])
         self.assertEqual(listed["books"][0]["groups_updated_at"], 5000)
 
-        # Clearing groups with a newer timestamp -> clears cleanly.
+        # Clearing groups with a newer timestamp -> clears cleanly (including Lua empty-table `{}` payload).
         shelf_sync.report_shelf_books(
             {
                 "device_id": "dev-a",
                 "device_name": "A",
-                "book_ids": [],
-                "book_groups": {"101": {"groups": [], "updated_at": 8000}},
+                "book_ids": {},
+                "book_groups": {"101": {"groups": {}, "updated_at": 8000}},
             },
             db_path=self.db_path,
             now_ms=8000,

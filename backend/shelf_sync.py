@@ -48,6 +48,8 @@ def _normalize_device_name(raw: Any) -> str:
 
 
 def _normalize_book_ids(raw: Any) -> List[int]:
+    if raw == {}:
+        return []
     if not isinstance(raw, list):
         raise ShelfSyncError("book_ids must be a list of positive integers")
     if len(raw) > MAX_REPORT_BATCH:
@@ -64,6 +66,8 @@ def _normalize_book_ids(raw: Any) -> List[int]:
 
 
 def _normalize_group_names(raw: Any) -> List[str]:
+    if raw == {}:
+        return []
     if not isinstance(raw, list):
         raise ShelfSyncError("groups must be a list of strings")
     if len(raw) > MAX_GROUPS_PER_BOOK:
