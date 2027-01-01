@@ -121,6 +121,66 @@ class ShelfSyncTests(unittest.TestCase):
         self.assertEqual(captured[2][0], 200)
         self.assertEqual([b["book_id"] for b in captured[2][1]["books"]], [101])
 
+    def test_book_groups_sync_uses_lww_and_cold_start_backfill(self):
+        # Device A reports book 101 without groups first.
+        shelf_sync.report_shelf_books(_report("dev-a", "A", [101]), db_path=self.db_path, now_ms=1000)
+
+        # Device B backfills groups (updated_at=1) when server has no groups yet.
+        shelf_sync.report_shelf_books(
+            {
+                "device_id": "dev-b",
+                "device_name": "B",
+                "book_ids": [101],
+                "book_groups": {"101": {"groups": ["技术", "必读书", "技术"], "updated_at": 1}},
+            },
+            db_path=self.db_path,
+            now_ms=2000,
+        )
+        listed = shelf_sync.list_shelf_sync_books(db_path=self.db_path, now_ms=2500)
+        self.assertEqual(listed["books"][0]["groups"], ["必读书", "技术"])
+        self.assertEqual(listed["books"][0]["groups_updated_at"], 1)
+
+        # Device A updates groups with a newer timestamp -> wins.
+        shelf_sync.report_shelf_books(
+            {
+                "device_id": "dev-a",
+                "device_name": "A",
+                "book_ids": [],
+                "book_groups": {"101": {"groups": ["精选"], "updated_at": 5000}},
+            },
+            db_path=self.db_path,
+            now_ms=5000,
+        )
+        # Stale update from Device B (updated_at=3000) -> ignored.
+        shelf_sync.report_shelf_books(
+            {
+                "device_id": "dev-b",
+                "device_name": "B",
+                "book_ids": [],
+                "book_groups": {"101": {"groups": ["旧分组"], "updated_at": 3000}},
+            },
+            db_path=self.db_path,
+            now_ms=6000,
+        )
+        listed = shelf_sync.list_shelf_sync_books(db_path=self.db_path, now_ms=7000)
+        self.assertEqual(listed["books"][0]["groups"], ["精选"])
+        self.assertEqual(listed["books"][0]["groups_updated_at"], 5000)
+
+        # Clearing groups with a newer timestamp -> clears cleanly.
+        shelf_sync.report_shelf_books(
+            {
+                "device_id": "dev-a",
+                "device_name": "A",
+                "book_ids": [],
+                "book_groups": {"101": {"groups": [], "updated_at": 8000}},
+            },
+            db_path=self.db_path,
+            now_ms=8000,
+        )
+        listed = shelf_sync.list_shelf_sync_books(db_path=self.db_path, now_ms=9000)
+        self.assertEqual(listed["books"][0]["groups"], [])
+        self.assertEqual(listed["books"][0]["groups_updated_at"], 8000)
+
 
 if __name__ == "__main__":
     unittest.main()

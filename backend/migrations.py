@@ -441,6 +441,15 @@ def _migrate_v17(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v18(conn: sqlite3.Connection) -> None:
+    """Add per-book shelf group (collection) list and LWW timestamp to shelf_sync_books."""
+    existing = {r["name"] for r in conn.execute("PRAGMA table_info(shelf_sync_books)").fetchall()}
+    if "groups_json" not in existing:
+        conn.execute("ALTER TABLE shelf_sync_books ADD COLUMN groups_json TEXT NOT NULL DEFAULT '[]'")
+    if "groups_updated_at" not in existing:
+        conn.execute("ALTER TABLE shelf_sync_books ADD COLUMN groups_updated_at INTEGER NOT NULL DEFAULT 0")
+
+
 _MIGRATIONS = [
     (1, _migrate_v1),
     (2, _migrate_v2),
@@ -459,6 +468,7 @@ _MIGRATIONS = [
     (15, _migrate_v15),
     (16, _migrate_v16),
     (17, _migrate_v17),
+    (18, _migrate_v18),
 ]
 
 
