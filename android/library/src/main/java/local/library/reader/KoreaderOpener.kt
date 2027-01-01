@@ -42,12 +42,12 @@ class KoreaderOpener(
     fun open(context: Context, bookId: Int) {
         val koPackage = findKoreaderPackage(context.packageManager)
         if (koPackage == null) {
-            statusState.value = DownloadStatus("KOReader", 0, 1, error = "未安装 KOReader")
+            statusState.value = DownloadStatus("XingReader", 0, 1, error = "未安装 XingReader")
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             requestAllFilesAccess(context)
-            statusState.value = DownloadStatus("KOReader", 0, 1, error = "请先授予「所有文件访问权限」后再试")
+            statusState.value = DownloadStatus("XingReader", 0, 1, error = "请先授予「所有文件访问权限」后再试")
             return
         }
         if (activeJob?.isActive == true) return
@@ -76,7 +76,7 @@ class KoreaderOpener(
             throw error
         } catch (error: IOException) {
             Log.w(LOG_TAG, "Failed to prepare book for KOReader: bookId=$bookId", error)
-            statusState.value = DownloadStatus("KOReader", 0, 1, error = "下载失败：${error.message}")
+            statusState.value = DownloadStatus("XingReader", 0, 1, error = "下载失败：${error.message}")
         }
     }
 
@@ -107,7 +107,7 @@ class KoreaderOpener(
         try {
             context.startActivity(intent)
         } catch (error: ActivityNotFoundException) {
-            statusState.value = DownloadStatus("KOReader", 0, 1, error = "无法打开 KOReader：${error.message}")
+            statusState.value = DownloadStatus("XingReader", 0, 1, error = "无法打开 XingReader：${error.message}")
         }
     }
 
