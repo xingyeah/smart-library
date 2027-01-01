@@ -36,6 +36,7 @@ fun LibraryWebView(
     val isOffline by connection.proxy.isOffline.collectAsStateWithLifecycle()
     val libraryVersion by connection.libraryVersion.collectAsStateWithLifecycle()
     val isEinkMode by model.isEinkMode.collectAsStateWithLifecycle()
+    val isShowingSettings by model.isShowingSettings.collectAsStateWithLifecycle()
 
     // The state also goes into the page's HTML, but a change after the page loaded has to be pushed
     LaunchedEffect(webView, isOffline, libraryVersion) {
@@ -44,6 +45,9 @@ fun LibraryWebView(
     }
     LaunchedEffect(webView, isEinkMode) { webView?.evaluateJavascript(einkModeScript(isEinkMode), null) }
     LaunchedEffect(webView) { model.pageTurns.collect { step -> webView?.evaluateJavascript(turnPageScript(step), null) } }
+
+    // Keys only reach the page while it has the focus, which it would otherwise get with the first touch
+    LaunchedEffect(webView, isShowingSettings) { if (!isShowingSettings) webView?.requestFocus() }
 
     // The page keeps its open sheets and the reader in history entries, so back closes the top layer first
     BackHandler(enabled = canGoBack) { webView?.goBack() }
