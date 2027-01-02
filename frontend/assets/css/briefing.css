@@ -24,14 +24,19 @@
     --bf-display: 'Source Serif 4', 'Noto Serif SC', 'Songti SC', Georgia, serif;
     --bf-longform: 'Literata', 'Noto Serif SC', 'Songti SC', Georgia, serif;
     --bf-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-    --bg: #141517; --bg-elev: #1B1C20; --bg-card: #212328; --bg-hover: #26282E;
-    --border: #2D3038; --border-soft: #23252C; --text: #ECEAE2; --text-muted: #B8BAC2; --text-dim: #9296A1;
-    --accent: #E6F23A; --accent-hover: #D4E02A; --accent-soft: rgba(230, 242, 58, 0.14);
-    --accent-text: #E6F23A; --on-accent: #14150A; --selected-bg: #2A2D34;
     background: var(--bg); color: var(--text);
   }
   .bf-workbench { height: calc(100vh - 64px - 28px); overflow: hidden; }
   .bf-nav, .bf-center, .bf-detail { overflow-y: auto; min-height: 0; }
+}
+
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  #view-briefing {
+    --bg: #141517; --bg-elev: #1B1C20; --bg-card: #212328; --bg-hover: #26282E;
+    --border: #2D3038; --border-soft: #23252C; --text: #ECEAE2; --text-muted: #B8BAC2; --text-dim: #9296A1;
+    --accent: #E6F23A; --accent-hover: #D4E02A; --accent-soft: rgba(230, 242, 58, 0.14);
+    --accent-text: #E6F23A; --on-accent: #14150A; --selected-bg: #2A2D34;
+  }
 }
 
 .bf-workbench {
