@@ -30,6 +30,8 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
     @Published private(set) var isOffline = false
     /// False until the first probe has picked an address or found none; the launch screen shows this.
     @Published private(set) var hasCheckedServer = false
+    /// True while `/` had to be answered with the built-in offline fallback HTML because no shell was cached yet.
+    @Published private(set) var isShowingFallback = false
     private let client: ServerClient
     private let store: OfflineStore
     private var activeTasks = [ObjectIdentifier: Task<Void, Never>]()
@@ -86,7 +88,62 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
     /// The offline answer is read from disk, which must not block the main thread the page's requests arrive on.
     private func offlineResponse(to request: ProxyRequest) async -> ProxyResponse {
         let store = store
-        return await Task.detached(priority: .userInitiated) { OfflineResponder.respond(to: request, store: store) }.value
+        let response = await Task.detached(priority: .userInitiated) {
+            OfflineResponder.respond(to: request, store: store)
+        }.value
+        let isShell = request.path == "/" || request.path == "/index.html"
+        if isShell && response.status >= 400 {
+            isShowingFallback = true
+            return Self.offlineShellResponse()
+        }
+        if isShell { isShowingFallback = false }
+        return response
+    }
+
+    private static func offlineShellResponse() -> ProxyResponse {
+        let html = """
+        <!doctype html>
+        <html lang="zh-CN">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+          html,body{margin:0;padding:0;width:100%;height:100%;background:#121212;color:#f5f5f5;
+            font-family:-apple-system,BlinkMacSystemFont,sans-serif;}
+          .wrap{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;
+            align-items:center;justify-content:center;padding:32px;text-align:center;}
+          h1{margin:0 0 12px;font-size:22px;font-weight:700;}
+          p{margin:0 0 28px;font-size:15px;line-height:1.6;color:#b8b8b8;max-width:340px;}
+          .actions{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;}
+          button{min-width:128px;min-height:48px;padding:12px 20px;font-size:16px;font-weight:600;
+            border:1.5px solid #f5f5f5;border-radius:10px;}
+          .primary{background:#f5f5f5;color:#121212;}
+          .secondary{background:transparent;color:#f5f5f5;}
+        </style>
+        </head>
+        <body>
+        <div class="wrap">
+          <h1>连不上书库服务器</h1>
+          <p>本机还没有缓存书库页面。请检查网络或 Tailscale，也可以在「App 设置」里修改服务器地址。</p>
+          <div class="actions">
+            <button class="primary" onclick="send('reconnect')">重新连接</button>
+            <button class="secondary" onclick="send('settings')">App 设置</button>
+          </div>
+        </div>
+        <script>
+          function send(action){
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.library) {
+              window.webkit.messageHandlers.library.postMessage({action: action});
+            } else if (action === 'reconnect') {
+              location.reload();
+            }
+          }
+          send('ready');
+        </script>
+        </body>
+        </html>
+        """
+        return ProxyResponse(status: 200, headers: ["Content-Type": "text/html; charset=utf-8"], body: Data(html.utf8))
     }
 
     private func respondIfActive(to request: ProxyRequest) async -> ProxyResponse? {
@@ -107,6 +164,7 @@ final class LibrarySchemeHandler: NSObject, WKURLSchemeHandler, ObservableObject
         case .offlineFallback:
             return await offlineResponse(to: request)
         case let .response(response):
+            if request.path == "/" || request.path == "/index.html" { isShowingFallback = false }
             remember(response, for: request)
             return response
         }

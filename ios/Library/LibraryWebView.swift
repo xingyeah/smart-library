@@ -74,7 +74,13 @@ struct LibraryWebView: UIViewRepresentable {
             // @Published emits before the property changes, so the script is built on the next main-queue turn
             offlineSubscription = connection.schemeHandler.$isOffline.dropFirst().removeDuplicates()
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.installOfflineScript() }
+                .sink { [weak self] isOffline in
+                    guard let self else { return }
+                    self.installOfflineScript()
+                    if !isOffline && self.connection.schemeHandler.isShowingFallback {
+                        self.webView?.load(URLRequest(url: LibrarySchemeHandler.startURL))
+                    }
+                }
         }
 
         /// A link to another site (a news link in the briefing, a link inside a book) opens in the system browser: a
@@ -181,6 +187,11 @@ struct LibraryWebView: UIViewRepresentable {
             case ("download", let id?): Task { await connection.downloader.download(bookID: id) }
             case ("remove", let id?): connection.downloader.remove(bookID: id)
             case ("settings", _): onOpenSettings()
+            case ("reconnect", _):
+                Task {
+                    await connection.schemeHandler.checkServer()
+                    webView?.load(URLRequest(url: LibrarySchemeHandler.startURL))
+                }
             case ("openInKoreader", let id?): connection.koreaderOpener.open(bookID: id)
             case ("readerOpen", _): onReaderChange?(true)
             case ("readerClose", _): onReaderChange?(false)
