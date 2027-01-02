@@ -29,6 +29,8 @@ fun LibraryWebView(
     model: AppModel,
     actionListener: PageActionListener,
     onPageReady: () -> Unit,
+    onShellFallback: () -> Unit = {},
+    reloadTrigger: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -45,6 +47,9 @@ fun LibraryWebView(
     }
     LaunchedEffect(webView, isEinkMode) { webView?.evaluateJavascript(einkModeScript(isEinkMode), null) }
     LaunchedEffect(webView) { model.pageTurns.collect { step -> webView?.evaluateJavascript(turnPageScript(step), null) } }
+    LaunchedEffect(webView, reloadTrigger) {
+        if (reloadTrigger > 0) webView?.loadUrl(PAGE_URL)
+    }
 
     // Keys only reach the page while it has the focus, which it would otherwise get with the first touch
     LaunchedEffect(webView, isShowingSettings) { if (!isShowingSettings) webView?.requestFocus() }
@@ -55,7 +60,7 @@ fun LibraryWebView(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            val events = PageEvents(actionListener, onPageReady) { canGoBack = it }
+            val events = PageEvents(actionListener, onPageReady, onShellFallback) { canGoBack = it }
             createWebView(context, PageState(connection, model), events).also { webView = it }
         },
         onRelease = { view ->
@@ -75,6 +80,7 @@ private class PageState(val connection: Connection, private val model: AppModel)
 private class PageEvents(
     val actionListener: PageActionListener,
     val onPageReady: () -> Unit,
+    val onShellFallback: () -> Unit,
     val onCanGoBackChange: (Boolean) -> Unit,
 )
 
@@ -104,6 +110,7 @@ private fun createWebView(context: Context, state: PageState, events: PageEvents
         stateScript = state::script,
         onPageReady = events.onPageReady,
         onCanGoBackChange = events.onCanGoBackChange,
+        onShellFallback = { webView.post { events.onShellFallback() } },
     )
     webView.webChromeClient = PageChromeClient()
     val isDebuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

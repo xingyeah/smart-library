@@ -47,14 +47,35 @@ private enum class ConnectionNotice { OFFLINE, RECONNECTED }
 @Composable
 fun BrowserScreen(connection: Connection, model: AppModel) {
     var isPageReady by remember { mutableStateOf(false) }
+    var isShowingFallback by remember { mutableStateOf(false) }
+    var reloadTrigger by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val hasChecked by connection.proxy.hasCheckedServer.collectAsStateWithLifecycle()
     val isOffline by connection.proxy.isOffline.collectAsStateWithLifecycle()
     val isShowingSettings by model.isShowingSettings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val triggerReconnect: () -> Unit = {
+        isPageReady = false
+        isShowingFallback = false
+        scope.launch {
+            withContext(Dispatchers.IO) { connection.proxy.checkServer() }
+            reloadTrigger += 1
+        }
+    }
+    LaunchedEffect(isOffline, isShowingFallback) {
+        if (!isOffline && isShowingFallback) {
+            isShowingFallback = false
+            isPageReady = false
+            reloadTrigger += 1
+        }
+    }
     val listener = remember(connection) {
         object : PageActionListener {
             override fun onPageAction(action: String, bookId: Int?) {
+                if (action == "reconnect") {
+                    triggerReconnect()
+                    return
+                }
                 scope.launch { handleAction(action, bookId, connection, model, context) { isPageReady = true } }
             }
         }
@@ -63,7 +84,15 @@ fun BrowserScreen(connection: Connection, model: AppModel) {
     Box(Modifier.fillMaxSize()) {
         // Android 11 ignores an app's portrait lock on a nearly square screen, and a 10-inch e-ink screen is one
         val pageSize = if (LocalEinkMode.current) Modifier.widthIn(max = PHONE_LAYOUT_MAX_WIDTH).fillMaxSize() else Modifier.fillMaxSize()
-        LibraryWebView(connection, model, listener, onPageReady = { isPageReady = true }, modifier = pageSize.align(Alignment.TopCenter))
+        LibraryWebView(
+            connection = connection,
+            model = model,
+            actionListener = listener,
+            onPageReady = { isPageReady = true },
+            onShellFallback = { isShowingFallback = true },
+            reloadTrigger = reloadTrigger,
+            modifier = pageSize.align(Alignment.TopCenter),
+        )
         BrowserOverlays(connection, isOffline, Modifier.align(Alignment.BottomCenter))
         AnimatedVisibility(visible = !isPageReady, exit = if (LocalEinkMode.current) ExitTransition.None else fadeOut()) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
