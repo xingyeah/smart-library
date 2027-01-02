@@ -1,7 +1,7 @@
-/* Desktop (>= 769px): the dark 指挥台 palette on every page, and the home as a full-window app: command bar in the
-   top bar, three columns that scroll on their own, a status line at the bottom. The phone keeps its light shelf. */
+/* Desktop (>= 769px, fine pointer): dark 指挥台 palette on every page. Touch screens rotated to landscape keep the
+   light paper palette so e-ink/tablet browsers never invert dark cards into unreadable gray blocks. */
 
-@media (min-width: 769px) {
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
   :root {
     --bg: #17181b;
     --bg-elev: #1d1f23;
@@ -25,10 +25,14 @@
     --shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
   }
-  .topbar { background: rgba(23, 24, 27, 0.94); height: 64px; flex-wrap: nowrap; padding: 0 18px; }
-  .brand-sub { display: none; }
+  .topbar { background: rgba(23, 24, 27, 0.94); }
   .brand-title { color: var(--accent); letter-spacing: 1px; }
   .btn-primary, .btn-primary:hover { color: var(--on-accent); }
+}
+
+@media (min-width: 769px) {
+  .topbar { height: 64px; flex-wrap: nowrap; padding: 0 18px; }
+  .brand-sub { display: none; }
   .nav-tabs { background: transparent; border: 0; }
   .nav-tab.active { background: var(--selected-bg); color: var(--text); }
   .badge-pill { background: var(--selected-bg); color: var(--text-dim); }
@@ -36,17 +40,27 @@
   /* The command bar: the shelf search box, moved into the top bar at start (home.js) */
   .top-cmd-slot { flex: 1; max-width: 640px; }
   .top-cmd-slot .search-input-wrap { width: 100%; }
-  .top-cmd-slot .search-input { height: 38px; padding: 0 60px 0 14px; background: var(--bg-card); border-color: #3a3d44;
-                                color: #c9cbd2; border-radius: 10px; font-size: 13px; }
+  .top-cmd-slot .search-input { height: 38px; padding: 0 60px 0 14px; background: var(--bg-card); border-color: var(--border);
+                                color: var(--text); border-radius: 10px; font-size: 13px; }
   .top-cmd-slot .search-input:focus { border-color: var(--accent); }
-  .top-cmd-slot .search-Shortcut { background: #33363c; border: 0; color: #aaa; font-size: 11px; }
+  .top-cmd-slot .search-Shortcut { background: var(--selected-bg); border: 0; color: var(--text-dim); font-size: 11px; }
   /* With text in the bar, a clear button takes the place of the ⌘K hint */
   .top-cmd-slot .search-input:not(:placeholder-shown) ~ .search-Shortcut { display: none; }
   .top-cmd-slot .m-search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px;
                                   display: flex; align-items: center; justify-content: center; padding: 0; border: 0;
-                                  border-radius: 50%; background: #3a3d44; color: #c9cbd2; cursor: pointer; }
-  .top-cmd-slot .m-search-clear:hover { background: #4a4d55; color: #fff; }
+                                  border-radius: 50%; background: var(--selected-bg); color: var(--text-muted); cursor: pointer; }
   .top-cmd-slot .m-search-clear.hidden { display: none; }
+}
+
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .top-cmd-slot .search-input { border-color: #3a3d44; color: #c9cbd2; }
+  .top-cmd-slot .search-Shortcut { background: #33363c; color: #aaa; }
+  .top-cmd-slot .m-search-clear { background: #3a3d44; color: #c9cbd2; }
+  .top-cmd-slot .m-search-clear:hover { background: #4a4d55; color: #fff; }
+  .home-row.active { background: #24262b; outline: 1px solid rgba(230, 242, 58, 0.33); }
+}
+
+@media (min-width: 769px) {
 
   /* The home fills the window between the top bar and the status line */
   body[data-tab="shelf"] { overflow: hidden; }
@@ -96,7 +110,7 @@ body.home-has-checks .home-row .home-check-cell input, .home-row .home-check-cel
 .home-row { cursor: pointer; font-size: 13px; }
 .home-row:hover { background: var(--bg-hover); }
 .home-row.checked { background: var(--accent-soft); }
-.home-row.active { background: #24262b; outline: 1px solid rgba(230, 242, 58, 0.33); }
+.home-row.active { background: var(--selected-bg); outline: 1px solid var(--border); }
 .home-row-cover { width: 30px; height: 42px; border-radius: 3px; object-fit: cover; background: var(--bg-card); display: block; }
 /* 大图: covers half as large again in width and height */
 body.home-big-covers .home-list-head, body.home-big-covers .home-row { grid-template-columns: 16px 45px minmax(0, 1fr) var(--home-progress-w) 72px 44px; }

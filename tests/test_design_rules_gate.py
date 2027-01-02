@@ -50,7 +50,7 @@ KNOWN_VIOLATIONS: Dict[str, Dict[str, int]] = {
         "reader_mobile.css": 8, "reader_translate.js": 1, "shelf_render.js": 1, "tonight.css": 6,
     },
     UNGATED_HOVER: {
-        "home.css": 9, "main.css": 2, "main_grid.css": 5, "main_refinements.css": 8, "reader.css": 4,
+        "home.css": 7, "main.css": 2, "main_grid.css": 5, "main_refinements.css": 8, "reader.css": 4,
         "reader_bilingual.css": 3, "reader_mobile.css": 1,
     },
 }
